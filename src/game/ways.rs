@@ -68,13 +68,11 @@ impl Game {
                 "sound:grass"
             });
         }
-        if ride && self.you.grounded && deep < 0.3 {
-            let y = &mut self.you;
-            y.way = Way::Horse;
-            y.speed = y.speed.max(3.0);
-            y.v = [0.0; 3];
-            self.say("sound:bike");
-            self.say("ride");
+        if ride && self.you.grounded && deep < 0.6 {
+            self.mount();
+            if self.riding() {
+                return;
+            }
         }
         if self.water().is_some_and(|w| w - self.you.at[1] > 0.95) {
             self.board();
@@ -111,7 +109,7 @@ impl Game {
         self.say("boat");
     }
 
-    /// Up and down under their own weight, on foot or on the bike.
+    /// Up and down under their own weight, on foot or on the horse.
     pub(super) fn fall(&mut self, dt: f64) {
         let p = self.you.at;
         let floor = self.floor(p);

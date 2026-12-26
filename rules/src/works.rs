@@ -27,6 +27,8 @@ pub enum Stat {
     Road,
     Rough,
     Wind,
+    /// Its leap's first push upwards (m/s).
+    Leap,
     /// The boat's, with all sail up.
     Sail,
     /// Whether leaping from the boat opens the glider, high up (1 if so).
@@ -61,6 +63,7 @@ pub const BASE: &[(Stat, f64)] = &[
     (Stat::Road, 19.0),
     (Stat::Rough, 12.0),
     (Stat::Wind, 14.0),
+    (Stat::Leap, 6.6),
     (Stat::Sail, 15.0),
     (Stat::Kite, 0.0),
     (Stat::Light, 100.0),
@@ -184,21 +187,26 @@ pub const WORKS: &[Work] = &[
                 &[("acorn", 3)],
                 1,
                 &[(Stat::Rough, 1.5), (Stat::Wind, 4.0)],
-                "Surer over grass, and fresher",
+                "Surer over grass, and longer in the wind",
             ),
             step(
                 300,
                 &[("reed", 8), ("pearl", 1)],
                 4,
-                &[(Stat::Road, 2.0), (Stat::Rough, 1.0), (Stat::Wind, 6.0)],
-                "Faster everywhere",
+                &[
+                    (Stat::Road, 2.0),
+                    (Stat::Rough, 1.0),
+                    (Stat::Wind, 6.0),
+                    (Stat::Leap, 0.9),
+                ],
+                "Faster everywhere, and leaps a wall with room to spare",
             ),
             step(
                 800,
                 &[("resin", 10), ("seaglass", 4)],
                 7,
-                &[(Stat::Road, 2.5), (Stat::Rough, 2.0)],
-                "Faster still",
+                &[(Stat::Road, 2.5), (Stat::Rough, 2.0), (Stat::Leap, 1.1)],
+                "Faster still, and very nearly flies",
             ),
         ],
     },

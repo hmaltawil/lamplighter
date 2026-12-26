@@ -1,5 +1,5 @@
-//! The lamplighter: the app's rider, off the bike. The same skeleton stands,
-//! runs, jumps, hangs from a glider and sits in a boat; over it go a hat, a
+//! The lamplighter: the app's rider's skeleton stands, runs, jumps, rides a
+//! horse, hangs from a glider and sits in a boat; over it go a hat, a
 //! cape that hangs and blows, and a lantern.
 //!
 //! Poses are worked out about the feet, in the render's axes (x east, y up,
@@ -10,6 +10,8 @@ use super::super::mesh::{
     Frame, Joints, Mesh, FOREARM, HAND_REACH, HEAD_ABOVE, HIP_HALF, MAT_GLOSS, MAT_LAMP, MAT_MATT,
     SHIN, SHOULDER_AT, SHOULDER_HALF, THIGH, TORSO, UPPER_ARM, VERTEX_STRIDE,
 };
+use super::bones;
+use super::horse::{self, Stance};
 use super::math::*;
 use super::wares::{self, Looks};
 use std::f32::consts::{PI, TAU};
@@ -75,7 +77,52 @@ pub struct Moves {
     /// Nose down (positive) or up while gliding.
     pub dive: f32,
     pub reach: f32,
+    /// In the saddle, and where that is.
+    pub ride: f32,
+    pub seat: Seat,
+    /// Where they are drawn from where they stand (getting on and off).
+    pub hop: V3,
     pub time: f32,
+}
+
+/// What a rider sits on, in the horse's own terms (its feet's place, facing
+/// where they face): the saddle, the stirrups and where the hands go.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Seat {
+    pub hips: V3,
+    pub tread: [V3; 2],
+    pub hands: [V3; 2],
+    /// Nose up (radians), with the ground.
+    pub pitch: f32,
+    /// Out of the saddle: rising to the trot, or up over a gallop.
+    pub up: f32,
+    pub over: f32,
+}
+
+impl Seat {
+    pub fn on(s: &Stance, m: &horse::Moves, pitch: f32) -> Seat {
+        let chest = |p: V3| s.at(bones::CHEST, p);
+        let both = |p: V3| [chest(p), chest([p[0], p[1], -p[2]])];
+        // Up with one pair of feet at the trot, down with the other.
+        let trot = smoothstep(2.6, 3.4, m.speed) * (1.0 - smoothstep(5.4, 6.6, m.speed));
+        let over = (0.30 * smoothstep(6.0, 9.0, m.speed) + 0.70 * smoothstep(11.0, 14.5, m.speed))
+            .max(m.air);
+        // (The hands go with the head.)
+        let give = sub(s.at(bones::HEAD, bones::BIT), bones::BIT);
+        let give = [
+            give[0].clamp(-0.1, 0.16) * 0.6,
+            give[1].clamp(-0.12, 0.06) * 0.35,
+            0.0,
+        ];
+        Seat {
+            hips: chest(bones::SEAT),
+            tread: both(bones::TREAD),
+            hands: both([0.33 + 0.10 * over, 1.80 + 0.02 * over, 0.075]).map(|h| add(h, give)),
+            pitch,
+            up: trot * (0.5 - 0.5 * (TAU * m.stride).cos()),
+            over,
+        }
+    }
 }
 
 pub fn frame(heading: f32, lean: f32) -> Frame {
@@ -87,6 +134,26 @@ pub fn frame(heading: f32, lean: f32) -> Frame {
         right: [c, 0.0, s],
     }
     .rolled(lean)
+}
+
+/// `f` with its nose up by `a` radians.
+pub fn pitched(f: &Frame, a: f32) -> Frame {
+    let (s, c) = a.sin_cos();
+    Frame {
+        fwd: add(scale(f.fwd, c), scale(f.up, s)),
+        up: sub(scale(f.up, c), scale(f.fwd, s)),
+        ..*f
+    }
+}
+
+/// `f` as a matrix, for [`Stance::set`].
+pub fn matrix(f: &Frame) -> M4 {
+    let ([a, b, c, d], mut m) = ([f.fwd, f.up, f.right, f.pos], [0.0; 16]);
+    for (k, v) in [a, b, c, d].into_iter().enumerate() {
+        m[4 * k..4 * k + 3].copy_from_slice(&v);
+    }
+    m[15] = 1.0;
+    m
 }
 
 /// A pose in the body's own terms (forward, up, right); the right side's,
@@ -298,6 +365,91 @@ fn sitting(m: &Moves) -> Pose {
     p
 }
 
+/// On the horse: sitting deep at the walk, up and down to the trot, and
+/// folded forward over its neck at the gallop.
+fn mounted(m: &Moves) -> Pose {
+    let s = &m.seat;
+    let breath = 0.01 * (m.time * 1.4).sin();
+    let hips = add(
+        s.hips,
+        [
+            0.05 * s.up - 0.05 * s.over,
+            0.085 * s.up + 0.075 * s.over - 0.08 * m.crouch,
+            0.0,
+        ],
+    );
+    // Upright whatever the slope, near enough.
+    let bend = 0.06 + breath + 0.16 * s.up + 0.62 * s.over + 0.8 * s.pitch + 0.3 * m.crouch;
+    let mut p = on_foot(&Moves { speed: 0.0, ..*m });
+    p.hips = hips;
+    p.bend = bend;
+    p.twist = 0.0;
+    p.nod = -0.05;
+    // The ball of each foot on its tread, the heel a little down.
+    p.toe = [-0.16; 2];
+    for k in 0..2 {
+        let side = [1.0, -1.0][k];
+        p.ankle[k] = add(s.tread[k], [-0.125, 0.052 + 0.02, -side * 0.012]);
+        p.hand[k] = [0.90, 0.05, -side * 0.28];
+        p.side[k] = [-0.25, -1.0, side * 0.25];
+        p.wrist[k] = sub(s.hands[k], scale(norm(p.hand[k]), HAND_REACH));
+    }
+    p
+}
+
+/// Where the lantern hangs from the pole behind the saddle.
+pub fn crook(on: &Frame, s: &Stance) -> V3 {
+    let p = s.at(bones::LOIN, bones::CROOK);
+    on.at(p[0], p[1], p[2])
+}
+
+/// What better tack has put round its neck.
+pub fn collar(m: &mut Mesh, on: &Frame, s: &Stance, dress: &Dress) {
+    let at = |p: V3| {
+        let p = s.at(bones::NECK_1, p);
+        on.at(p[0], p[1], p[2])
+    };
+    let burns = wares::FLAMES[dress.fit.flame].burns;
+    wares::horse_fittings(m, at, dress.fit.tack, burns);
+}
+
+/// The reins, from the bit to the rider's hands, or lying on its neck.
+pub fn reins(m: &mut Mesh, on: &Frame, s: &Stance, hands: Option<[V3; 2]>, col: V3) {
+    m.mat = MAT_MATT;
+    let place = |p: V3| on.at(p[0], p[1], p[2]);
+    for k in 0..2 {
+        let side = [1.0f32, -1.0][k];
+        let from = place(s.at(
+            bones::HEAD,
+            [bones::BIT[0], bones::BIT[1], side * bones::BIT[2]],
+        ));
+        // Round the neck, and hanging a little.
+        let by = place(s.at(bones::NECK_2, [0.80, 1.60, side * 0.17]));
+        let to = hands.map_or_else(
+            || place(s.at(bones::CHEST, [0.36, 1.70, side * 0.05])),
+            |h| h[k],
+        );
+        let point = |t: f32| {
+            let u = 1.0 - t;
+            let p = add(
+                add(scale(from, u * u), scale(by, 2.0 * u * t)),
+                scale(to, t * t),
+            );
+            add(p, [0.0, -0.10 * u * t, 0.0])
+        };
+        for i in 0..8 {
+            let (a, b) = (i as f32 / 8.0, (i + 1) as f32 / 8.0);
+            m.tube(point(a), point(b), 0.0065, 0.0065, 4, col);
+        }
+    }
+    // What is left of them, joined in front of the saddle.
+    if let Some([r, l]) = hands {
+        let low = add(lerp(r, l, 0.5), scale(on.up, -0.12));
+        m.tube(r, low, 0.006, 0.006, 4, col);
+        m.tube(low, l, 0.006, 0.006, 4, col);
+    }
+}
+
 /// Two bones from `a` to `c`, bending towards `hint`: the joint, and `c`
 /// brought within reach.
 fn bent(a: V3, c: V3, l1: f32, l2: f32, hint: V3) -> (V3, V3) {
@@ -317,7 +469,12 @@ pub fn joints(m: &Moves) -> Joints {
     p = mix(&p, &in_air(m), m.air.clamp(0.0, 1.0));
     p = mix(&p, &hanging(m), m.glide.clamp(0.0, 1.0));
     p = mix(&p, &sitting(m), m.sit.clamp(0.0, 1.0));
-    let body = frame(m.heading, m.lean);
+    let ride = m.ride.clamp(0.0, 1.0);
+    if ride > 0.0 {
+        p = mix(&p, &mounted(m), ride);
+    }
+    let mut body = pitched(&frame(m.heading, m.lean), m.seat.pitch * ride);
+    body.pos = m.hop;
     let at = |v: V3| body.at(v[0], v[1], v[2]);
     let dir = |v: V3| body.dir(v[0], v[1], v[2]);
 
@@ -349,12 +506,12 @@ pub fn joints(m: &Moves) -> Joints {
             at(p.ankle[k]),
             THIGH,
             SHIN,
-            dir([1.0, 0.15, side * 0.12]),
+            dir([1.0, 0.15, side * (0.12 + 0.55 * ride)]),
         );
         knee[k] = kn;
         ankle[k] = an;
         let (s, c) = p.toe[k].sin_cos();
-        foot_fwd[k] = dir([c, -s, side * 0.1]);
+        foot_fwd[k] = dir([c, -s, side * (0.1 + 0.12 * ride)]);
         foot_up[k] = dir([s, c, 0.0]);
         ball[k] = add(
             an,

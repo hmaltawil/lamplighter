@@ -82,6 +82,10 @@ kbd { display: inline-block; font: 600 .82em/1.5 ui-sans-serif, system-ui, sans-
 #prompt kbd { color: var(--flame); }
 #gusts { position: absolute; left: 50%; bottom: calc(var(--b) + 12px); translate: -50% 0; display: flex; gap: 6px; opacity: 0; transition: opacity .5s; }
 #gusts.on { opacity: 1; }
+#wind { position: absolute; left: 50%; bottom: calc(var(--b) + 12px); translate: -50% 0; width: 132px; height: 6px; border-radius: 3px; background: #0b102999; box-shadow: 0 0 0 1px #0b102966; overflow: hidden; opacity: 0; transition: opacity .5s; }
+#wind.on { opacity: 1; }
+#wind i { display: block; height: 100%; background: var(--cream); }
+#wind.low i { background: #ff6a4a; }
 #gusts i { width: 40px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--cream) var(--f, 0%), #0b102999 0); box-shadow: 0 0 0 1px #0b102966; }
 #says { position: absolute; left: var(--l); bottom: calc(var(--b) + 6px); display: grid; gap: .45rem; max-width: min(21rem, 60vw); }
 #says p { background: #0b1029c7; padding: .55rem .9rem; border-radius: 4px; animation: rise .35s ease-out; }
@@ -95,7 +99,7 @@ kbd { display: inline-block; font: 600 .82em/1.5 ui-sans-serif, system-ui, sans-
 #touch { display: none; }
 .fingers #touch { display: block; }
 .fingers #prompt { bottom: auto; top: 62%; }
-.fingers #gusts { bottom: calc(var(--b) + 2px); }
+.fingers :is(#gusts, #wind) { bottom: calc(var(--b) + 2px); }
 .fingers #says { bottom: auto; top: calc(var(--t) + 130px); }
 #stick { position: absolute; left: calc(var(--l) + 8px); bottom: calc(var(--b) + 12px); width: 124px; height: 124px; border-radius: 50%; border: 2px solid #fbf1da66; background: #0b102940; }
 #stick i { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: #fbf1dab3; }

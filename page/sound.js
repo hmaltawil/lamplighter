@@ -1,5 +1,5 @@
 // The sounds of the place come from the game's own mixer (a worker makes
-// them); footsteps, chimes and music are made here.
+// them); footsteps, hooves, chimes and music are made here.
 const Sound = (() => {
   let ctx, place, music, fx, noise, worker, next = 0, due = false, voices = 0, root = 0, bar = 0, beat = 0;
   let levels = { sound: 0.7, music: 0.5 };
@@ -61,12 +61,16 @@ const Sound = (() => {
     land: t => { hush(t, 0.14, 0.24, 600, 220); tone(90, t, 0.12, 0.25, { slide: 50 }); },
     sail: t => { hush(t, 0.35, 0.3, 500, 1400, 0.7, 0.05); hush(t + 0.05, 0.08, 0.4, 260, 200); },
     gust: t => hush(t, 1.2, 0.5, 350, 1700, 0.9, 0.18),
-    bike: t => { bell(1980, t, 0.07); bell(2090, t + 0.09, 0.06); },
     bought: t => { [9, 11, 12].forEach((k, i) => bell(hz(note(k)), t + i * 0.07, 0.07)); hush(t, 0.12, 0.08, 1800, 900); },
     better: t => {
       for (const d of [0, 0.24]) { tone(1240, t + d, 0.5, 0.09, { type: "triangle" }); hush(t + d, 0.05, 0.22, 2600, 1200); }
       [4, 6, 9].forEach((k, i) => bell(hz(note(k)), t + 0.5 + i * 0.12, 0.11));
     },
+    leap: t => { hush(t, 0.22, 0.12, 420, 1100, 0.7, 0.05); tone(80, t, 0.1, 0.16, { slide: 45 }); },
+    mount: t => { creak(t, 0.05); creak(t + 0.17, 0.035); hush(t + 0.08, 0.12, 0.12, 420, 200); },
+    snort: t => { for (let i = 0; i < 9; i++) hush(t + i * 0.042, 0.05, 0.11 * Math.sin((i + 1) / 10 * Math.PI), r(520, 700), 320, 0.9); },
+    whistle: t => { tone(1500, t, 0.2, 0.07, { slide: 2250, rise: 0.03 }); tone(2250, t + 0.24, 0.42, 0.07, { slide: 1480, rise: 0.03 }); hush(t, 0.6, 0.015, 2400, 2000, 3, 0.05); },
+    whinny,
     light: t => {
       hush(t, 1.4, 0.5, 200, 900, 0.6, 0.12);
       [0, 2, 4, 5, 7].forEach((k, i) => bell(hz(note(k + 3)), t + 0.18 + i * 0.13, 0.15));
@@ -75,11 +79,45 @@ const Sound = (() => {
     note: t => { hush(t, 0.22, 0.13, 3200, 4600, 1.2, 0.05); bell(hz(note(9)), t + 0.12, 0.08); },
     out: t => { hush(t, 0.7, 0.25, 2400, 500, 0.8); tone(hz(note(2)), t, 0.8, 0.1, { slide: hz(note(-1)) }); },
   };
+  // Leather.
+  function creak(t, vol) {
+    for (let i = 0; i < 5; i++) hush(t + i * 0.022, 0.02, vol * r(0.6, 1.2), r(700, 1000), 500, 5);
+  }
+  // A cry that shakes as it falls.
+  function whinny(t) {
+    const o = ctx.createOscillator(), low = ctx.createBiquadFilter(), g = ctx.createGain(), len = 1.15;
+    o.type = "sawtooth"; low.type = "bandpass"; low.frequency.value = 1500; low.Q.value = 0.8;
+    const pitch = [], loud = [];
+    for (let i = 0; i <= 80; i++) {
+      const u = i / 80, shake = Math.sin(u * len * 13 * 2 * Math.PI);
+      pitch.push((620 + 420 * Math.sin(Math.min(u * 4, 1) * Math.PI / 2) - 560 * u) * (1 + 0.07 * shake * Math.min(u * 5, 1)));
+      loud.push(0.075 * Math.min(u * 9, 1) * (1 - u) ** 0.8 * (0.7 + 0.3 * shake));
+    }
+    o.frequency.setValueCurveAtTime(new Float32Array(pitch), t, len);
+    g.gain.setValueCurveAtTime(new Float32Array(loud), t, len);
+    o.connect(low).connect(g).connect(fx); o.start(t); o.stop(t + len);
+  }
+  // One hoof coming down, by what it comes down on.
+  const hooves = {
+    stone: (t, v) => { const f = r(560, 760); tone(f, t, 0.055, 0.16 * v, { slide: f * 0.6, rise: 0.002 }); hush(t, 0.035, 0.22 * v, 2300, 1100, 0.9, 0.002); tone(140, t, 0.05, 0.1 * v, { slide: 80 }); },
+    earth: (t, v) => { tone(r(115, 150), t, 0.09, 0.3 * v, { slide: 55, rise: 0.004 }); hush(t, 0.06, 0.17 * v, r(600, 850), 300, 0.8, 0.004); },
+    grass: (t, v) => { tone(r(85, 110), t, 0.1, 0.26 * v, { slide: 48, rise: 0.006 }); hush(t, 0.1, 0.08 * v, r(1700, 2300), 800, 0.6, 0.015); },
+    sand: (t, v) => { tone(r(75, 95), t, 0.09, 0.16 * v, { slide: 45, rise: 0.008 }); hush(t, 0.12, 0.13 * v, r(1100, 1500), 500, 0.6, 0.012); },
+    snow: (t, v) => { hush(t, 0.13, 0.15 * v, r(2100, 2700), 900, 0.8, 0.012); tone(80, t, 0.08, 0.14 * v, { slide: 48 }); },
+    wood: (t, v) => { const f = r(210, 260); tone(f, t, 0.12, 0.3 * v, { slide: f * 0.7, rise: 0.003 }); hush(t, 0.04, 0.16 * v, 1200, 600, 0.9, 0.003); },
+    water: (t, v) => { hush(t, 0.2, 0.2 * v, r(1300, 1800), 500, 0.7); tone(r(420, 560), t + 0.02, 0.09, 0.04 * v, { slide: 800 }); },
+  };
+  let trod = 0;
   function play(name) {
     if (!ctx || ctx.state !== "running") return;
     const t = ctx.currentTime + 0.01, m = /^(ring|wisp)(\d+)$/.exec(name);
     if (m) bell(hz(note(+m[2] + (m[1] === "ring" ? 4 : 2))), t, 0.16);
-    else kinds[name]?.(t);
+    else if (name.startsWith("hoof-")) {
+      const [, on, v] = name.split("-");
+      // (Those of one frame are spread over it.)
+      trod = Math.max(t, trod + r(0.03, 0.05));
+      if (trod < t + 0.12) (hooves[on] || hooves.earth)(trod, v / 9 * r(0.8, 1.1));
+    } else kinds[name]?.(t);
   }
   // Music: a slow chord that gains a voice for each beacon lit.
   const CHORDS = [[0, 2, 4], [-2, 1, 3], [-1, 1, 4], [-3, 0, 2]];

@@ -31,13 +31,11 @@ mod otherworld;
 #[cfg(test)]
 mod overlaps;
 mod portable;
-mod preview;
 // The web game's part of the 3D world: a figure free to leave the road.
-#[cfg(target_arch = "wasm32")]
-pub mod roam;
-pub use preview::Preview;
 pub(crate) mod mountains;
 mod riviera;
+#[cfg(target_arch = "wasm32")]
+pub mod roam;
 mod shaders;
 pub(crate) mod terrain;
 mod village;
@@ -906,10 +904,10 @@ fn shadow_cascades(eye: V3, fwd: V3, sun: V3, res: f32) -> ([M4; 2], [f32; 2]) {
 
 /// Half the width of the close-up shadow map around your rider (metres).
 /// Seen from the sun a shadow covers the same spot as what casts it, so
-/// this only has to hold the rider and bike, whatever the sun's height.
+/// this only has to hold the rider and horse, whatever the sun's height.
 /// Along the rays it reaches 40 m each way, for the long shadows of a low
 /// sun.
-const CLOSE_RADIUS: f32 = 1.8;
+const CLOSE_RADIUS: f32 = 2.2;
 /// How far along the sun's rays the close-up map reaches, each way (metres).
 const CLOSE_DEPTH: f32 = 40.0;
 /// How much wider a shadow's soft edge grows per metre from what casts it:
@@ -990,8 +988,10 @@ struct FrameData {
     loose: Vec<f32>,
     /// Each rider, yours first.
     riders: Vec<Posed>,
-    /// Each rider's bike.
-    bikes: Vec<Posed>,
+    /// Their horses, and those that stand alone; `mounted` if the first is
+    /// yours and you are on it.
+    horses: Vec<Posed>,
+    mounted: bool,
     posts: Vec<f32>,
     reflectors: Vec<f32>,
     planks: Vec<f32>,
@@ -1260,11 +1260,11 @@ impl Stances {
     }
 }
 
-/// The rider and the race bike: unpacked once, on background threads, as
+/// The rider and the horse: unpacked once, on background threads, as
 /// soon as a 3D view exists (it takes a moment), then handed to the graphics
 /// card.
 static RIDER: std::sync::OnceLock<Result<figure::Figure, String>> = std::sync::OnceLock::new();
-static BIKE: std::sync::OnceLock<Result<figure::Figure, String>> = std::sync::OnceLock::new();
+static HORSE: std::sync::OnceLock<Result<figure::Figure, String>> = std::sync::OnceLock::new();
 
 /// Pictures of each kind of tree (`TREES`) for distant trees' cards
 /// (`impostor.rs`), made as the land they stand on is built: only those the
@@ -1295,9 +1295,9 @@ fn start_unpacking() {
                 let _ = RIDER.set(figure::RIDER.load());
             });
         let _ = std::thread::Builder::new()
-            .name("unpack-bike".into())
+            .name("unpack-horse".into())
             .spawn(|| {
-                let _ = BIKE.set(figure::BIKE.load());
+                let _ = HORSE.set(figure::HORSE.load());
             });
     });
 }
@@ -1577,7 +1577,7 @@ impl GpuWorld {
 
     /// Whether all that is built in the background for this place is on the
     /// screen (for `--pictures`): the land near and far, the trees'
-    /// pictures, the ground's detail, the rider and the bike.
+    /// pictures, the ground's detail, the rider and the horse.
     pub fn settled(&self) -> bool {
         self.land_ready()
             && !self.pending
@@ -1873,7 +1873,7 @@ impl GpuWorld {
         // --- riders --------------------------------------------------------
         let mut loose = walls.v;
         let mut riders = Vec::new();
-        let mut bikes = Vec::new();
+        let mut horses = Vec::new();
         let mut rider_shadow = Vec::new();
         let mut own_centre = None;
         // Where the riders with you are (they cast into the cascades).
@@ -1927,11 +1927,6 @@ impl GpuWorld {
             };
             let joints = mesh::joints(&pose);
             let lod = figure_lod(len(sub(add(pos, scale(up_r, 0.9)), eye)));
-            bikes.push(Posed {
-                bones: figure::bike_bones(&pose, &joints).to_vec(),
-                slots: figure::bike_slots(&scene.bike, pose.jersey),
-                lod,
-            });
             // Your kit as you chose it; other riders in the usual kit.
             let kit = if i == 0 {
                 scene.kit
@@ -1972,16 +1967,16 @@ impl GpuWorld {
         {
             let mut posed = roam::Drawn {
                 riders: &mut riders,
-                bikes: &mut bikes,
+                horses: &mut horses,
                 shadow: &mut rider_shadow,
                 loose: &mut loose,
             };
             scene
                 .roam
-                .place(&self.rest_inverse, &rp, &scene.kit, &scene.bike, &mut posed);
+                .place(&self.rest_inverse, &rp, &scene.kit, &mut posed);
             own_centre = Some(rp(
                 scene.roam.at[0],
-                scene.roam.at[1] + 0.9,
+                scene.roam.at[1] + if scene.roam.mounted { 1.3 } else { 0.9 },
                 scene.roam.at[2],
             ));
             (lamp_pos, lamp_dir) = scene.roam.lamp(&rp);
@@ -2312,6 +2307,8 @@ impl GpuWorld {
                 * (0.22 + 0.78 * look.life),
         ];
         let rider = own_centre.map_or(eye, |c| add(c, [0.0, -0.9, 0.0]));
+        #[cfg(target_arch = "wasm32")]
+        let rider = rp(scene.roam.at[0], scene.roam.at[1], scene.roam.at[2]);
         let world = World::of(route.scenery);
         let mut wonders = if world == World::Usual && self.wonders.is_empty() {
             std::array::from_fn(|_| Vec::new())
@@ -2376,7 +2373,8 @@ impl GpuWorld {
             road,
             loose,
             riders,
-            bikes,
+            horses,
+            mounted: scene.roam.mounted,
             posts,
             reflectors,
             planks,
@@ -3194,14 +3192,11 @@ struct GlState {
     /// bits.
     deep_depth: Option<DeepDepth>,
     ready: bool,
-    /// The rider and the race bike, once they are unpacked (and whether
+    /// The rider and the horse, once they are unpacked (and whether
     /// they have been handed over).
     rider: Option<FigureBuffers>,
-    bike: Option<FigureBuffers>,
+    horse: Option<FigureBuffers>,
     figures_taken: [bool; 2],
-    /// The bike in Settings' preview of your rider, refilled each frame.
-    /// Where the preview is drawn smooth before it goes on the screen.
-    preview_target: Option<preview::PreviewTarget>,
     pub error: Option<String>,
     programs: HashMap<&'static str, Program>,
     /// Whether Otherworld's shaders are in `programs` now: they change
@@ -3860,7 +3855,7 @@ fn unit_hash(key: (i64, i64)) -> f32 {
     (h >> 40) as f32 / (1u64 << 24) as f32
 }
 /// Texture units for the cards' pictures.
-/// The rider's and bike's maps (the cards are done with theirs by then, and
+/// The rider's and horse's maps (the cards are done with theirs by then, and
 /// set them again next time).
 const UNIT_FIG_COLOUR: u32 = 0;
 const UNIT_FIG_SURFACE: u32 = 1;
@@ -6796,10 +6791,10 @@ impl GlState {
         }
     }
 
-    /// Hand the rider and the race bike to the graphics card once they are
+    /// Hand the rider and the horse to the graphics card once they are
     /// unpacked (one a frame). Without them the rest is still drawn.
     unsafe fn take_figures(&mut self, gl: &glow::Context) {
-        for (k, from) in [&RIDER, &BIKE].into_iter().enumerate() {
+        for (k, from) in [&RIDER, &HORSE].into_iter().enumerate() {
             if self.figures_taken[k] {
                 continue;
             }
@@ -6816,8 +6811,8 @@ impl GlState {
                 self.rider = made.ok();
                 self.events.push("the rider".into());
             } else {
-                self.bike = made.ok();
-                self.events.push("the race bike".into());
+                self.horse = made.ok();
+                self.events.push("the horse".into());
             }
             return;
         }
@@ -7235,8 +7230,9 @@ impl GlState {
                 let p = self.programs.get_mut("sh_figure").unwrap();
                 gl.use_program(Some(p.id));
                 p.m4(gl, "u_vp", &light_vp[k]);
-                let others = &f.bikes[first.min(f.bikes.len())..];
-                self.draw_figures(gl, "sh_figure", |s| s.bike.as_ref(), others, 2);
+                let mine = usize::from(f.close_vp.is_some() && f.mounted);
+                let others = &f.horses[mine.min(f.horses.len())..];
+                self.draw_figures(gl, "sh_figure", |s| s.horse.as_ref(), others, 2);
                 let others = &f.riders[first.min(f.riders.len())..];
                 self.draw_figures(gl, "sh_figure", |s| s.rider.as_ref(), others, 2);
             }
@@ -7251,8 +7247,8 @@ impl GlState {
                 let p = self.programs.get_mut("sh_figure").unwrap();
                 gl.use_program(Some(p.id));
                 p.m4(gl, "u_vp", &vp);
-                let own = &f.bikes[..f.bikes.len().min(1)];
-                self.draw_figures(gl, "sh_figure", |s| s.bike.as_ref(), own, 1);
+                let own = &f.horses[..f.horses.len().min(usize::from(f.mounted))];
+                self.draw_figures(gl, "sh_figure", |s| s.horse.as_ref(), own, 1);
                 let own = &f.riders[..f.riders.len().min(1)];
                 self.draw_figures(gl, "sh_figure", |s| s.rider.as_ref(), own, 1);
             }
@@ -8037,7 +8033,7 @@ impl GlState {
                 Self::draw_object(gl, b, b.instances);
             }
             self.common(gl, "figure", f);
-            self.draw_figures(gl, "figure", |s| s.bike.as_ref(), &f.bikes, 0);
+            self.draw_figures(gl, "figure", |s| s.horse.as_ref(), &f.horses, 0);
             self.draw_figures(gl, "figure", |s| s.rider.as_ref(), &f.riders, 0);
 
             // Grass around the camera, before the ground: the ground behind

@@ -75,12 +75,14 @@ Parts.add("shops", game => {
   }
 
   // --- what is only for show ---
+  const WORDS = { coat: ["Back to the bay", "Ride this one"], cloth: ["Take off", "Put on"], sail: ["Take off", "Fit"], flame: ["Take out", "Fit"] };
   function wear(node, p) {
     const list = el("ul", null, "shops-list");
     for (const w of now.stall.wants.map(id => wants[id])) {
       const mine = now.owned.includes(w.id), on = now.worn[w.slot] === w.id, li = el("li", null, "tries");
       const head = el("h3", w.name); head.prepend(swatch(w.tint)); li.append(head, line(w.says));
-      const b = mine ? button(on ? "Take off" : "Wear", "want-" + w.id, () => done(ask({ wear: w.slot, id: on ? null : w.id }), node, draw))
+      const [off, put] = WORDS[w.slot] || ["Take off", "Wear"];
+      const b = mine ? button(on ? off : put, "want-" + w.id, () => done(ask({ wear: w.slot, id: on ? null : w.id }), node, draw))
         : button(["Buy ", glims(w.glims)], "want-" + w.id, () => done(ask({ buy: w.id }), node, draw));
       b.disabled = !mine && p.glims < w.glims;
       const foot = el("div", null, "shops-foot"); foot.append(b);
@@ -124,7 +126,7 @@ Parts.add("shops", game => {
     return [list];
   }
 
-  const TABS = [["works", "Make better", works], ["wear", "To wear", wear], ["buy", "Buy", buying], ["sell", "Sell", selling]];
+  const TABS = [["works", "Make better", works], ["wear", "Fine things", wear], ["buy", "Buy", buying], ["sell", "Sell", selling]];
   function draw(node) {
     opened("stall", { stall: true });
     if (!now.stall) { fill(node, el("p", "The trader is over by the wagon with the lanterns.")); return; }
@@ -137,10 +139,10 @@ Parts.add("shops", game => {
   }
 
   // --- the wardrobe: what is owned, wherever they are ---
-  const SLOTS = { cape: "Cape", hat: "Hat", flame: "Lantern flame", sail: "Sail" };
+  const SLOTS = { cape: "Cape", hat: "Hat", flame: "Lantern flame", sail: "Sail", coat: "Horse", cloth: "Saddle cloth" };
   function wardrobe(node) {
     opened("wardrobe", {});
-    const out = [el("h2", "What you wear")];
+    const out = [el("h2", "What you wear and ride")];
     for (const s of cat.slots) {
       const row = el("div", null, "shops-row"), mine = now.owned.map(id => wants[id]).filter(w => w.slot === s.id);
       const pick = (id, name, tint, what) => {
@@ -150,7 +152,7 @@ Parts.add("shops", game => {
       row.append(pick(null, s.own, s.tint, { own: s.id }), ...mine.map(w => pick(w.id, w.name, w.tint, { want: w.id })));
       out.push(el("h3", SLOTS[s.id]), row);
     }
-    if (!now.owned.length) out.push(el("p", "Traders have more to wear. Their wagons stand by the road, hung with lanterns.", "quiet"));
+    if (!now.owned.length) out.push(el("p", "Traders have more to wear. There is a wagon in every village, hung with lanterns.", "quiet"));
     fill(node, ...out);
   }
 

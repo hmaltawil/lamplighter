@@ -1,6 +1,6 @@
 //! What the traders sell, as it looks: dyes for the cape, hats, flames,
 //! sails for the glider, what is fitted to the boat; and the traders'
-//! wagon itself.
+//! wagon itself; and what the horse wears.
 
 use super::super::mesh::{
     Joints, Mesh, MAT_BOARDS, MAT_FABRIC, MAT_GLOSS, MAT_LAMP, MAT_MATT, MAT_WINDOW,
@@ -18,6 +18,7 @@ pub struct Looks {
     pub lantern: u8,
     pub glider: u8,
     pub boat: u8,
+    pub tack: u8,
     /// Seconds, for what moves by itself.
     pub time: f32,
 }
@@ -55,6 +56,19 @@ pub const DYES: [Dye; 7] = [
         stars: true,
     },
 ];
+
+/// The horse's saddle cloths and their edges: its own, harvest, edelweiss,
+/// plum, midwinter. (As `horse.rs` has its colours.)
+pub const CLOTHS: [[[u8; 3]; 2]; 5] = [
+    [[24, 66, 72], [214, 140, 48]],
+    [[196, 146, 58], [122, 46, 30]],
+    [[222, 216, 202], [62, 96, 74]],
+    [[92, 34, 78], [222, 178, 96]],
+    [[150, 40, 32], [236, 228, 210]],
+];
+
+/// Its leather, as good as the tack is.
+pub const LEATHERS: [[u8; 3]; 4] = [[104, 57, 29], [132, 66, 28], [74, 34, 22], [40, 30, 34]];
 
 /// The light of a lantern's flame, as it burns and as it falls on things.
 pub struct Flame {
@@ -576,6 +590,60 @@ pub fn lantern_fittings(m: &mut Mesh, at: impl Fn(f32) -> V3, level: u8, burns: 
 }
 
 // --- the boat --------------------------------------------------------------
+
+/// What better tack puts round the horse's neck: a collar and a bell, then
+/// three, then a small lamp at its chest. `at` gives a place on its neck.
+pub fn horse_fittings(m: &mut Mesh, at: impl Fn(V3) -> V3, level: u8, burns: V3) {
+    if level == 0 {
+        return;
+    }
+    let leather = super::colour(LEATHERS[level.min(3) as usize]);
+    let metal = if level >= 3 {
+        [0.62, 0.64, 0.68]
+    } else {
+        [0.62, 0.38, 0.10]
+    };
+    // Round the neck where it meets the chest, lower in front.
+    let ring = |a: f32| {
+        let (s, c) = a.sin_cos();
+        at([0.575 - 0.255 * c, 1.42 + 0.235 * c, 0.165 * s])
+    };
+    const N: usize = 20;
+    let a = |k: usize| k as f32 / N as f32 * TAU;
+    for k in 0..N {
+        m.mat = MAT_FABRIC;
+        m.tube(ring(a(k)), ring(a(k + 1)), 0.017, 0.017, 6, leather);
+        if level >= 2 && k % 2 == 0 {
+            m.mat = MAT_GLOSS;
+            let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+            m.ellipsoid_in(ring(a(k)), axes, [0.022; 3], 4, 6, metal);
+        }
+    }
+    let mut bell = |p: V3, r: f32| {
+        m.mat = MAT_GLOSS;
+        let down = |y: f32| [p[0], p[1] - y * r, p[2]];
+        m.tube(down(0.2), down(1.0), r * 0.45, r * 0.7, 9, metal);
+        m.tube(down(1.0), down(2.0), r * 0.7, r, 9, metal);
+        m.ellipsoid_in(
+            down(2.05),
+            [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            [r * 0.3; 3],
+            4,
+            6,
+            leather,
+        );
+    };
+    if level < 3 {
+        bell(ring(PI), 0.045);
+    }
+    if level >= 2 {
+        bell(ring(PI - 0.6), 0.034);
+        bell(ring(PI + 0.6), 0.034);
+    }
+    if level >= 3 {
+        hung(m, ring(PI), 0.052, burns);
+    }
+}
 
 /// What is fitted to the boat: copper along her hull, then a mast and a
 /// sail, then a kite's rig and lights along it. In the boat's own terms:

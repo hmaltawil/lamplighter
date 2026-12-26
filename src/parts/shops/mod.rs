@@ -8,6 +8,7 @@ use super::{Part, Set, Sign};
 use crate::game::{Here, Show, Way};
 use crate::gfx::roam::character::Dress;
 use crate::gfx::roam::wares::{self, Looks};
+use crate::horse::{HorseLook, COATS};
 use lamplighter_rules::{wants, work, Pack, Slot, Stat, Wardrobe};
 use serde_json::{json, Value};
 use traders::Trader;
@@ -36,14 +37,19 @@ enum Trying {
 }
 
 impl Shops {
-    /// How they look in what they wear, with their things as good as they
-    /// are; and in whatever they are trying.
-    fn dressed(&self, pack: &Pack, mut dress: Dress) -> Dress {
-        let look = |slot: Slot| match self.trying {
+    /// What a slot shows: what is being tried, or else what is worn.
+    fn look(&self, slot: Slot) -> usize {
+        match self.trying {
             Some(Trying::Want(w)) if w.slot == slot => w.look,
             Some(Trying::Own(s)) if s == slot => 0,
             _ => self.wardrobe.look(slot),
-        };
+        }
+    }
+
+    /// How they look in what they wear, with their things as good as they
+    /// are; and in whatever they are trying.
+    fn dressed(&self, pack: &Pack, mut dress: Dress) -> Dress {
+        let look = |slot: Slot| self.look(slot);
         let step = |id: &str| {
             let more = matches!(self.trying, Some(Trying::Work(w)) if w == id);
             (pack.works.get(id).copied().unwrap_or(0) + u32::from(more)).min(3) as u8
@@ -55,6 +61,7 @@ impl Shops {
             lantern: step("lantern"),
             glider: step("sail"),
             boat: step("keel"),
+            tack: step("tack"),
             time: dress.fit.time,
         };
         let own = Dress::default();
@@ -75,6 +82,13 @@ impl Shops {
         let now = *here.dress();
         let d = self.dressed(here.pack(), now);
         *here.dress() = d;
+        let [cloth, trim] = wares::CLOTHS[self.look(Slot::Cloth)];
+        *here.horse() = HorseLook {
+            coat: self.look(Slot::Coat),
+            cloth,
+            trim,
+            tack: wares::LEATHERS[usize::from(d.fit.tack)],
+        };
     }
 
     /// What the page shows: what is owned and worn, and what this trader
@@ -128,6 +142,8 @@ fn tint(slot: Slot, look: usize) -> Vec<[u8; 3]> {
             .map(|(u, v)| on_page(wares::sail_colour(look, u, v)))
             .to_vec(),
         Slot::Hat => vec![on_page(wares::HATS[look])],
+        Slot::Coat => vec![COATS[look].body, COATS[look].mane, COATS[look].points],
+        Slot::Cloth => wares::CLOTHS[look].to_vec(),
     }
 }
 
@@ -278,14 +294,15 @@ impl Part for Shops {
                 slot.map(|s| Trying::Own(*s))
             };
             if let Some(mut show) = here.shown() {
-                let sail = match self.trying {
-                    Some(Trying::Want(w)) => w.slot == Slot::Sail,
-                    Some(Trying::Own(s)) => s == Slot::Sail,
-                    Some(Trying::Work(w)) => w == "sail",
-                    None => false,
+                let slot = match self.trying {
+                    Some(Trying::Want(w)) => Some(w.slot),
+                    Some(Trying::Own(s)) => Some(s),
+                    _ => None,
                 };
                 show.way = match self.trying {
-                    _ if sail => Way::Glide,
+                    _ if slot == Some(Slot::Sail) => Way::Glide,
+                    _ if matches!(slot, Some(Slot::Coat | Slot::Cloth)) => Way::Horse,
+                    Some(Trying::Work("sail")) => Way::Glide,
                     Some(Trying::Work("keel")) => Way::Boat,
                     Some(Trying::Work("tack")) => Way::Horse,
                     _ => Way::Foot,

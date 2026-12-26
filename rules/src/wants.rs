@@ -1,4 +1,5 @@
-//! What traders sell that is only for show: hats, dyes, flames, sails.
+//! What traders sell that is only for show: hats, dyes, flames, sails, and
+//! horses and what they wear.
 //! Bought once and kept; ids never change once players have them.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -10,10 +11,20 @@ pub enum Slot {
     Hat,
     Flame,
     Sail,
+    /// Which horse it is, and the cloth under its saddle.
+    Coat,
+    Cloth,
 }
 
 impl Slot {
-    pub const ALL: [Slot; 4] = [Slot::Cape, Slot::Hat, Slot::Flame, Slot::Sail];
+    pub const ALL: [Slot; 6] = [
+        Slot::Cape,
+        Slot::Hat,
+        Slot::Flame,
+        Slot::Sail,
+        Slot::Coat,
+        Slot::Cloth,
+    ];
 
     /// As it is saved, and as the page knows it.
     pub fn id(self) -> &'static str {
@@ -22,6 +33,8 @@ impl Slot {
             Slot::Hat => "hat",
             Slot::Flame => "flame",
             Slot::Sail => "sail",
+            Slot::Coat => "coat",
+            Slot::Cloth => "cloth",
         }
     }
     /// What they have to begin with.
@@ -31,6 +44,8 @@ impl Slot {
             Slot::Hat => "Your own straw hat",
             Slot::Flame => "Ember",
             Slot::Sail => "Saffron strips",
+            Slot::Coat => "The bay you came with",
+            Slot::Cloth => "Teal, with an amber edge",
         }
     }
 }
@@ -98,6 +113,20 @@ pub const WANTS: &[Want] = &[
         110,
         (0, 2),
     ),
+    want(
+        ("cloth-harvest", Slot::Cloth, 1),
+        "Harvest cloth",
+        "Two loaves went into the price. It was a long afternoon.",
+        60,
+        (0, 0),
+    ),
+    want(
+        ("coat-chestnut", Slot::Coat, 1),
+        "A chestnut",
+        "Answers to nothing, but comes to a whistle.",
+        120,
+        (0, 0),
+    ),
     // Stillwater.
     want(
         ("cape-lake", Slot::Cape, 2),
@@ -119,6 +148,13 @@ pub const WANTS: &[Want] = &[
         "Cut from a drawing of the real thing, by someone who had seen it leave.",
         170,
         (1, 2),
+    ),
+    want(
+        ("coat-dapple", Slot::Coat, 2),
+        "A dapple grey",
+        "It rained while she was drying, they say.",
+        160,
+        (1, 0),
     ),
     // The High Pass.
     want(
@@ -142,6 +178,20 @@ pub const WANTS: &[Want] = &[
         230,
         (2, 2),
     ),
+    want(
+        ("coat-black", Slot::Coat, 3),
+        "A black",
+        "Hard to find before the beacons are lit. Feel for the warm part.",
+        200,
+        (2, 0),
+    ),
+    want(
+        ("cloth-edelweiss", Slot::Cloth, 2),
+        "Edelweiss cloth",
+        "Felted twice. The horse stood still for it, which is praise.",
+        100,
+        (2, 1),
+    ),
     // Saltmarsh Coast.
     want(
         ("cape-harbour", Slot::Cape, 4),
@@ -163,6 +213,13 @@ pub const WANTS: &[Want] = &[
         "Seaweed ash does it. Best not to stand downwind the first time.",
         190,
         (3, 2),
+    ),
+    want(
+        ("coat-palomino", Slot::Coat, 4),
+        "A palomino",
+        "Bred on the dunes. Still thinks that everywhere should give a little.",
+        240,
+        (3, 0),
     ),
     // Sakura Lake.
     want(
@@ -192,6 +249,13 @@ pub const WANTS: &[Want] = &[
         "Worn pushed up, so that everyone knows it is you. Probably.",
         300,
         (4, 2),
+    ),
+    want(
+        ("cloth-plum", Slot::Cloth, 3),
+        "Plum silk cloth",
+        "It was a festival banner until the wind had it.",
+        150,
+        (4, 0),
     ),
     // The far north.
     want(
@@ -228,6 +292,20 @@ pub const WANTS: &[Want] = &[
         "The last colour the sky does before it gives up for the day.",
         300,
         (5, 2),
+    ),
+    want(
+        ("coat-white", Slot::Coat, 5),
+        "A white",
+        "In the snow there is only a saddle, coming nearer.",
+        320,
+        (5, 0),
+    ),
+    want(
+        ("cloth-north", Slot::Cloth, 4),
+        "Midwinter cloth",
+        "Red wool, white stitches. Somebody's grandmother did not hurry.",
+        190,
+        (5, 1),
     ),
 ];
 
@@ -302,7 +380,7 @@ mod tests {
         let works: u32 = WORKS.iter().flat_map(|w| w.steps).map(|s| s.glims).sum();
         assert!((6_500..=7_600).contains(&works), "works cost {works}");
         let wants: u32 = WANTS.iter().map(|w| w.glims).sum();
-        assert!((4_000..=5_200).contains(&wants), "wants cost {wants}");
+        assert!((5_600..=6_600).contains(&wants), "wants cost {wants}");
     }
 
     #[test]
