@@ -36,6 +36,10 @@ pub struct Roam {
     pub walker: Option<Joints>,
     pub rider: Option<RiderPose>,
     pub jersey: V3,
+    /// Everyone else on foot.
+    pub people: Vec<Someone>,
+    /// How far the lantern shines, 1 as it comes.
+    pub shine: f32,
     /// Triangles about `at` (x east, y up, z south).
     pub near: Vec<f32>,
     /// Triangles about `base` (east, north), with their true height.
@@ -47,6 +51,14 @@ pub struct Roam {
     /// The sky turns from the scene's own to this one.
     pub sky_to: Sky,
     pub turned: f32,
+}
+
+/// Someone standing or walking about, `joints` about their feet at `at`.
+pub struct Someone {
+    pub at: [f64; 3],
+    pub joints: Joints,
+    pub shirt: V3,
+    pub worn: kit::Worn,
 }
 
 /// What a frame's figures are added to.
@@ -107,6 +119,19 @@ impl Roam {
             });
             along = [p.fwd[0] * 0.95, p.fwd[2] * 0.95];
         }
+        for s in &self.people {
+            let at = rp(s.at[0], s.at[1], s.at[2]);
+            let off = sub(at, rp(self.eye[0], self.eye[1], self.eye[2]));
+            let mut bones = body::skinning(rest, &s.joints).to_vec();
+            shift(&mut bones, at);
+            to.riders.push(Posed {
+                bones,
+                slots: figure::rider_slots(&figure::Kit::new(s.shirt, &s.worn)),
+                lod: super::figure_lod(dot(off, off).sqrt()),
+            });
+            to.shadow
+                .extend_from_slice(&[at[0], at[1] + 0.03, at[2], 0.33, 0.3, 0.0]);
+        }
         if self.walker.is_some() || self.rider.is_some() {
             to.shadow
                 .extend_from_slice(&[at[0], at[1] + 0.03, at[2], 0.33, along[0], along[1]]);
@@ -137,7 +162,8 @@ pub(super) fn by_lantern(source: &str) -> String {
         return source.to_string();
     };
     let to = from + source[from..].find("\n}\n").expect("the end of lamp_light") + 3;
-    let ours = "vec3 glow_from(vec3 at, vec3 p, vec3 n, float reach, vec3 col) {
+    let ours = "uniform float u_shine;
+vec3 glow_from(vec3 at, vec3 p, vec3 n, float reach, vec3 col) {
     vec3 l = at - p;
     float d2 = dot(l, l);
     float near = max(1.0 - d2 / (reach * reach), 0.0);
@@ -146,7 +172,7 @@ pub(super) fn by_lantern(source: &str) -> String {
 }
 vec3 lamp_light(vec3 p, vec3 n) {
     if (u_lamp <= 0.0) return vec3(0.0);
-    return u_lamp * (glow_from(u_lamp_pos, p, n, 16.0, vec3(1.5, 0.85, 0.36))
+    return u_lamp * (glow_from(u_lamp_pos, p, n, 16.0 * u_shine, vec3(1.5, 0.85, 0.36) * min(u_shine, 1.6))
                    + glow_from(u_lamp_dir, p, n, 70.0, vec3(5.0, 2.4, 0.85)));
 }
 ";

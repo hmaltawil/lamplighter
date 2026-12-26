@@ -1,0 +1,107 @@
+//! The ground underfoot: roads, land, water, and what stands in the way.
+
+use super::*;
+
+impl Game {
+    pub(super) fn find_road(&self, x: f64, z: f64) -> Road {
+        let pts = self.route.points();
+        let mut best = (f64::MAX, 0usize);
+        for (i, p) in pts.iter().enumerate() {
+            let d = (p.x - x).powi(2) + (p.z - z).powi(2);
+            if d < best.0 {
+                best = (d, i);
+            }
+        }
+        let mut d = best.1 as f64 * crate::route::STEP;
+        for _ in 0..4 {
+            let p = self.route.at(d);
+            d += (x - p.x) * p.heading.sin() + (z - p.z) * p.heading.cos();
+        }
+        let p = self.route.at(d);
+        Road {
+            d,
+            off: (x - p.x) * p.heading.cos() - (z - p.z) * p.heading.sin(),
+            heading: p.heading,
+        }
+    }
+
+    /// The land's own height at (x, z): the road's surface where it runs.
+    pub(super) fn ground(&self, x: f64, z: f64) -> Option<f64> {
+        let land = self.world.land()?.ground(x, z)?;
+        let r = &self.road;
+        // (Near enough to the road found last for it still to be the one.)
+        let p = self.route.at(r.d);
+        let along = (x - p.x) * p.heading.sin() + (z - p.z) * p.heading.cos();
+        if along.abs() < 40.0 {
+            let mut d = r.d + along;
+            for _ in 0..2 {
+                let q = self.route.at(d);
+                d += (x - q.x) * q.heading.sin() + (z - q.z) * q.heading.cos();
+            }
+            let q = self.route.at(d);
+            let off = ((x - q.x) * q.heading.cos() - (z - q.z) * q.heading.sin()).abs();
+            if off < 5.8 {
+                let top = q.ele + 0.03 - 0.28 * ((off - 4.6) / 1.2).max(0.0);
+                return Some(land.max(top));
+            }
+        }
+        Some(land)
+    }
+
+    pub(super) fn water(&self) -> Option<f64> {
+        self.world.land()?.water_level
+    }
+
+    /// What there is to stand on at `p`: the ground, or something on it.
+    pub(super) fn floor(&self, p: [f64; 3]) -> f64 {
+        let ground = self.ground(p[0], p[2]).unwrap_or(p[1]);
+        self.solids.floor(p).map_or(ground, |s| s.max(ground))
+    }
+
+    /// Move level by `by`, sliding along what is in the way: whether
+    /// something was.
+    pub(super) fn shift(&mut self, by: [f64; 2], girth: f64, tall: f64) -> bool {
+        let far = by[0].hypot(by[1]);
+        let n = (far / 0.2).ceil().clamp(1.0, 24.0) as usize;
+        let step = [by[0] / n as f64, by[1] / n as f64];
+        let mut hit = false;
+        for _ in 0..n {
+            let p = self.you.at;
+            // Someone already inside something may leave it.
+            let stuck = self.solids.stop(p, girth, tall);
+            let free = |q: [f64; 3]| stuck || !self.solids.stop(q, girth, tall);
+            let to = [p[0] + step[0], p[1], p[2] + step[1]];
+            if free(to) {
+                self.you.at = to;
+                continue;
+            }
+            hit = true;
+            // Round it by whichever side it was gone round last.
+            'round: for turn in [0.4f64, 0.8, 1.2, 1.5] {
+                for side in [self.side, -self.side] {
+                    let (s, c) = (turn * side).sin_cos();
+                    let q = [
+                        p[0] + (step[0] * c + step[1] * s) * c.max(0.2),
+                        p[1],
+                        p[2] + (step[1] * c - step[0] * s) * c.max(0.2),
+                    ];
+                    if free(q) {
+                        self.you.at = q;
+                        self.side = side;
+                        break 'round;
+                    }
+                }
+            }
+        }
+        hit
+    }
+
+    /// Whether what is in the way, going `heading`, is a fence or a wall low
+    /// enough to go over.
+    pub(super) fn low_ahead(&self, heading: f64) -> bool {
+        let p = self.you.at;
+        let (x, z) = (p[0] + 0.7 * heading.sin(), p[2] + 0.7 * heading.cos());
+        self.solids.stop([x, p[1], z], 0.35, 1.2)
+            && !self.solids.stop([x, p[1] + 1.0, z], 0.35, 1.2)
+    }
+}

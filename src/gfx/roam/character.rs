@@ -23,6 +23,37 @@ const STRAW: V3 = [0.56, 0.40, 0.17];
 const LINING: V3 = [0.32, 0.08, 0.05];
 const FLAME: V3 = [1.0, 0.52, 0.13];
 
+/// The colours someone goes about in.
+#[derive(Debug, Clone, Copy)]
+pub struct Dress {
+    pub cape: V3,
+    pub lining: V3,
+    /// Hems, belts' edges and the collar.
+    pub trim: V3,
+    /// The tunic, and the sleeves under it.
+    pub tunic: V3,
+    pub shirt: V3,
+    pub hat: V3,
+    pub band: V3,
+    /// The glider's sail: its cloth, its middle and its stripes.
+    pub sail: [V3; 3],
+}
+
+impl Default for Dress {
+    fn default() -> Self {
+        Dress {
+            cape: SAFFRON,
+            lining: LINING,
+            trim: TRIM,
+            tunic: [0.012, 0.062, 0.07],
+            shirt: super::colour([26, 74, 78]),
+            hat: STRAW,
+            band: SAFFRON,
+            sail: [SAFFRON, CREAM, TRIM],
+        }
+    }
+}
+
 /// What the lamplighter is doing, each from 0 to 1 where it is a share.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Moves {
@@ -580,7 +611,7 @@ impl Cape {
         }
     }
 
-    pub fn paint(&self, m: &mut Mesh) {
+    pub fn paint(&self, m: &mut Mesh, dress: &Dress) {
         m.mat = MAT_MATT;
         let n = |r: usize, c: usize| {
             let g = |r: usize, c: usize| self.now[r][c];
@@ -590,11 +621,11 @@ impl Cape {
         };
         let col = |r: usize, c: usize| {
             if r == ROWS - 1 {
-                TRIM
+                dress.trim
             } else if c == 0 || c == COLS - 1 {
-                scale(TRIM, 0.8)
+                scale(dress.trim, 0.8)
             } else {
-                scale(SAFFRON, 1.05 - 0.045 * r as f32)
+                scale(dress.cape, 1.05 - 0.045 * r as f32)
             }
         };
         for r in 0..ROWS - 1 {
@@ -613,13 +644,14 @@ impl Cape {
                 }
                 for &(r, c) in q.iter().rev() {
                     let n = scale(n(r, c), -1.0);
-                    m.push(add(self.now[r][c], scale(n, 0.006)), n, LINING);
+                    m.push(add(self.now[r][c], scale(n, 0.006)), n, dress.lining);
                 }
             }
         }
         // A collar over where it hangs from.
         for c in 0..COLS - 1 {
-            m.tube(self.now[0][c], self.now[0][c + 1], 0.021, 0.021, 6, TRIM);
+            let (a, b) = (self.now[0][c], self.now[0][c + 1]);
+            m.tube(a, b, 0.021, 0.021, 6, dress.trim);
         }
     }
 }
@@ -627,10 +659,10 @@ impl Cape {
 // --- what they wear and carry ----------------------------------------------
 
 /// The skirts of a tunic, belted at the waist: they open as the legs part.
-pub fn tunic(m: &mut Mesh, j: &Joints) {
+pub fn tunic(m: &mut Mesh, j: &Joints, dress: &Dress) {
     const N: usize = 18;
     m.mat = MAT_MATT;
-    let cloth = [0.012, 0.062, 0.07];
+    let cloth = dress.tunic;
     let spine = norm(sub(j.shoulders, j.hips));
     let right = j.body.right;
     let fwd = norm(cross(spine, right));
@@ -681,7 +713,11 @@ pub fn tunic(m: &mut Mesh, j: &Joints) {
                 (i, k + 1),
             ];
             for (i, k) in q {
-                m.push(at(i, k), normal(i, k), if k == 5 { TRIM } else { cloth });
+                m.push(
+                    at(i, k),
+                    normal(i, k),
+                    if k == 5 { dress.trim } else { cloth },
+                );
             }
             for &(i, k) in q.iter().rev() {
                 let n = normal(i, k);
@@ -708,7 +744,8 @@ pub fn tunic(m: &mut Mesh, j: &Joints) {
 }
 
 /// A wide straw hat, down over the ears.
-pub fn hat(m: &mut Mesh, j: &Joints) {
+pub fn hat(m: &mut Mesh, j: &Joints, dress: &Dress) {
+    let straw = dress.hat;
     let [f, u, r] = j.head_axes;
     let at = |up: f32| add(j.head, add(scale(u, up), scale(f, -0.012)));
     let ring = |up: f32, radius: f32, k: usize, n: usize| {
@@ -721,12 +758,12 @@ pub fn hat(m: &mut Mesh, j: &Joints) {
     m.mat = MAT_MATT;
     const N: usize = 20;
     let rings: [(f32, f32, V3); 6] = [
-        (0.015, 0.315, scale(STRAW, 0.8)),
-        (0.055, 0.25, STRAW),
-        (0.095, 0.185, scale(STRAW, 1.1)),
-        (0.125, 0.165, SAFFRON),
-        (0.195, 0.10, scale(STRAW, 1.15)),
-        (0.262, 0.004, scale(STRAW, 1.25)),
+        (0.015, 0.315, scale(straw, 0.8)),
+        (0.055, 0.25, straw),
+        (0.095, 0.185, scale(straw, 1.1)),
+        (0.125, 0.165, dress.band),
+        (0.195, 0.10, scale(straw, 1.15)),
+        (0.262, 0.004, scale(straw, 1.25)),
     ];
     for w in rings.windows(2) {
         let ((y0, r0, _), (y1, r1, c)) = (w[0], w[1]);
@@ -742,7 +779,7 @@ pub fn hat(m: &mut Mesh, j: &Joints) {
     for k in 0..N {
         let (a, b) = (ring(0.008, 0.313, k, N), ring(0.008, 0.313, k + 1, N));
         let (d, e) = (ring(0.045, 0.11, k, N), ring(0.045, 0.11, k + 1, N));
-        m.quad(a, b, e, d, scale(STRAW, 0.45));
+        m.quad(a, b, e, d, scale(straw, 0.45));
     }
 }
 
@@ -776,7 +813,16 @@ pub fn lantern(m: &mut Mesh, from: V3, swing: V3, bright: f32) -> V3 {
 }
 
 /// The glider: a sail of cloth over their head, `open` from 0 to 1.
-pub fn glider(m: &mut Mesh, heading: f32, lean: f32, dive: f32, open: f32, time: f32) {
+pub fn glider(
+    m: &mut Mesh,
+    heading: f32,
+    lean: f32,
+    dive: f32,
+    open: f32,
+    time: f32,
+    dress: &Dress,
+) {
+    let [cloth, middle, stripes] = dress.sail;
     let f = frame(heading, lean);
     let bar = |z: f32| f.at(BAR[0], BAR[1], z);
     let wood = [0.2, 0.1, 0.045];
@@ -803,9 +849,9 @@ pub fn glider(m: &mut Mesh, heading: f32, lean: f32, dive: f32, open: f32, time:
     };
     for i in 0..N {
         let stripe = match i {
-            _ if i == N / 2 || i == N / 2 - 1 => CREAM,
-            _ if i % 4 == 1 => TRIM,
-            _ => SAFFRON,
+            _ if i == N / 2 || i == N / 2 - 1 => middle,
+            _ if i % 4 == 1 => stripes,
+            _ => cloth,
         };
         for k in 0..K {
             let (a, b, c, d) = (

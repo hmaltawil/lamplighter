@@ -18,5 +18,5 @@ if [ -z "$QUICK" ] && command -v wasm-opt >/dev/null; then
         dist/lamplighter_bg.wasm -o dist/small.wasm
     mv dist/small.wasm dist/lamplighter_bg.wasm
 fi
-cp page/* dist/
+cp -r page/. dist/
 ls -l dist

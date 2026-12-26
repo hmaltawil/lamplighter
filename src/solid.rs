@@ -188,6 +188,8 @@ pub struct Solids {
     all: Vec<Solid>,
     squares: HashMap<(i32, i32), Vec<u32>>,
     built_for: Option<(u64, u64, usize)>,
+    /// What the game itself has set down: where, how far round, how high.
+    pub set: Vec<([f64; 3], f64, f64)>,
 }
 
 /// Great things that no one runs into: afloat and moving, or only light.
@@ -296,12 +298,20 @@ impl Solids {
     /// Whether someone `girth` round and `tall` cannot be at `p`.
     pub fn stop(&self, p: [f64; 3], girth: f64, tall: f64) -> bool {
         self.near(p[0], p[2]).any(|s| s.stops(p, girth, tall))
+            || self.set.iter().any(|(at, r, top)| {
+                let up = p[1] - at[1];
+                up < top - STEP && up > -4.0 && (p[0] - at[0]).hypot(p[2] - at[2]) < r + girth
+            })
     }
 
     /// The highest thing to stand on under someone at `p`.
     pub fn floor(&self, p: [f64; 3]) -> Option<f64> {
         self.near(p[0], p[2])
             .filter_map(|s| s.holds(p))
+            .chain(self.set.iter().filter_map(|(at, r, top)| {
+                let on = p[1] - at[1] + STEP >= *top && (p[0] - at[0]).hypot(p[2] - at[2]) < *r;
+                on.then_some(at[1] + top)
+            }))
             .max_by(f64::total_cmp)
     }
 
