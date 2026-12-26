@@ -18,9 +18,9 @@ pub enum Scenery {
     /// The Japanese countryside: a lake among wooded hills, cherries in
     /// blossom, thatched farmhouses, shrines and temples.
     Japan,
-    /// A moon of a ringed planet: bell trees, stone spires, islands in the
-    /// sky, and light that answers the rider.
-    Otherworld,
+    /// The far north in midwinter: snow, spruce, a half-frozen fjord and the
+    /// northern lights.
+    Midwinter,
 }
 
 impl Scenery {
@@ -30,7 +30,7 @@ impl Scenery {
         Scenery::Alpine,
         Scenery::Coast,
         Scenery::Japan,
-        Scenery::Otherworld,
+        Scenery::Midwinter,
     ];
 
     pub fn label(self) -> &'static str {
@@ -648,13 +648,13 @@ pub fn builtin() -> Vec<Route> {
             },
         ),
         mk(
-            "halo-reach",
-            "Halo Reach · 17 km rolling",
-            Scenery::Otherworld,
+            "midwinter",
+            "Midwinter · 17 km rolling",
+            Scenery::Midwinter,
             43,
             17.0,
             &|u| 1.0 + 3.0 * (u * TAU * 4.0 + 2.1).sin() + 2.6 * (u * TAU * 9.0 + 0.4).sin(),
-            // Low along the lake, then twice up on to the terraces.
+            // Low along the lake, then twice up on to the old shorelines above it.
             &|u| {
                 118.0
                     + 13.0 * (u * TAU * 2.0 + 0.9).sin()

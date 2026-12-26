@@ -3,7 +3,7 @@
 //! the kilometres, paper lanterns strung over the cherry avenues, islands
 //! of pines, boats, lanterns set afloat after dark, and a white castle on
 //! a rise. Placed once for the whole route (they are seen from kilometres
-//! away), from its seed. They are drawn as Otherworld's great things are
+//! away), from its seed. They are drawn as Midwinter's great things are
 //! (`wonders.rs`, which numbers the models).
 //!
 //! Also which stretches of the road run under cherries, between gates or

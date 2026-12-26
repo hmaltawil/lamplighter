@@ -457,7 +457,12 @@ float sun_vis(vec3 p, vec3 n) { return sun_shadow(p, n) * cloud_shadow(p); }
 // Sky light from above, light bounced off the ground from below.
 vec3 ambient(vec3 n) {
     vec3 sky = mix(u_sky_hor, u_sky_top, 0.55) * 0.8;
+#ifdef MIDWINTER
+    // Off the snow, far more of it.
+    vec3 ground = (mix(u_sky_hor, u_sky_top, 0.4) * 0.5 + u_sun_col * max(u_sun.y, 0.0) * 0.4) * vec3(0.8, 0.86, 0.95);
+#else
     vec3 ground = (u_sky_hor * 0.3 + u_sun_col * max(u_sun.y, 0.0) * 0.16) * vec3(0.6, 0.64, 0.42);
+#endif
     return mix(ground, sky, n.y * 0.5 + 0.5);
 }
 vec3 shade(vec3 albedo, vec3 n, float ao, float vis) {
@@ -574,6 +579,9 @@ void main() {
             vec3 tint = mix(vec3(1.0, 0.85, 0.7), vec3(0.75, 0.86, 1.0), hash12(floor(d.xz * 400.0)));
             c += tint * st * u_stars * rise * 0.9;
         }
+#ifdef MIDWINTER
+        c += aurora(d, 11);
+#endif
         // The sun or moon sits behind the clouds.
         if (u_moon > 0.5) {
             vec3 t1 = normalize(cross(u_sun, vec3(0.0, 1.0, 0.0)));
@@ -1300,6 +1308,11 @@ void main() {
 #else
     float vis = sun_vis(p, n);
 #endif
+#ifdef MIDWINTER
+    float lies = snow_on(p, n, 0.16, 0.66);
+    col = mix(col, SNOW, lies);
+    leaf *= 1.0 - lies;
+#endif
     vec3 lamp = lamp_light(p, n);
     vec3 lit = mix(shade(col, n, 1.0, vis) + col * lamp,
                    foliage(col, n, view, vis, ambient(n), lamp), leaf);
@@ -1307,12 +1320,8 @@ void main() {
     float bloom = blossom(col) * leaf;
     if (bloom > 0.0) lit = mix(lit, blossom_light(col, n, view, vis, lamp), bloom);
 #endif
-#ifdef OTHERWORLD
-    // The beads of light in the picture are the brightest of its colours.
-    vec2 w = world_xz(v_pos);
-    float bright = max(col.r, max(col.g, col.b));
-    lit += col * (1.0 - leaf) * smoothstep(0.34, 0.6, bright) * (0.25 + 3.4 * u_life);
-    lit += col * leaf * u_life * (0.2 + 0.2 * sin(u_time * 0.5 + w.x * 0.05 + w.y * 0.04));
+#ifdef MIDWINTER
+    lit += col * aurora_glow(world_xz(p));
 #endif
     frag = out_col(apply_fog(lit, p));
     frag.a = clamp(cov, 0.0, 1.0);
@@ -1388,19 +1397,6 @@ void main() {
         ap = a_nrm + vec3(1.2 * t * t, 6.0 * t, 0.5 * t) + a_pos * size;
         an = normalize(a_pos);
     }
-#ifdef OTHERWORLD
-    // The jellies of its air (material 12): the bell closes and opens, the
-    // stroke running on down the frills and tendrils, which trail behind.
-    if (a_mat > 11.5) {
-        float t = u_obj_time * 1.15 + i_scale.x * 40.0;
-        float down = max(-a_pos.y, 0.0);
-        float stroke = sin(t - 1.2 * (1.0 - a_pos.y));
-        ap.xz *= 1.0 + 0.11 * stroke * (1.0 - smoothstep(0.55, 1.0, a_pos.y)) * exp(-down * 0.7);
-        ap.y *= 1.0 - 0.06 * sin(t);
-        ap.x += 0.17 * down * sin(t * 0.5 - down * 1.5 + a_pos.z * 1.2);
-        ap.z += 0.17 * down * cos(t * 0.43 - down * 1.3 + a_pos.x * 1.2);
-    }
-#endif
     float c = cos(i_pos_rot.w);
     float s = sin(i_pos_rot.w);
     vec3 p = vec3(ap.x * i_scale.x, ap.y * i_scale.y, ap.z * i_scale.x);
@@ -1476,7 +1472,6 @@ in vec2 v_spray;
 in vec2 v_lod;
 #endif
 out vec4 frag;
-#ifndef OTHERWORLD
 uniform float u_pixel;   // how many of the screen's pixels one here is wide
 // How much of a pattern to show whose parts are `size` metres across, when
 // a pixel covers `px` metres: it gives way to its average before it could
@@ -1693,7 +1688,6 @@ vec3 house_stuff(vec2 t, vec3 col, vec3 view, float far, inout vec3 n) {
     c = mix(c, vec3(0.33, 0.31, 0.27), (1.0 - stone) * 0.75 * k);
     return c * (0.85 + 0.3 * broad);
 }
-#endif
 void main() {
     vec3 n = normalize(v_nrm);
     vec3 view = normalize(u_cam - v_pos);
@@ -1748,15 +1742,6 @@ void main() {
 #endif
         vis = sun_vis(v_pos, n);
     }
-#elif defined(OTHERWORLD)
-#ifdef LOD_FADE
-    if (!lod_keep(v_lod)) discard;
-#endif
-    // Curtains of hanging leaf let the light through to one another: a
-    // quick look at the shadows does for them.
-    float vis = v_mat > 5.25 && v_mat < 5.75
-        ? 0.7 + 0.3 * sun_shadow_fast(v_pos)
-        : sun_vis(v_pos, n);
 #else
 #ifdef LOD_FADE
     if (!lod_keep(v_lod)) discard;
@@ -1765,51 +1750,17 @@ void main() {
 #endif
     vec3 lamp = lamp_light(v_pos, n);
     vec3 lit;
-#ifdef OTHERWORLD
-    vec2 w = world_xz(v_pos);
-    if (v_mat > 0.1 && v_mat < 0.5) {
-        // Banded stone, moss on its ledges.
-        float dcam = length(v_pos - u_cam);
-        float detail = 1.0 - smoothstep(120.0, 700.0, dcam);
-        col = banded_stone(v_pos, w, 1.0 - detail) * v_col;
-        float grain = 0.5;
-        if (detail > 0.0) {
-            vec2 fc = abs(n.x) > abs(n.z) ? vec2(v_pos.z, v_pos.y) : vec2(v_pos.x, v_pos.y);
-            grain = mix(0.5, vnoise(fc * vec2(0.5, 1.1)) * 0.55 + vnoise(fc * vec2(2.7, 4.1)) * 0.45, detail);
-        }
-        col *= 0.7 + 0.6 * grain;
-        if (dcam < 60.0) {
-            // Close by, the fine beds it was laid down in, and pits.
-            float by = 1.0 - smoothstep(25.0, 60.0, dcam);
-            vec2 fc = abs(n.x) > abs(n.z) ? vec2(v_pos.z, v_pos.y) : vec2(v_pos.x, v_pos.y);
-            float beds = vnoise(vec2(fc.x * 0.7, v_pos.y * 7.0 + 1.5 * grain));
-            float pits = vnoise(fc * vec2(9.0, 13.0));
-            col *= mix(1.0, (0.62 + 0.55 * beds) * (0.75 + 0.4 * pits), by);
-            grain = mix(grain, 0.5 * grain + 0.5 * beds, by);
-        }
-        float moss = smoothstep(0.55, 0.8, n.y + (grain - 0.5) * 0.3);
-        col = mix(col, grass_albedo(vnoise(w * 0.03)) * (0.75 + 0.5 * grain), moss);
-        n = normalize(n + (vec3(grain, 0.5, vnoise(v_pos.zy * 1.3)) - 0.5) * 0.35 * detail);
-        lit = shade(col, n, 1.0, vis) + col * lamp;
-    } else if (v_mat > 1.5 && v_mat < 2.1) {
-        // Living light: a faint glow by day, breathing after dark, and
-        // flaring as the rings of light pass it.
-        float breath = 0.72 + 0.28 * sin(u_time * 0.8 + w.x * 0.13 + w.y * 0.09);
-        lit = shade(v_col * 0.5, n, 1.0, vis) + v_col * (0.25 + 3.4 * u_life * breath);
-        lit += v_col * pulse_wave(v_pos) * 5.0;
-    } else if (v_mat > 2.1 && v_mat < 2.4) {
-        // Crystal: clear faces, and light within that shows most where
-        // you look through its edges.
-        float rim = 1.0 - max(dot(view, n), 0.0);
-        lit = shade(v_col * 0.7, n, 1.0, vis) + v_col * lamp;
-        lit += v_col * u_sun_col * vis * pow(max(dot(view, -u_sun) * 0.5 + 0.5, 0.0), 2.0) * 0.8;
-        vec3 h = normalize(view + u_sun);
-        lit += u_sun_col * vis * pow(max(dot(n, h), 0.0), 160.0) * 2.5;
-        lit += sky_color(reflect(-view, n)) * (0.05 + 0.8 * rim * rim * rim);
-        float breath = 0.75 + 0.25 * sin(u_time * 0.55 + w.x * 0.2);
-        lit += v_col * u_life * breath * (0.7 + 1.6 * rim) + v_col * pulse_wave(v_pos) * 6.0;
-    } else
-#else
+#ifdef MIDWINTER
+    // Snow on all that will hold it. (Not on lamps, smoke or what moves.)
+    float lies = v_mat > 1.5 && (v_mat < 2.5 || v_mat > 7.5) ? 0.0
+        : v_mat > 4.5 ? snow_on(v_pos, n, 0.16, 0.66) : snow_on(v_pos, n, 0.3, 0.62);
+    vec3 level = n;
+    if (lies > 0.995) {
+        lit = snow_light(SNOW, n, 1.0, vis) + SNOW * lamp;
+        frag = out_col(apply_fog(lit + SNOW * aurora_glow(world_xz(v_pos)), v_pos));
+        return;
+    }
+#endif
     if (v_mat > 0.5 && v_mat < 0.95) {
         // The coast's stone, tiles, plaster and shutters. Their patterns
         // are laid on the face, across it (in the world, so they stay put
@@ -1887,17 +1838,23 @@ void main() {
             col *= 1.0 + detail * (0.55 * slat - 0.4);
         }
         lit = shade(col, n, 1.0, vis) + col * lamp;
-    } else
-    if (v_mat > 0.1 && v_mat < 0.5) {
+    } else if (v_mat > 0.1 && v_mat < 0.5) {
         col = house_stuff(v_tex, col, view, length(u_cam - v_pos), n);
         lit = shade(col, n, 1.0, vis) + col * lamp;
     } else
-#endif
     if (v_mat > 7.5) {
         // Smoke: soft, lit mostly by the sky, a little by the sun; its rim,
         // and all of it as it rises, melting into the sky behind.
         lit = vec3(0.42) * (ambient(n) * 1.15 + u_sun_col * vis * max(dot(n, u_sun) * 0.5 + 0.5, 0.0) * 0.55);
+#ifdef MIDWINTER
+        // In air this cold it is white, and thins to nothing: over snow or
+        // the northern lights the sky's own colour would show as a bead.
+        float thick = 0.6 * (1.0 - v_col.r) * smoothstep(0.1, 0.9, dot(n, view));
+        if (fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584)))) > thick) discard;
+        lit = lit * 1.7 + aurora_glow(world_xz(v_pos)) * 0.6;
+#else
         lit = mix(sky_color(-view), lit, 0.62 * (1.0 - v_col.r) * smoothstep(0.15, 0.95, dot(n, view)));
+#endif
     } else if (v_mat > 6.5) {
         // Fabric: matt, with a soft sheen as it turns away from you. (By the
         // lake sails and flags are one sheet, lit on the side you see: two
@@ -1926,10 +1883,6 @@ void main() {
 #else
         lit = foliage(v_col, n, view, vis, ambient(n), lamp);
 #endif
-#ifdef OTHERWORLD
-        // Its leaves hold some of the day's light.
-        lit += v_col * u_life * (0.2 + 0.2 * sin(u_time * 0.5 + w.x * 0.05 + w.y * 0.04));
-#endif
     } else {
         lit = shade(v_col, n, 1.0, vis) + v_col * lamp;
         vec3 h = normalize(view + u_sun);
@@ -1954,6 +1907,10 @@ void main() {
             lit += v_col * lamp * 14.0;
         }
     }
+#ifdef MIDWINTER
+    vec3 white = snow_light(SNOW, level, 1.0, vis) + SNOW * lamp;
+    lit = mix(lit, white, lies) + mix(col, SNOW, lies) * aurora_glow(world_xz(v_pos));
+#endif
     frag = out_col(apply_fog(lit, v_pos));
 }
 "#;
@@ -2099,12 +2056,6 @@ void main() {
         lit = matt * (sun * max(ndl, 0.0) + ambient(n) * ao);
     }
     lit += matt * lamp;
-#ifdef OTHERWORLD
-    // The glow of the ground all round, and of each ring of light as it
-    // leaves the wheels: you stand out against the dark.
-    lit += (matt * (0.14 + 0.3 * clamp(0.5 - 0.7 * n.y, 0.0, 1.0)) + 0.3 * pow(1.0 - nv, 3.0)) * GLOW * u_life * ao;
-    lit += (matt + 0.04) * u_pulse_col * u_pulse.z * u_life * 0.5 * exp(-5.0 * u_pulse.x) * clamp(0.7 - n.y, 0.0, 1.0) * ao;
-#endif
     vec2 m = mirrored(rough, nv);
     float open = clamp(ao * ao + ao * (0.4 + nv) * 0.6, 0.0, 1.0);
     float dim = mix(0.6, 1.0, vis);
@@ -2282,6 +2233,11 @@ void main() {
     size *= smoothstep(u_water + 0.5, u_water + 1.6, g.x);
     size *= 1.0 - smoothstep(0.45, 0.7, steep);
     size *= 1.0 - 0.6 * smoothstep(0.2, 0.7, g.z);
+#ifdef MIDWINTER
+    // Only the tallest stalks stand out of the snow, a few together.
+    float stand_ = vnoise(vec2(xz.x + u_origin.x, -xz.y + u_origin.y) * 0.19);
+    size *= smoothstep(0.6, 0.86, stand_ + 0.5 * (fract(rnd * 5.3) - 0.66)) * 0.72;
+#endif
 #ifndef JAPAN
     // None on the paving of the coast's villages (their forest is below
     // nought; so is that of the farmland's yards and Japan's and the lake's
@@ -2351,15 +2307,6 @@ void main() {
         flowering = 1.0;
     }
 #endif
-#ifdef OTHERWORLD
-    // In its drifts of flowers the blades carry petals: most, not all.
-    if (ground_map(vec3(xz.x, 0.0, xz.y), gm)) {
-        vec4 b = bloom(gm.r, gm.b);
-        b.a *= smoothstep(0.12, 0.3, fract(rnd * 5.13)) * (1.0 - 0.7 * smoothstep(0.2, 0.7, g.z));
-        blade = mix(blade, b.rgb * (0.7 + 0.6 * rnd), b.a);
-        flowering = b.a;
-    }
-#else
     if (u_drifts > 0.5) {
         // Tufts in flower, more of them where a drift is thick.
         vec4 drift = flower_drift(w, gm.b);
@@ -2368,7 +2315,6 @@ void main() {
             flowering = 1.0;
         }
     }
-#endif
     // None on a lane or a square, and little where it is trodden beside one.
     t_base.w *= smoothstep(-0.15, 0.5, way.x) * (0.4 + 0.6 * smoothstep(0.3, 2.6, way.x));
     if (t_base.w < 0.01) t_base.w = 0.0;
@@ -2482,6 +2428,10 @@ void main() {
     // Wild flowers: a seed head's tip drawn in, to a petal's length.
     if (crop >= 6 && a_col.b > 0.1005 && a_col.b < 0.102) ap *= vec3(0.87, 0.81, 0.87);
     vec3 p = ap * vec3(0.5, 0.42, 0.5) * vec3(1.0, size, 1.0);
+#ifdef MIDWINTER
+    // Straw: narrower than the green blades, and stiffer.
+    p.xz *= 0.55;
+#endif
 #ifdef JAPAN
     float bloom = bloom_at(p, size);
 #endif
@@ -2504,7 +2454,7 @@ void main() {
     v_h = a_pos.y;
     float rnd = i_turn.w;
     vec3 blade = i_blade.rgb;
-#if !defined(OTHERWORLD) && !defined(JAPAN)
+#ifndef JAPAN
     // In flower: green stems, the flowers' colour at their tops.
     if (i_blade.w > 0.5 && crop == 0) blade = mix(u_grass1, blade, smoothstep(0.4, 0.72, a_pos.y));
 #endif
@@ -2522,21 +2472,18 @@ void main() {
         v_col = mix(blade * 0.6, heads * (0.85 + 0.3 * rnd), smoothstep(0.35, 0.62, a_pos.y));
     } else if (a_col.r < -1.5) {
         // Flower heads: the kind is chosen per tuft.
-#ifdef OTHERWORLD
-        v_col = i_blade.a > 0.3 ? blade * 1.15 : rnd < 0.4 ? vec3(0.7, 0.55, 0.42) : (rnd < 0.7 ? vec3(0.62, 0.16, 0.34) : vec3(0.3, 0.6, 0.62));
-#else
 #ifdef JAPAN
         if (i_blade.w > 0.5) v_col = i_blade.w > 1.5 ? vec3(0.7, 0.5, 0.03) : blade * 1.1;
         else
 #endif
+#ifdef MIDWINTER
+        // (Seed heads, with frost on them.)
+        v_col = mix(blade, vec3(0.6, 0.63, 0.7), 0.6);
+#else
         v_col = rnd < 0.3 ? vec3(0.6, 0.59, 0.55) : (rnd < 0.58 ? vec3(0.62, 0.43, 0.03) : (rnd < 0.82 ? vec3(0.33, 0.16, 0.5) : vec3(0.55, 0.05, 0.035)));
 #endif
     } else if (a_col.r < 0.0) {
         // Darker at the root, sunlit at the tip.
-#ifdef OTHERWORLD
-        // (Petals only above the leaves.)
-        blade = mix(blade, vec3(0.02, 0.13, 0.115), i_blade.a * (1.0 - smoothstep(0.3, 0.62, a_pos.y)));
-#endif
         v_col = blade * (-a_col.r) * mix(0.55, 1.12, a_pos.y);
 #ifdef JAPAN
         if (bloom > 0.0) v_col = (i_blade.w > 1.5 ? vec3(0.7, 0.49, 0.035) : blade) * bloom;
@@ -2584,17 +2531,6 @@ void main() {
     vec3 view = normalize(u_cam - v_pos);
     lit += col * vec3(1.2, 1.3, 0.45) * u_sun_col * vis * pow(max(dot(view, -u_sun), 0.0), 3.0) * 0.5 * v_h;
     lit += col * lamp_light(v_pos, up);
-#ifdef OTHERWORLD
-    // Gusts of light run through the meadow as the wind does, and each
-    // blade's tip lights as the rider's rings of light pass.
-    vec2 w = world_xz(v_base);
-    if (u_life > 0.02) {
-        float gust = vnoise(w * 0.035 - vec2(u_time * 0.35, u_time * 0.12));
-        gust = smoothstep(0.55, 0.9, gust);
-        lit += (GLOW * 0.14 + col * 1.2) * u_life * v_h * v_h * (0.1 + 1.1 * gust);
-    }
-    lit += u_pulse_col * pulse_wave(v_base) * v_h * v_h * 1.3;
-#endif
     frag = out_col(apply_fog(lit, v_pos));
 }
 "#;
@@ -2721,46 +2657,6 @@ vec3 behind(vec2 uv) {
     return p.xyz / p.w;
 }
 
-#ifdef OTHERWORLD
-// What stands over the lake, mirrored in it: the reflected ray followed
-// across the picture drawn so far, in strides that grow, until it goes
-// behind something there. Where it leaves the picture, the sky.
-vec3 mirrored(vec3 sky, vec3 r, float dist) {
-    vec4 from = u_mirror_vp * vec4(v_pos, 1.0);
-    vec4 step_ = u_mirror_vp * vec4(normalize(r), 0.0);
-    float t = 3.0 + dist * 0.04;
-    float last = 0.0;
-    for (int i = 0; i < 15; i++) {
-        vec4 q = from + step_ * t;
-        if (q.w <= 0.1) return sky;
-        vec3 s = q.xyz / q.w * 0.5 + 0.5;
-        if (s.x < 0.0 || s.x > 1.0 || s.y > 1.0) return sky;
-        float z = DEPTH_OF(texture(u_depth, s.xy).r);
-        // (What stands nearer than the water here only hides what it mirrors.)
-        if (z < s.z && z > DEPTH_OF(gl_FragCoord.z)) {
-            // Between the last stride and this one: closer in.
-            float lo = last, hi = t;
-            vec3 hit = s;
-            float ray = q.w;
-            for (int k = 0; k < 5; k++) {
-                float mid = 0.5 * (lo + hi);
-                q = from + step_ * mid;
-                s = q.xyz / q.w * 0.5 + 0.5;
-                z = DEPTH_OF(texture(u_depth, s.xy).r);
-                if (z < s.z) { hi = mid; hit = s; ray = q.w; } else lo = mid;
-            }
-            // Something far in front of the ray only hides it.
-            float seen = length(behind(hit.xy) - u_cam);
-            if (ray - seen > 0.12 * ray + (hi - lo) * 2.0 + 4.0) return sky;
-            float edge = smoothstep(0.0, 0.08, hit.x) * smoothstep(1.0, 0.92, hit.x) * smoothstep(1.0, 0.9, hit.y);
-            return mix(sky, texture(u_scene, hit.xy).rgb, edge * 0.92);
-        }
-        last = t;
-        t *= 1.5;
-    }
-    return sky;
-}
-#endif
 #ifdef JAPAN
 uniform sampler2D u_mirror;   // the shores upside down (`mirror_pass`)
 uniform float u_mirrored;     // 1 when there is such a picture
@@ -2834,11 +2730,7 @@ void main() {
     vec3 n = normalize(vec3(g.x * 0.3 * swell, 1.0, g.y * 0.3 * swell));
     n = normalize(mix(vec3(0.0, 1.0, 0.0), n, 0.25 + 0.75 * calm));
 
-#ifdef OTHERWORLD
-    // Still, heavy water: a mirror for what hangs over it.
-    n = normalize(vec3(n.x * 0.34, n.y, n.z * 0.34));
-    vec3 deep = vec3(0.006, 0.105, 0.12);
-#elif defined(JAPAN)
+#ifdef JAPAN
     // A still lake: the mountain and the trees mirrored in it, a breath of
     // wind roughening it in patches.
     float breeze = smoothstep(0.42, 0.7, vnoise(w * 0.006 + u_time * 0.01));
@@ -2856,7 +2748,14 @@ void main() {
     vec3 deep = vec3(0.006, 0.05, 0.062);
 #endif
 #else
+#ifdef MIDWINTER
+    // Black water, all but still under its ice.
+    n = normalize(vec3(n.x * 0.3, n.y, n.z * 0.3));
+    vec3 deep = vec3(0.006, 0.02, 0.03);
+    float ashore = 0.0;
+#else
     vec3 deep = mix(vec3(0.008, 0.045, 0.055), vec3(0.004, 0.035, 0.07), u_sea);
+#endif
 #endif
     vec3 body = deep * (0.35 + 1.3 * max(u_sun.y, 0.0) * length(u_sun_col) * 0.5 + 0.6 * length(u_sky_top));
     float foam = 0.0;
@@ -2893,6 +2792,10 @@ void main() {
             vec3 shallow = seen * through;
             body = mix(shallow, body, murk);
         }
+#ifdef MIDWINTER
+        // Ice fast to the shore.
+        ashore = smoothstep(1.1, 0.35, depth);
+#endif
         // Foam where waves meet the shore: none further out than it reaches
         // (1.4 m deep on a lake, 2.6 m on the sea), so nothing to work out.
         if (depth < max(0.5 + 0.9 * u_sea, 2.6 * u_sea)) {
@@ -2940,12 +2843,7 @@ void main() {
     // Clouds mirrored in the water.
     float ct = 1400.0 / max(r.y, 0.05);
     float cov = cloud_cover(world_xz(v_pos + r * ct)) * exp(-ct * 0.00007);
-#ifdef OTHERWORLD
-    vec4 pl = planet(normalize(r));
-    sky = mix(sky, pl.rgb, pl.a);
-    sky = mix(sky, u_cloud_lit * 0.9, cov * 0.45);
-    if (u_has_scene > 0.5) sky = mirrored(sky, r, dist);
-#elif defined(JAPAN)
+#ifdef JAPAN
     sky = mix(sky, u_cloud_lit * 0.9, cov * 0.6);
 #ifdef LAKESIDE
     if (u_mirrored > 0.5) sky = lake_smear(sky, r, dist, mix(0.012, 0.03, breeze) * (1.0 - 0.7 * fine));
@@ -2957,6 +2855,10 @@ void main() {
     sky *= vec3(0.66, 0.9, 0.95);
 #endif
 #else
+#ifdef MIDWINTER
+    // (Cold and deep: it gives back less of the sky than a warm lake.)
+    sky = (sky + aurora(normalize(r), 6)) * vec3(0.5, 0.62, 0.74);
+#endif
     sky = mix(sky, u_cloud_lit * 0.9, cov * 0.8);
 #endif
     vec3 col = mix(body, sky, fres);
@@ -2968,13 +2870,19 @@ void main() {
 #endif
     col += u_sun_col * vis * (pow(max(dot(n, h), 0.0), 900.0) * 14.0 + pow(max(dot(n, h), 0.0), 90.0) * 0.25);
     vec3 foam_col = vec3(0.8, 0.85, 0.88) * (u_sun_col * max(u_sun.y, 0.0) * vis * 1.2 + ambient(vec3(0.0, 1.0, 0.0)));
-#ifdef OTHERWORLD
-    // What lives in the water shines where it is stirred.
-    float alive = smoothstep(0.62, 0.86, vnoise(w * 0.5 + u_time * 0.12)) * smoothstep(0.4, 0.75, vnoise(w * 0.021 - u_time * 0.02));
-    col += GLOW * u_life * (foam * 0.22 + alive * 0.12 * calm);
-    foam *= 0.45;
-#endif
+#ifdef MIDWINTER
+    vec2 ix = dFdx(w);
+    vec2 iy = dFdy(w);
+    vec3 ice = ice_plates(w, sqrt(max(dot(ix, ix), dot(iy, iy))), ashore);
+    vec3 up = vec3(0.0, 1.0, 0.0);
+    // Snow on the plates, grey and wet in the middle, heaped at the rims.
+    vec3 plate = mix(SNOW * vec3(0.5, 0.6, 0.72), SNOW, 0.35 + 0.65 * ice.y) * (0.8 + 0.3 * ice.z);
+    vec3 on = shade(plate, up, 1.0, sun_vis(v_pos, up)) + plate * (lamp_light(v_pos, up) + aurora_glow(w));
+    foam *= 0.25;
+    col = mix(mix(col, foam_col, foam * 0.85), on, ice.x);
+#else
     col = mix(col, foam_col, foam * 0.85);
+#endif
     frag = out_col(apply_fog(col, v_pos));
 }
 "#;
@@ -3090,10 +2998,13 @@ void main() {
     snow *= 1.0 - cone.a;
 #endif
     col = mix(col, vec3(0.86, 0.89, 0.95), snow);
-#ifdef OTHERWORLD
-    float soft = smoothstep(3000.0, 9000.0, length(v_pos - u_cam));
-    col = mix(grass_albedo(patchy), banded_stone(v_pos * vec3(1.0, 0.16, 1.0), w * 0.2, soft), max(rock, face)) * (0.8 + 0.4 * ribs);
-    col = mix(col, mix(vec3(0.2, 0.06, 0.07), vec3(0.05, 0.09, 0.12), patchy) * (0.7 + 0.5 * ribs), forest);
+#ifdef MIDWINTER
+    // White to the foot of them: rock only where it stands too steep, and
+    // the woods dark below with snow between the trees.
+    float sheer = smoothstep(0.74, 0.5, n.y + (patchy - 0.5) * 0.14);
+    vec3 dark = mix(vec3(0.045, 0.047, 0.058), vec3(0.13, 0.125, 0.13), ribs);
+    col = mix(SNOW * (0.88 + 0.16 * ribs), dark, sheer * smoothstep(0.75, 0.35, ribs + 0.2 * patchy));
+    col = mix(col, mix(vec3(0.03, 0.045, 0.05), SNOW * 0.6, 0.28 + 0.3 * patchy), forest * (1.0 - sheer));
 #endif
     frag = out_col(mountain_haze(shade(col, n, v_mat.w, 1.0), v_pos));
 }
