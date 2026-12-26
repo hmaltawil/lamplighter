@@ -453,15 +453,20 @@
     let lo = 1e9, hi = -1e9;
     for (let k = 0; k < SIDE * SIDE; k++) if (chart[2 * k + 1] >= 0) { lo = Math.min(lo, h(k)); hi = Math.max(hi, h(k)); }
     const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+    // Water at its edge and deep, land low and high, and woods; Midwinter's
+    // is a pale chart, for land under snow.
+    const [shoal, deep, low, high, trees] = land === 5
+      ? [[156, 184, 194], [74, 108, 132], [242, 236, 222], [188, 194, 204], [112, 136, 132]]
+      : [[146, 186, 190], [92, 140, 156], [233, 217, 176], [196, 158, 110], [142, 158, 104]];
     for (let j = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++) {
       const k = j * SIDE + i, wood = chart[2 * k + 1];
       let col;
-      if (wood < 0) col = mix([146, 186, 190], [92, 140, 156], Math.min(-h(k) / 9, 1));
+      if (wood < 0) col = mix(shoal, deep, Math.min(-h(k) / 9, 1));
       else {
         const e = k + (i < SIDE - 1 ? 1 : 0), s = k + (j < SIDE - 1 ? SIDE : 0), up = (h(k) - lo) / Math.max(hi - lo, 1);
         const slope = chart[2 * e + 1] < 0 || chart[2 * s + 1] < 0 ? 0 : (h(e) - h(k)) + (h(s) - h(k));
-        col = mix([233, 217, 176], [196, 158, 110], up);
-        col = mix(col, [142, 158, 104], Math.min(wood, 1) * 0.55);
+        col = mix(low, high, up);
+        col = mix(col, trees, Math.min(wood, 1) * 0.55);
         const shade = 1 + Math.max(-0.3, Math.min(0.22, slope / 34));
         col = col.map(v => v * shade);
       }
