@@ -464,10 +464,23 @@
     if (!plan) return;
     if (chart) { if (painted?.visit !== visit) paintLand(); g.imageSmoothingQuality = "high"; g.drawImage(painted.c, 0, 0, px, px); }
     const X = x => (x - plan.start[0] + SPAN / 2) / SPAN * px, Y = z => (plan.start[2] + SPAN / 2 - z) / SPAN * px;
+    // The lanes first, so that the main road runs over their ends.
+    g.lineJoin = g.lineCap = "round";
+    g.beginPath();
+    for (const l of plan.lanes || []) l.points.forEach((p, i) => { if (i % 3 && i < l.points.length - 1) return; g[i ? "lineTo" : "moveTo"](X(p[0]), Y(p[2])); });
+    g.strokeStyle = "#7a5533"; g.lineWidth = 5.5; g.stroke(); g.strokeStyle = "#f2e0b8"; g.lineWidth = 2.6; g.stroke();
     if (road) {
       g.beginPath();
       for (let i = 0; i < road.length; i += 2) g[i ? "lineTo" : "moveTo"](X(road[i]), Y(road[i + 1]));
       g.lineJoin = "round"; g.strokeStyle = "#5b3a22"; g.lineWidth = 9; g.stroke(); g.strokeStyle = "#fbf1da"; g.lineWidth = 5; g.stroke();
+    }
+    for (const v of plan.villages || []) {
+      const x = X(v.at[0]), y = Y(v.at[2]);
+      for (const [dx, dy, k] of [[-13, 2, 0.8], [13, 3, 0.8], [0, -3, 1.1]]) {
+        g.beginPath(); g.moveTo(x + dx - 9 * k, y + dy); g.lineTo(x + dx, y + dy - 11 * k); g.lineTo(x + dx + 9 * k, y + dy);
+        g.lineTo(x + dx + 7 * k, y + dy); g.lineTo(x + dx + 7 * k, y + dy + 10 * k); g.lineTo(x + dx - 7 * k, y + dy + 10 * k); g.lineTo(x + dx - 7 * k, y + dy); g.closePath();
+        g.fillStyle = "#fbf1da"; g.fill(); g.strokeStyle = "#5b3a22"; g.lineWidth = 2.4; g.stroke();
+      }
     }
     const title = el("li"); title.append(el("h2", LANDS[land].name), el("small", `${count(told?.lit)} of 6 beacons lit`)); key.append(title);
     told?.marks.forEach(m => {
@@ -481,6 +494,11 @@
       const far = m.away < 950 ? `${Math.round(m.away / 10) * 10} m away` : `${(m.away / 1000).toFixed(1)} km away`;
       li.append(el("small", m.goal ? far + ", and next" : far)); key.append(li);
     });
+    g.font = `italic 27px ${getComputedStyle(body).fontFamily}`; g.textAlign = "center"; g.lineJoin = "round";
+    for (const v of plan.villages || []) {
+      const half = g.measureText(v.name).width / 2 + 8, x = Math.max(half, Math.min(px - half, X(v.at[0]))), y = Y(v.at[2]) + 38;
+      g.strokeStyle = "#f2e5c6"; g.lineWidth = 7; g.strokeText(v.name, x, y); g.fillStyle = "#3a2414"; g.fillText(v.name, x, y);
+    }
     if (told) {
       g.save(); g.translate(X(told.at[0]), Y(told.at[1])); g.rotate(told.facing);
       g.beginPath(); g.moveTo(0, -26); g.lineTo(17, 18); g.lineTo(0, 8); g.lineTo(-17, 18); g.closePath();

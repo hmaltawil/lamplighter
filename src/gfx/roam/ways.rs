@@ -7,8 +7,10 @@ use super::super::terrain::{self as t, RouteGeo};
 use super::survey::Place;
 use super::ways_table::{Net, NETS};
 use serde::{Deserialize, Serialize};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::f64::consts::{FRAC_PI_2, PI};
+use std::rc::Rc;
 
 /// A branch road: points about 3.5 m apart along its middle.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -125,6 +127,7 @@ pub struct Ways {
     pub lanes: Vec<Lane>,
     /// The villages' lamps and signs: east and north.
     pub lamps: Vec<[f64; 2]>,
+    signs: Vec<Sign>,
     yards: Vec<Yard>,
     grid: HashMap<(i32, i32), Vec<(u32, u32)>>,
 }
@@ -147,6 +150,7 @@ impl Ways {
     pub fn of(plan: &super::survey::Plan) -> Ways {
         let mut w = Ways {
             lamps: plan.lamps.clone(),
+            signs: plan.signs.clone(),
             yards: plan
                 .villages
                 .iter()
@@ -176,6 +180,43 @@ impl Ways {
             }
         }
         self.lanes.push(lane);
+    }
+
+    /// Add the boards of the signposts near `eye` to `out` (a mesh in the
+    /// renderer's own space, `to`).
+    pub fn boards(
+        &self,
+        eye: (f64, f64),
+        ground: impl Fn(f64, f64) -> Option<f64>,
+        to: &dyn Fn(f64, f64, f64) -> [f32; 3],
+        out: &mut Vec<f32>,
+    ) {
+        // (Made as they come near, and kept: each about its post's foot.)
+        thread_local! {
+            static MADE: RefCell<HashMap<(u64, usize), Vec<f32>>> = RefCell::default();
+        }
+        let stamp = HERE.with(|h| h.borrow().stamp);
+        for (k, s) in self.signs.iter().enumerate() {
+            let [x, _, z] = s.at;
+            if (x - eye.0).hypot(z - eye.1) > 110.0 {
+                continue;
+            }
+            let Some(h) = ground(x, z) else { continue };
+            let at = to(x, h, z);
+            MADE.with(|made| {
+                let mut made = made.borrow_mut();
+                made.retain(|k, _| k.0 == stamp);
+                let mesh = made.entry((stamp, k)).or_insert_with(|| {
+                    let mut m = super::Mesh::default();
+                    super::crafts::fingers(&mut m, [0.0; 3], &s.fingers);
+                    m.v
+                });
+                for v in mesh.chunks_exact(10) {
+                    out.extend_from_slice(&[v[0] + at[0], v[1] + at[1], v[2] + at[2]]);
+                    out.extend_from_slice(&v[3..]);
+                }
+            });
+        }
     }
 
     /// The lane whose edge is nearest (x, z), if one is within `KNOWN` of
@@ -609,7 +650,7 @@ fn village(geo: &RouteGeo, land: usize, k: usize, name: &str, st: &Style, out: &
         } else {
             0.1 * (chance(seed, i as u64, 3) - 0.5)
         };
-        let paint = st.paint[(i * 5 + k + land) % st.paint.len()];
+        let paint = roof(land, kind, st, i * 5 + k + land);
         let shade = 0.92 + 0.16 * chance(seed, i as u64, 4) as f32;
         out.sets.push(Set {
             kind,
@@ -726,6 +767,25 @@ fn village(geo: &RouteGeo, land: usize, k: usize, name: &str, st: &Style, out: &
         reach: 1.5,
     });
     out.villages.push(v);
+}
+
+/// What a house is roofed with (on the coast, how it is painted): thatch,
+/// slate and clay tiles in the Vale, tiles and shingles by the lake.
+fn roof(land: usize, kind: usize, st: &Style, pick: usize) -> [f32; 3] {
+    const TILES: &[[f32; 3]] = &[[0.4, 0.155, 0.08], [0.33, 0.13, 0.08], [0.43, 0.2, 0.105]];
+    let of = match (land, kind) {
+        (0, t::COTTAGE) => &[[0.4, 0.31, 0.18], [0.3, 0.25, 0.175], [0.46, 0.34, 0.17]],
+        (0, t::STONE_HOUSE) => &[
+            [0.17, 0.175, 0.185],
+            [0.2, 0.185, 0.165],
+            [0.26, 0.215, 0.16],
+        ],
+        (0, t::BRICK_HOUSE) => &[[0.16, 0.17, 0.19], [0.38, 0.145, 0.08], [0.33, 0.13, 0.085]],
+        (0, _) | (1, t::LAKE_TOWNHOUSE) => TILES,
+        (1, _) => &[[0.19, 0.15, 0.12], [0.23, 0.17, 0.12], [0.16, 0.14, 0.13]],
+        _ => st.paint,
+    };
+    of[pick % of.len()]
 }
 
 /// Leaves as the land's own trees have them.
@@ -877,7 +937,11 @@ impl Ways {
             let r = STREET + 12.0;
             let (x, z) = (y.at[0], y.at[1]);
             put(x - r, z - r, x + r, z + r, &|x, z, px| {
-                px[0] = px[0].min(far(self.square(x, z).min(12.0)));
+                let e = far(self.square(x, z).min(12.0));
+                if e < px[0] {
+                    px[0] = e;
+                    px[3] = 0;
+                }
                 px[1] = px[1].max(((1.0 - smooth(0.0, 9.0, y.outside(x, z))) * 255.0) as u8);
             });
         }
@@ -891,4 +955,57 @@ impl Ways {
         }
         out
     }
+}
+
+/// A land's ways as its plan told them, for the renderer: `None` until then.
+struct Here {
+    stamp: u64,
+    land: usize,
+    ways: Option<Rc<Ways>>,
+}
+
+thread_local! {
+    static HERE: RefCell<Here> = const {
+        RefCell::new(Here {
+            stamp: 1,
+            land: 0,
+            ways: None,
+        })
+    };
+}
+
+/// Have the renderer draw these ways from now on, in `land`.
+pub fn show(land: usize, ways: Option<Rc<Ways>>) {
+    HERE.with(|h| {
+        let mut h = h.borrow_mut();
+        *h = Here {
+            stamp: h.stamp + 1,
+            land,
+            ways,
+        };
+    });
+}
+
+/// The ways shown now.
+pub fn shown() -> Option<Rc<Ways>> {
+    HERE.with(|h| h.borrow().ways.clone())
+}
+
+pub struct Newer {
+    pub stamp: u64,
+    pub land: i32,
+    /// The map and its south-west corner.
+    pub map: Option<([f64; 2], Vec<u8>)>,
+}
+
+/// What is shown now, if it is newer than `stamp`.
+pub fn newer(stamp: u64) -> Option<Newer> {
+    HERE.with(|h| {
+        let h = h.borrow();
+        (h.stamp != stamp).then(|| Newer {
+            stamp: h.stamp,
+            land: h.land as i32,
+            map: h.ways.as_ref().map(|w| (w.corner(), w.map())),
+        })
+    })
 }
