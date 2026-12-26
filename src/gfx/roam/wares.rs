@@ -90,9 +90,16 @@ pub const FLAMES: [Flame; 6] = [
     },
 ];
 
-/// How many kinds of sail and hat there are.
-pub const SAILS: usize = 6;
-pub const HATS: usize = 7;
+/// A colour to know each hat by.
+pub const HATS: [V3; 7] = [
+    [0.56, 0.40, 0.17],
+    [0.085, 0.15, 0.05],
+    [0.60, 0.57, 0.50],
+    [0.72, 0.46, 0.05],
+    [0.86, 0.42, 0.52],
+    [0.80, 0.76, 0.68],
+    [0.23, 0.12, 0.055],
+];
 
 const SAFFRON: V3 = [0.80, 0.27, 0.035];
 const CREAM: V3 = [0.78, 0.68, 0.48];
@@ -221,7 +228,7 @@ fn under(m: &mut Mesh, j: &Joints, rim: (f32, f32), inner: (f32, f32), n: usize,
 
 /// The hats a trader has besides the lamplighter's own straw one (which is
 /// kind 0, and `character::hat`'s).
-pub fn hat(m: &mut Mesh, j: &Joints, kind: usize, t: f32) {
+pub fn hat(m: &mut Mesh, j: &Joints, kind: usize) {
     let [f, u, r] = j.head_axes;
     let at = |x: f32, y: f32, z: f32| add(j.head, add(scale(f, x), add(scale(u, y), scale(r, z))));
     m.mat = MAT_MATT;
@@ -457,27 +464,41 @@ pub fn hat(m: &mut Mesh, j: &Joints, kind: usize, t: f32) {
             }
             m.ellipsoid_in(nose, [f, u, r], [0.010; 3], 4, 6, [0.03; 3]);
         }
-        // Stars that go round, with nothing holding them.
+        // The north's hood: hide, with a ruff of pale fur round the face.
         6 => {
-            m.torus(
-                at(-0.012, 0.085, 0.0),
-                u,
-                0.118,
-                0.007,
-                22,
-                5,
-                [0.30, 0.26, 0.44],
+            let hide = [0.23, 0.12, 0.055];
+            turned(
+                m,
+                j,
+                &[
+                    (-0.150, 0.150, scale(hide, 0.8)),
+                    (-0.060, 0.138, hide),
+                    (0.060, 0.140, hide),
+                    (0.135, 0.120, hide),
+                    (0.190, 0.080, scale(hide, 1.1)),
+                    (0.215, 0.004, scale(hide, 1.15)),
+                ],
+                18,
+                -0.10,
             );
-            m.mat = MAT_LAMP;
-            for k in 0..7 {
-                let a = k as f32 / 7.0 * TAU + t * 0.5;
-                let y = 0.155 + 0.018 * (t * 1.3 + k as f32 * 1.9).sin();
-                let mid = at(-0.012 + 0.150 * a.cos(), y, 0.150 * a.sin());
-                let big = 0.020 + 0.008 * (k % 2) as f32;
-                let c = lerp([0.50, 0.75, 1.0], [0.85, 0.6, 1.0], (k % 3) as f32 / 2.0);
-                star(m, mid, big, [f, u, r], c);
+            const N: usize = 16;
+            for k in 0..N {
+                let a = k as f32 / N as f32 * TAU;
+                let big = 0.036 + 0.007 * (k as f32 * 2.7).sin();
+                let p = at(
+                    0.085 - 0.03 * a.cos(),
+                    0.022 + 0.142 * a.cos(),
+                    0.122 * a.sin(),
+                );
+                let fur = scale([0.72, 0.66, 0.55], 0.88 + 0.12 * (k as f32 * 1.9).cos());
+                m.ellipsoid_in(p, [f, u, r], [big * 0.9, big, big], 5, 7, fur);
             }
-            m.mat = MAT_MATT;
+            // Its cords, with a bead each.
+            for s in [-1.0f32, 1.0] {
+                let (a, b) = (at(0.12, -0.12, 0.035 * s), at(0.13, -0.22, 0.045 * s));
+                m.tube(a, b, 0.005, 0.005, 4, scale(hide, 0.5));
+                m.ellipsoid_in(b, [f, u, r], [0.012; 3], 4, 6, RED);
+            }
         }
         _ => {}
     }
@@ -638,21 +659,29 @@ pub fn boat_fittings(level: u8, sail: usize) -> Mesh {
 pub fn wagon(trade: usize) -> Mesh {
     let mut m = Mesh::default();
     let wood = [0.22, 0.105, 0.045];
-    let dark = [0.12, 0.055, 0.028];
+    let north = trade % 6 == 5;
+    let dark = if north {
+        [0.024, 0.015, 0.011]
+    } else {
+        [0.12, 0.055, 0.028]
+    };
     let body = [
         [0.10, 0.20, 0.07],
         [0.02, 0.17, 0.19],
         [0.36, 0.06, 0.04],
         [0.04, 0.10, 0.26],
         [0.45, 0.10, 0.12],
-        [0.12, 0.07, 0.28],
+        [0.27, 0.028, 0.016],
     ][trade % 6];
-    let trim = [0.70, 0.46, 0.13];
+    let trim = if north { CREAM } else { [0.70, 0.46, 0.13] };
     let (long, deep) = (2.15f32, 1.0f32);
     let (floor, eaves) = (0.95f32, 2.85f32);
 
     // Wheels, their spokes and hubs.
-    for x in [-1.35f32, 1.35] {
+    if north {
+        runners(&mut m, long, deep, dark, trim);
+    }
+    for x in [-1.35f32, 1.35].into_iter().filter(|_| !north) {
         for z in [-deep - 0.10, deep + 0.10] {
             let c = [x, 0.58, z];
             m.mat = MAT_MATT;
@@ -797,7 +826,11 @@ pub fn wagon(trade: usize) -> Mesh {
     let strips = 12;
     for i in 0..strips {
         let x = |i: usize| -long - 0.14 + (2.0 * long + 0.28) * i as f32 / strips as f32;
-        let c = if i % 2 == 0 { scale(body, 1.9) } else { CREAM };
+        let c = if i % 2 == 0 {
+            scale(body, if north { 1.3 } else { 1.9 })
+        } else {
+            CREAM
+        };
         for k in 0..n {
             let ([y0, z0], [y1, z1]) = (bow(k), bow(k + 1));
             let q = [
@@ -831,6 +864,9 @@ pub fn wagon(trade: usize) -> Mesh {
             let p = p.map(|v| [v[0], v[1], v[2] - 0.012]);
             m.quad(p[3], p[2], p[1], p[0], scale(c, 0.7));
         }
+    }
+    if north {
+        snow(&mut m, long, eaves, deep);
     }
     // The ends of the roof.
     for s in [-1.0f32, 1.0] {
@@ -903,6 +939,184 @@ pub fn wagon(trade: usize) -> Mesh {
         FLAMES[0].burns,
     );
     m
+}
+
+/// A sledge's runners, turned up in front, and their struts.
+fn runners(m: &mut Mesh, long: f32, deep: f32, wood: V3, iron: V3) {
+    for z in [-deep + 0.05, deep - 0.05] {
+        let line = |k: usize| {
+            let t = k as f32 / 12.0;
+            let x = -long - 0.1 + (2.0 * long + 0.9) * t;
+            [x, 0.10 + 0.75 * ((t - 0.78).max(0.0) / 0.22).powi(2), z]
+        };
+        for k in 0..12 {
+            m.tube(line(k), line(k + 1), 0.07, 0.07, 7, wood);
+        }
+        m.tube(line(12), [long, 0.88, z], 0.05, 0.05, 6, wood);
+        for x in [-1.7f32, -0.6, 0.6, 1.6] {
+            m.tube([x, 0.10, z], [x, 0.85, z * 0.9], 0.055, 0.05, 6, wood);
+            m.tube([x + 0.5, 0.10, z], [x, 0.80, z * 0.9], 0.03, 0.03, 5, iron);
+        }
+    }
+    for x in [-1.7f32, 0.6, 1.6] {
+        m.tube([x, 0.45, -deep], [x, 0.45, deep], 0.04, 0.04, 6, wood);
+    }
+}
+
+/// Snow lying along the roof, thickest at its ridge.
+fn snow(m: &mut Mesh, long: f32, eaves: f32, deep: f32) {
+    const N: usize = 10;
+    const K: usize = 16;
+    m.mat = MAT_MATT;
+    let at = |i: usize, k: usize| {
+        let (u, v) = (i as f32 / K as f32, k as f32 / N as f32);
+        let x = (long + 0.16) * (2.0 * u - 1.0);
+        let edge = 0.40 + 0.05 * (x * 3.1).sin() + 0.03 * (x * 7.7).cos();
+        let a = PI * (0.5 + edge * (2.0 * v - 1.0));
+        let thick = 0.10 * (PI * v).sin().sqrt() * (1.0 + 0.25 * (x * 4.3 + v * 5.0).sin());
+        let r = 1.0 + 0.01;
+        [
+            x,
+            eaves + (0.72 * r + thick) * a.sin(),
+            -(deep + 0.16) * r * a.cos(),
+        ]
+    };
+    for i in 0..K {
+        for k in 0..N {
+            let q = [at(i, k), at(i, k + 1), at(i + 1, k + 1), at(i + 1, k)];
+            m.quad(q[0], q[1], q[2], q[3], [0.72, 0.77, 0.84]);
+        }
+    }
+}
+
+// --- the old lamps ---------------------------------------------------------
+
+const COLD: V3 = [0.10, 0.42, 0.62];
+
+/// An old lamp as tall as a person, its foot at `p`: cold, or `lit`.
+fn old_lamp(m: &mut Mesh, p: V3, lit: f32, t: f32) {
+    let up = |y: f32| [p[0], p[1] + y, p[2]];
+    let brass = [0.40, 0.25, 0.08];
+    m.mat = MAT_GLOSS;
+    m.tube(up(0.0), up(0.18), 0.52, 0.40, 10, brass);
+    m.tube(up(1.42), up(1.80), 0.50, 0.08, 10, brass);
+    m.torus(
+        up(1.42),
+        [0.0, 1.0, 0.0],
+        0.50,
+        0.035,
+        16,
+        5,
+        scale(brass, 1.3),
+    );
+    for k in 0..6 {
+        let a = k as f32 / 6.0 * TAU;
+        let o = [a.cos() * 0.42, 0.0, a.sin() * 0.42];
+        m.tube(add(up(0.18), o), add(up(1.42), o), 0.026, 0.026, 5, brass);
+    }
+    if lit > 0.01 {
+        super::props::flame(m, up(0.2), 0.42 * lit, t);
+    } else {
+        m.mat = MAT_LAMP;
+        let c = scale(COLD, 0.55 + 0.3 * (t * 1.7).sin());
+        let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        m.ellipsoid_in(up(0.75), axes, [0.17, 0.24, 0.17], 6, 8, c);
+    }
+    m.mat = MAT_MATT;
+}
+
+/// A lamp slung beneath a moored balloon: the lamp's foot at `p`, the
+/// ground `down` below it. It leans and turns a little with the wind.
+pub fn moored(m: &mut Mesh, p: V3, down: f32, lit: f32, t: f32, colours: usize) {
+    old_lamp(m, p, lit, t);
+    let rope = [0.36, 0.28, 0.16];
+    let sway = [0.9 * (t * 0.23).sin(), 0.0, 0.9 * (t * 0.31).cos()];
+    let basket = add(p, add([0.0, 4.6, 0.0], sway));
+    m.tube(add(p, [0.0, 1.8, 0.0]), basket, 0.03, 0.03, 4, rope);
+    super::super::countryside::balloon(m, basket, 0.62, t * 0.03, colours);
+    // Down to a stake, with pennants to show the wind.
+    let foot = add(p, [0.0, -down, 0.0]);
+    let line = |s: f32| add(lerp(p, foot, s), scale(sway, 0.8 * (PI * s).sin()));
+    for k in 0..8 {
+        m.tube(
+            line(k as f32 / 8.0),
+            line((k + 1) as f32 / 8.0),
+            0.028,
+            0.028,
+            4,
+            rope,
+        );
+    }
+    for k in 1..8 {
+        let a = line(k as f32 / 8.0);
+        let c = DYES[(k + colours) % 6].cloth;
+        let wave = 0.25 * (t * 4.0 + k as f32).sin();
+        let tip = add(a, [0.95, -0.22 + wave, 0.35]);
+        let b = add(a, [0.0, -0.45, 0.0]);
+        m.tri(a, b, tip, c);
+        m.tri(b, a, tip, scale(c, 0.8));
+    }
+    m.tube(
+        add(foot, [0.0, -0.5, 0.0]),
+        add(foot, [0.0, 0.7, 0.0]),
+        0.09,
+        0.07,
+        7,
+        [0.2, 0.1, 0.045],
+    );
+}
+
+/// A lamp on a mooring post out in the water.
+pub fn sea_lamp(m: &mut Mesh, p: V3, lit: f32, t: f32) {
+    let wood = [0.16, 0.10, 0.06];
+    for k in 0..5 {
+        let a = k as f32 / 5.0 * TAU;
+        let o = [a.cos() * 0.75, 0.0, a.sin() * 0.75];
+        let top = scale(o, 0.62);
+        m.tube(
+            add(add(p, o), [0.0, -5.0, 0.0]),
+            add(add(p, top), [0.0, 2.1, 0.0]),
+            0.15,
+            0.13,
+            7,
+            wood,
+        );
+    }
+    m.tube(
+        add(p, [0.0, 1.95, 0.0]),
+        add(p, [0.0, 2.15, 0.0]),
+        0.85,
+        0.85,
+        12,
+        scale(wood, 1.3),
+    );
+    m.disc(
+        add(p, [0.0, 2.15, 0.0]),
+        0.85,
+        [0.0, 1.0, 0.0],
+        12,
+        scale(wood, 1.5),
+    );
+    old_lamp(m, add(p, [0.0, 2.15, 0.0]), lit, t);
+}
+
+/// A streak of foam on the water from `a` to `b`, `wide` across.
+pub fn foam(m: &mut Mesh, a: V3, b: V3, wide: f32, bright: f32) {
+    let along = norm(sub(b, a));
+    let side = scale([-along[2], 0.0, along[0]], wide / 2.0);
+    let mid = lerp(a, b, 0.45);
+    let c = scale([0.34, 0.46, 0.52], bright);
+    let up = [0.0, 1.0, 0.0];
+    for q in [
+        [a, add(mid, side), sub(mid, side)],
+        [b, sub(mid, side), add(mid, side)],
+    ] {
+        let flat = cross(sub(q[1], q[0]), sub(q[2], q[0]))[1];
+        let q = if flat < 0.0 { [q[0], q[2], q[1]] } else { q };
+        for p in q {
+            m.push(p, up, c);
+        }
+    }
 }
 
 /// A paper lantern hung from `p`.

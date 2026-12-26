@@ -34,6 +34,8 @@ pub struct Dress {
     pub shirt: V3,
     pub hat: V3,
     pub band: V3,
+    /// Points of light woven into the cape.
+    pub stars: bool,
     /// What they wear and carry besides, and how far it has been bettered.
     pub fit: Looks,
 }
@@ -48,6 +50,7 @@ impl Default for Dress {
             shirt: super::colour([26, 74, 78]),
             hat: STRAW,
             band: SAFFRON,
+            stars: false,
             fit: Looks::default(),
         }
     }
@@ -652,6 +655,39 @@ impl Cape {
             let (a, b) = (self.now[0][c], self.now[0][c + 1]);
             m.tube(a, b, 0.021, 0.021, 6, dress.trim);
         }
+        if dress.stars {
+            self.paint_stars(m, n);
+        }
+    }
+
+    /// Points of light woven in, on the outside; `n` is which way each
+    /// point of the cloth faces.
+    fn paint_stars(&self, m: &mut Mesh, n: impl Fn(usize, usize) -> V3) {
+        m.mat = MAT_LAMP;
+        for r in 1..ROWS - 1 {
+            for c in 0..COLS - 1 {
+                let k = (r * 7 + c * 11) % 5;
+                if k > 2 {
+                    continue;
+                }
+                let n = n(r, c);
+                let to = |a: usize, b: usize| sub(self.now[r + a][c + b], self.now[r][c]);
+                let off = add(scale(to(1, 0), 0.2 * k as f32), scale(to(0, 1), 0.3));
+                let at = add(add(self.now[r][c], off), scale(n, 0.012));
+                let (x, y) = (norm(to(0, 1)), norm(to(1, 0)));
+                let big = 0.006 + 0.003 * k as f32;
+                let p = [
+                    add(at, scale(x, big)),
+                    add(at, scale(y, big)),
+                    sub(at, scale(x, big)),
+                    sub(at, scale(y, big)),
+                ];
+                let light = [0.55, 0.66, 1.0];
+                m.quad(p[0], p[1], p[2], p[3], light);
+                m.quad(p[3], p[2], p[1], p[0], light);
+            }
+        }
+        m.mat = MAT_MATT;
     }
 }
 
@@ -745,7 +781,7 @@ pub fn tunic(m: &mut Mesh, j: &Joints, dress: &Dress) {
 /// A wide straw hat, down over the ears.
 pub fn hat(m: &mut Mesh, j: &Joints, dress: &Dress) {
     if dress.fit.hat > 0 {
-        wares::hat(m, j, dress.fit.hat, dress.fit.time);
+        wares::hat(m, j, dress.fit.hat);
         return;
     }
     let straw = dress.hat;

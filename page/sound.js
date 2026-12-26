@@ -62,6 +62,11 @@ const Sound = (() => {
     sail: t => { hush(t, 0.35, 0.3, 500, 1400, 0.7, 0.05); hush(t + 0.05, 0.08, 0.4, 260, 200); },
     gust: t => hush(t, 1.2, 0.5, 350, 1700, 0.9, 0.18),
     bike: t => { bell(1980, t, 0.07); bell(2090, t + 0.09, 0.06); },
+    bought: t => { [9, 11, 12].forEach((k, i) => bell(hz(note(k)), t + i * 0.07, 0.07)); hush(t, 0.12, 0.08, 1800, 900); },
+    better: t => {
+      for (const d of [0, 0.24]) { tone(1240, t + d, 0.5, 0.09, { type: "triangle" }); hush(t + d, 0.05, 0.22, 2600, 1200); }
+      [4, 6, 9].forEach((k, i) => bell(hz(note(k)), t + 0.5 + i * 0.12, 0.11));
+    },
     light: t => {
       hush(t, 1.4, 0.5, 200, 900, 0.6, 0.12);
       [0, 2, 4, 5, 7].forEach((k, i) => bell(hz(note(k + 3)), t + 0.18 + i * 0.13, 0.15));

@@ -1,1 +1,51 @@
 /* Traders, what they buy and sell, and having things made better */
+/* The page lies to one side, and the figure stands in the rest of the view. */
+#sheet[data-leaf="stall"], #sheet[data-leaf="wardrobe"] { background: linear-gradient(90deg, #0b102900 34%, #0b102999 62%); place-items: center end; }
+#sheet[data-leaf="stall"] .paper, #sheet[data-leaf="wardrobe"] .paper { width: min(620px, 58%); height: min(760px, 100%); }
+#sheet[data-leaf="stall"] .paper nav button, #sheet[data-leaf="wardrobe"] .paper nav button { padding: .4rem .7rem; }
+#sheet[data-leaf="stall"] .paper nav [data-open] { display: none; }
+#sheet[data-leaf="stall"] .paper nav { position: absolute; border: 0; right: 14px; }
+#sheet[data-leaf="stall"] .paper { position: relative; }
+#sheet[data-leaf="stall"] .paper nav { right: 6px; top: 4px; z-index: 1; }
+#stall { padding: 0 1.4rem 1.4rem; }
+#stall .shops-head { display: flex; justify-content: space-between; gap: 1rem; padding: 3.3rem 0 .8rem; }
+#stall .shops-head p { font-style: italic; margin-top: .3rem; max-width: 34ch; }
+#stall .shops-head .shops-purse { font-style: normal; font-size: 1.35rem; margin: 0; }
+#stall .shops-purse svg { width: 20px; height: 20px; }
+#stall .shops-tabs { display: flex; position: sticky; top: 0; background: var(--paper); border-bottom: 2px solid var(--ink); z-index: 1; }
+#stall .shops-tabs button { flex: 1; padding: .3rem .4rem; min-height: 46px; }
+#stall .shops-tabs button.on { background: var(--ink); color: var(--paper); }
+#stall .shops-tabs button:not(.on):hover { background: var(--paper-2); }
+#stall .shops-no:not(:empty) { color: #8c340c; padding-top: .7rem; }
+.shops-list { list-style: none; padding: 0; }
+.shops-list li { padding: .85rem 0 .95rem; border-bottom: 1px solid #1c214540; }
+.shops-list li:last-child { border: 0; }
+.shops-list h3, #wardrobe h3 { font-size: 1.12rem; font-weight: 600; display: flex; align-items: center; gap: .6rem; }
+.shops-list h3 small { font-weight: 400; font-size: .92rem; font-variant-numeric: tabular-nums; }
+.shops-list p { font-size: .98rem; max-width: 52ch; }
+.shops-pips { display: inline-flex; gap: 5px; }
+.shops-pips i { width: 9px; height: 13px; border: 1.5px solid var(--ink); border-radius: 60% 60% 50% 50% / 75% 75% 40% 40%; }
+.shops-pips i.on { background: var(--ember); border-color: var(--ember); }
+.shops-needs { display: flex; flex-wrap: wrap; gap: .1rem 1.1rem; font-variant-numeric: tabular-nums; }
+.shops-needs .short { color: #8c340c; }
+.shops-needs .short::after { content: ", short"; }
+.shops-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; margin-top: .55rem; }
+.shops-foot small { font-size: .93rem; }
+.shops-foot .do:hover:not(:disabled) svg { fill: #ffd27a; }
+.shops-try { text-decoration: underline; text-underline-offset: 3px; padding: 0 .2rem; }
+.shops-tint { display: inline-flex; width: 30px; height: 20px; border-radius: 3px; overflow: hidden; flex: none; box-shadow: 0 0 0 1px #1c214566; }
+.shops-tint i { flex: 1; }
+.shops-tint i:first-child { flex: 2; }
+#wardrobe h3 { margin-top: 1.1rem; }
+#wardrobe .shops-row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .45rem; }
+#wardrobe .shops-row button { display: inline-flex; align-items: center; gap: .55rem; padding: .3rem .8rem .3rem .5rem; border: 1.5px solid #1c214566; border-radius: 4px; }
+#wardrobe .shops-row button:hover { background: var(--paper-2); }
+#wardrobe .shops-row button.on { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+
+@media (orientation: portrait) {
+  #sheet[data-leaf="stall"], #sheet[data-leaf="wardrobe"] { background: linear-gradient(0deg, #0b102999 45%, #0b102900 66%); place-items: end center; }
+  #sheet[data-leaf="stall"] .paper, #sheet[data-leaf="wardrobe"] .paper { width: 100%; height: 62%; }
+}
+@media (max-height: 480px) {
+  #stall .shops-head { padding-top: .6rem; padding-right: 7rem; }
+}

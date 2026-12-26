@@ -26,7 +26,7 @@ mod ground;
 mod here;
 mod ride;
 mod ways;
-pub use here::Here;
+pub use here::{Here, Show};
 
 /// The six beacons of a land, by what lighting them takes.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -186,6 +186,7 @@ pub struct Game {
     /// What parts asked for: what this frame offers, to be held still, to
     /// go slower, to be pushed, and a time to show.
     offered: Option<String>,
+    showing: Option<Show>,
     tool: Option<String>,
     held: bool,
     slowed: f64,
@@ -348,6 +349,7 @@ impl Game {
             parts: Vec::new(),
             dress: Dress::default(),
             offered: None,
+            showing: None,
             tool: None,
             held: false,
             slowed: 1.0,
@@ -990,7 +992,8 @@ impl Game {
         }
         let from = self.you.at;
         let mut prompt = None;
-        if there && self.posed.is_none() {
+        self.dress.fit.time = (self.clock % 3600.0) as f32;
+        if there && self.posed.is_none() && self.showing.is_none() {
             // In short steps, so a slow frame falls through nothing.
             let n = (dt / 0.017).ceil().max(1.0) as usize;
             let was = self.was;
@@ -1026,8 +1029,25 @@ impl Game {
             self.view = [yaw, pitch];
             camera.eye = [x, g.max(self.water().unwrap_or(-1e9)) + up, z];
         }
-        self.pose(dt);
-        let (near, walker, rider, light) = self.figures(from, dt);
+        let mut view = self.view;
+        let (near, walker, rider, light) = if let Some(show) = self.showing {
+            (camera, view) = self.show(&show);
+            // (Set back as they were once drawn.)
+            let y = &mut self.you;
+            let was = (y.way, y.heading, y.speed, y.v, y.turning);
+            let sway = 0.5 * (self.clock * 0.55).sin();
+            y.way = show.way;
+            y.heading = wrap(show.yaw + PI + 0.35 + sway);
+            (y.speed, y.v, y.turning) = (0.0, [0.0; 3], 0.0);
+            self.pose(dt);
+            let figures = self.figures(from, dt);
+            let y = &mut self.you;
+            (y.way, y.heading, y.speed, y.v, y.turning) = was;
+            figures
+        } else {
+            self.pose(dt);
+            self.figures(from, dt)
+        };
         let (loose, people) = self.set_out(dt);
         self.pass_by(dt);
 
@@ -1061,8 +1081,8 @@ impl Game {
             d: self.road.d,
             at: y.at,
             eye: camera.eye,
-            yaw: self.view[0],
-            pitch: self.view[1],
+            yaw: view[0],
+            pitch: view[1],
             fovy: (fovy * tall).min(92.0).to_radians(),
             velocity: [y.v[0] as f32, y.v[1] as f32, -y.v[2] as f32],
             walker: walker.filter(|_| self.posed.is_none()),
@@ -1111,6 +1131,32 @@ impl Game {
         );
         self.world.draw(painter, rect, &scene, self.detail, &[]);
         self.tell(prompt, camera, fovy * tall, size)
+    }
+
+    /// The view of someone trying things on, and which way it looks.
+    fn show(&self, show: &Show) -> (Camera, [f64; 2]) {
+        let (back, up) = match show.way {
+            Way::Foot => (3.7, 1.0),
+            Way::Horse => (5.2, 1.15),
+            Way::Glide => (6.4, 1.75),
+            Way::Boat => (7.0, 1.4),
+        };
+        let pitch: f64 = -0.07;
+        let (s, c) = show.yaw.sin_cos();
+        let p = self.you.at;
+        let target = [
+            p[0] + c * show.left * back,
+            p[1] + up - show.above * back,
+            p[2] - s * show.left * back,
+        ];
+        let mut eye = [
+            target[0] - s * pitch.cos() * back,
+            target[1] - pitch.sin() * back,
+            target[2] - c * pitch.cos() * back,
+        ];
+        let least = self.ground(eye[0], eye[2]).unwrap_or(p[1]) + 0.35;
+        eye[1] = eye[1].max(least);
+        (Camera { eye, target }, [show.yaw, pitch])
     }
 
     fn pose(&mut self, dt: f64) {

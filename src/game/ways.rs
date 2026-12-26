@@ -93,7 +93,7 @@ impl Game {
         // From near the ground a gust takes them up.
         if above < 9.0 && self.you.gusts >= 1.0 {
             self.you.gusts -= 1.0;
-            self.you.v[1] = 11.5;
+            self.you.v[1] = self.stats.get(Stat::Lift) + 2.0;
             self.say("sound:gust");
         } else {
             self.say("sound:sail");
@@ -179,7 +179,7 @@ impl Game {
         }
         if gust && self.you.gusts >= 1.0 {
             self.you.gusts -= 1.0;
-            self.you.v[1] = self.you.v[1].max(0.0) + 9.5;
+            self.you.v[1] = self.you.v[1].max(0.0) + self.stats.get(Stat::Lift);
             self.say("sound:gust");
         }
         // A dark ring close ahead draws the glider to its middle a little.
@@ -268,6 +268,17 @@ impl Game {
             y.way = Way::Foot;
             y.grounded = true;
             self.say("sound:splash");
+        } else if jump && self.stats.get(Stat::Kite) > 0.0 {
+            // The kite's rig: straight up, and flying.
+            let y = &mut self.you;
+            y.way = Way::Glide;
+            y.speed = y.speed.max(12.0);
+            y.lift = 0.0;
+            y.v[1] = 17.0;
+            y.grounded = false;
+            y.aloft = 0.0;
+            self.say("sound:gust");
+            self.say("glide");
         } else if jump {
             let y = &mut self.you;
             y.way = Way::Foot;

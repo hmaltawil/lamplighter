@@ -1,0 +1,323 @@
+//! What traders sell that is only for show: hats, dyes, flames, sails.
+//! Bought once and kept; ids never change once players have them.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Where a thing is worn. One of each at a time, or none: their own.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, PartialOrd, Ord)]
+pub enum Slot {
+    Cape,
+    Hat,
+    Flame,
+    Sail,
+}
+
+impl Slot {
+    pub const ALL: [Slot; 4] = [Slot::Cape, Slot::Hat, Slot::Flame, Slot::Sail];
+
+    /// As it is saved, and as the page knows it.
+    pub fn id(self) -> &'static str {
+        match self {
+            Slot::Cape => "cape",
+            Slot::Hat => "hat",
+            Slot::Flame => "flame",
+            Slot::Sail => "sail",
+        }
+    }
+    /// What they have to begin with.
+    pub fn own(self) -> &'static str {
+        match self {
+            Slot::Cape => "Saffron, as issued",
+            Slot::Hat => "Your own straw hat",
+            Slot::Flame => "Ember",
+            Slot::Sail => "Saffron strips",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Want {
+    pub id: &'static str,
+    pub slot: Slot,
+    pub name: &'static str,
+    pub says: &'static str,
+    pub glims: u32,
+    /// The land it is sold in, and which of its traders has it.
+    pub land: usize,
+    pub stall: usize,
+    /// Its place in the list of looks for its slot (`wares.rs`).
+    pub look: usize,
+}
+
+const fn want(
+    (id, slot, look): (&'static str, Slot, usize),
+    name: &'static str,
+    says: &'static str,
+    glims: u32,
+    (land, stall): (usize, usize),
+) -> Want {
+    Want {
+        id,
+        slot,
+        name,
+        says,
+        glims,
+        land,
+        stall,
+        look,
+    }
+}
+
+pub const WANTS: &[Want] = &[
+    // The Vale.
+    want(
+        ("cape-moss", Slot::Cape, 1),
+        "Moss cape",
+        "Dyed with what grew on the north side of the mill.",
+        75,
+        (0, 0),
+    ),
+    want(
+        ("hat-miller", Slot::Hat, 1),
+        "Miller's felt",
+        "The feather was a gift. The owl has not been asked.",
+        90,
+        (0, 1),
+    ),
+    want(
+        ("flame-honey", Slot::Flame, 1),
+        "Honey wick",
+        "Burns a little sweeter, and draws no more moths than usual.",
+        60,
+        (0, 1),
+    ),
+    want(
+        ("sail-meadow", Slot::Sail, 2),
+        "Meadow sail",
+        "From below, sheep have been known to follow it.",
+        110,
+        (0, 2),
+    ),
+    // Stillwater.
+    want(
+        ("cape-lake", Slot::Cape, 2),
+        "Lake cape",
+        "The colour the water is when nobody is looking at it.",
+        140,
+        (1, 0),
+    ),
+    want(
+        ("flame-jade", Slot::Flame, 2),
+        "Jade wick",
+        "Copper in the wick. The boatmen take it for a harbour light.",
+        110,
+        (1, 1),
+    ),
+    want(
+        ("sail-swallow", Slot::Sail, 1),
+        "Swallow sail",
+        "Cut from a drawing of the real thing, by someone who had seen it leave.",
+        170,
+        (1, 2),
+    ),
+    // The High Pass.
+    want(
+        ("cape-snow", Slot::Cape, 3),
+        "Snowfield cape",
+        "Undyed. It took three washings to get it to say nothing at all.",
+        190,
+        (2, 0),
+    ),
+    want(
+        ("hat-wool", Slot::Hat, 2),
+        "Mountain wool cap",
+        "The bobble is not load-bearing.",
+        140,
+        (2, 1),
+    ),
+    want(
+        ("sail-dawn", Slot::Sail, 4),
+        "First light sail",
+        "Rose in the middle, gold at the tips, as it comes over the pass.",
+        230,
+        (2, 2),
+    ),
+    // Saltmarsh Coast.
+    want(
+        ("cape-harbour", Slot::Cape, 4),
+        "Harbour cape",
+        "Navy, with a red lining for the inside of bad weather.",
+        250,
+        (3, 0),
+    ),
+    want(
+        ("hat-oilskin", Slot::Hat, 3),
+        "Oilskin hat",
+        "Long at the back, so the sea goes down somebody else's neck.",
+        180,
+        (3, 1),
+    ),
+    want(
+        ("flame-rose", Slot::Flame, 4),
+        "Rose wick",
+        "Seaweed ash does it. Best not to stand downwind the first time.",
+        190,
+        (3, 2),
+    ),
+    // Sakura Lake.
+    want(
+        ("cape-blossom", Slot::Cape, 5),
+        "Blossom cape",
+        "Ten days a year it is hard to find you.",
+        330,
+        (4, 0),
+    ),
+    want(
+        ("hat-crown", Slot::Hat, 4),
+        "Blossom crown",
+        "Paper. The trees were very particular about that.",
+        210,
+        (4, 1),
+    ),
+    want(
+        ("sail-koi", Slot::Sail, 3),
+        "Koi sail",
+        "Swims upstream, given the choice.",
+        320,
+        (4, 1),
+    ),
+    want(
+        ("hat-fox", Slot::Hat, 5),
+        "Fox mask",
+        "Worn pushed up, so that everyone knows it is you. Probably.",
+        300,
+        (4, 2),
+    ),
+    // The far north.
+    want(
+        ("cape-night", Slot::Cape, 6),
+        "Long night cape",
+        "The stars are in the right places. Somebody checked.",
+        460,
+        (5, 0),
+    ),
+    want(
+        ("hat-hood", Slot::Hat, 6),
+        "Fur-lined hood",
+        "It is warm in there, and quiet, and rather hard to leave.",
+        330,
+        (5, 1),
+    ),
+    want(
+        ("flame-moon", Slot::Flame, 3),
+        "Moon wick",
+        "Cold to look at. It is every bit as warm as the others.",
+        260,
+        (5, 1),
+    ),
+    want(
+        ("sail-north", Slot::Sail, 5),
+        "Northern lights sail",
+        "Green, then violet, then it thinks about it and starts again.",
+        480,
+        (5, 2),
+    ),
+    want(
+        ("flame-dusk", Slot::Flame, 5),
+        "Dusk wick",
+        "The last colour the sky does before it gives up for the day.",
+        300,
+        (5, 2),
+    ),
+];
+
+/// What is owned, and what of it is worn.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Wardrobe {
+    pub owned: BTreeSet<String>,
+    /// By slot; a slot left out is their own.
+    pub worn: BTreeMap<String, String>,
+}
+
+impl Wardrobe {
+    /// Which look a slot has now: 0 is their own.
+    pub fn look(&self, slot: Slot) -> usize {
+        let id = self.worn.get(slot.id());
+        id.and_then(|id| find(id)).map_or(0, |w| w.look)
+    }
+
+    /// Put on something owned, or (with `None`) their own again.
+    pub fn wear(&mut self, slot: Slot, id: Option<&str>) -> Result<(), String> {
+        let Some(id) = id else {
+            self.worn.remove(slot.id());
+            return Ok(());
+        };
+        if !self.owned.contains(id) || find(id).is_none_or(|w| w.slot != slot) {
+            return Err("You do not have that".into());
+        }
+        self.worn.insert(slot.id().into(), id.into());
+        Ok(())
+    }
+
+    /// Drop from a save whatever this version does not know.
+    pub fn tidied(mut self) -> Wardrobe {
+        self.owned.retain(|id| find(id).is_some());
+        let owned = &self.owned;
+        self.worn
+            .retain(|slot, id| owned.contains(id) && find(id).is_some_and(|w| w.slot.id() == slot));
+        self
+    }
+}
+
+pub fn find(id: &str) -> Option<&'static Want> {
+    WANTS.iter().find(|w| w.id == id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::works::WORKS;
+
+    #[test]
+    fn every_want_is_different_and_is_sold_somewhere() {
+        let mut ids = BTreeSet::new();
+        let mut looks = BTreeSet::new();
+        for w in WANTS {
+            assert!(ids.insert(w.id), "two wants called {}", w.id);
+            assert!(looks.insert((w.slot, w.look)), "{} looks as another", w.id);
+            assert!(w.look > 0 && w.land < crate::pack::LANDS && w.stall < 3);
+            assert!(w.id.starts_with(w.slot.id()));
+        }
+        // Every trader has something nobody else does.
+        for land in 0..crate::pack::LANDS {
+            for stall in 0..3 {
+                let any = WANTS.iter().any(|w| (w.land, w.stall) == (land, stall));
+                assert!(any, "nothing to want at {land}, {stall}");
+            }
+        }
+    }
+
+    #[test]
+    fn everything_together_costs_what_the_game_gives() {
+        let works: u32 = WORKS.iter().flat_map(|w| w.steps).map(|s| s.glims).sum();
+        assert!((6_500..=7_600).contains(&works), "works cost {works}");
+        let wants: u32 = WANTS.iter().map(|w| w.glims).sum();
+        assert!((4_000..=5_200).contains(&wants), "wants cost {wants}");
+    }
+
+    #[test]
+    fn only_what_is_owned_is_worn() {
+        let mut w = Wardrobe::default();
+        assert!(w.wear(Slot::Hat, Some("hat-fox")).is_err());
+        w.owned.insert("hat-fox".into());
+        assert!(w.wear(Slot::Cape, Some("hat-fox")).is_err());
+        assert_eq!(w.wear(Slot::Hat, Some("hat-fox")), Ok(()));
+        assert_eq!((w.look(Slot::Hat), w.look(Slot::Sail)), (5, 0));
+        assert_eq!(w.wear(Slot::Hat, None), Ok(()));
+        assert_eq!(w.look(Slot::Hat), 0);
+        w.owned.insert("hat-from-next-year".into());
+        w.worn.insert("cape".into(), "hat-fox".into());
+        let w = w.tidied();
+        assert_eq!((w.owned.len(), w.worn.len()), (1, 0));
+    }
+}

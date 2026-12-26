@@ -17,6 +17,8 @@ pub enum Stat {
     /// Gusts of wind the glider holds, and seconds for one to come back.
     Gusts,
     GustEvery,
+    /// How hard a gust pushes upwards (m/s).
+    Lift,
     /// The glider's speed level, and how fast it sinks (m/s).
     Glide,
     Sink,
@@ -27,6 +29,8 @@ pub enum Stat {
     Wind,
     /// The boat's, with all sail up.
     Sail,
+    /// Whether leaping from the boat opens the glider, high up (1 if so).
+    Kite,
     /// How much light the lantern holds.
     Light,
     /// How far the lantern shines, 1 as it comes.
@@ -51,12 +55,14 @@ pub const BASE: &[(Stat, f64)] = &[
     (Stat::Climb, 0.0),
     (Stat::Gusts, 3.0),
     (Stat::GustEvery, 5.0),
+    (Stat::Lift, 9.5),
     (Stat::Glide, 14.5),
     (Stat::Sink, 1.7),
     (Stat::Road, 19.0),
     (Stat::Rough, 12.0),
     (Stat::Wind, 14.0),
     (Stat::Sail, 15.0),
+    (Stat::Kite, 0.0),
     (Stat::Light, 100.0),
     (Stat::Shine, 1.0),
     (Stat::Ember, 125.0),
@@ -104,8 +110,8 @@ const fn step(
     }
 }
 
-/// (Kept by the shops and upgrades thread. A first few of each kind, to
-/// build on.)
+/// (Kept by the shops and upgrades thread.) What each step looks like, where
+/// it shows, is in `src/gfx/roam/wares.rs`.
 pub const WORKS: &[Work] = &[
     Work {
         id: "boots",
@@ -127,11 +133,11 @@ pub const WORKS: &[Work] = &[
                 "Hills slow you less",
             ),
             step(
-                700,
+                650,
                 &[("resin", 8), ("crystal", 4)],
                 6,
-                &[(Stat::Climb, 0.4), (Stat::Jump, 1.2)],
-                "A higher jump",
+                &[(Stat::Climb, 0.4), (Stat::Jump, 1.8)],
+                "A higher jump, over most walls",
             ),
         ],
     },
@@ -144,26 +150,27 @@ pub const WORKS: &[Work] = &[
                 90,
                 &[("straw", 5), ("feather", 1)],
                 1,
-                &[(Stat::Sink, -0.25)],
-                "Stays up longer",
+                &[(Stat::Sink, -0.35), (Stat::Lift, 1.0)],
+                "A wider sail: stays up longer",
             ),
             step(
                 320,
                 &[("blossom", 4), ("feather", 2)],
                 4,
-                &[(Stat::Gusts, 1.0)],
-                "Holds a fourth gust",
+                &[(Stat::Gusts, 1.0), (Stat::Lift, 1.5)],
+                "Swallow-tailed: holds a fourth gust, and climbs harder on each",
             ),
             step(
-                950,
+                850,
                 &[("petal", 10), ("bamboo", 4)],
                 7,
                 &[
-                    (Stat::Sink, -0.3),
+                    (Stat::Sink, -0.2),
                     (Stat::Gusts, 1.0),
                     (Stat::GustEvery, -1.2),
+                    (Stat::Lift, 1.5),
                 ],
-                "Holds a fifth gust, and they come back sooner",
+                "Lights at the tips, a fifth gust, and they come back sooner",
             ),
         ],
     },
@@ -187,7 +194,7 @@ pub const WORKS: &[Work] = &[
                 "Faster everywhere",
             ),
             step(
-                900,
+                800,
                 &[("resin", 10), ("seaglass", 4)],
                 7,
                 &[(Stat::Road, 2.5), (Stat::Rough, 2.0)],
@@ -197,22 +204,29 @@ pub const WORKS: &[Work] = &[
     },
     Work {
         id: "keel",
-        name: "Boat keel",
-        says: "What the lake sees of you.",
+        name: "Boat",
+        says: "She came with a hole and a good name.",
         steps: &[
             step(
                 120,
                 &[("reed", 8)],
                 3,
-                &[(Stat::Sail, 2.5)],
-                "A quicker boat",
+                &[(Stat::Sail, 3.0)],
+                "Copper along her sides: holds her way against a current",
             ),
             step(
-                520,
+                420,
                 &[("driftwood", 10), ("seaglass", 3)],
                 6,
-                &[(Stat::Sail, 3.0)],
-                "Quicker again",
+                &[(Stat::Sail, 4.0)],
+                "A mast and a sail",
+            ),
+            step(
+                750,
+                &[("bamboo", 5), ("amber", 1)],
+                7,
+                &[(Stat::Sail, 3.0), (Stat::Kite, 1.0)],
+                "A kite's rig: leap from her and you are flying",
             ),
         ],
     },
@@ -226,21 +240,21 @@ pub const WORKS: &[Work] = &[
                 &[("straw", 4), ("acorn", 2)],
                 2,
                 &[(Stat::Light, 30.0), (Stat::Ember, 15.0)],
-                "Holds more light",
+                "Bound in brass: holds more light",
             ),
             step(
                 380,
                 &[("crystal", 3), ("pearl", 1)],
                 5,
                 &[(Stat::Light, 40.0), (Stat::Shine, 0.35)],
-                "Shines further",
+                "Crowned: shines further",
             ),
             step(
-                1100,
+                950,
                 &[("amber", 2), ("stariron", 1)],
                 8,
                 &[(Stat::Light, 60.0), (Stat::Shine, 0.4), (Stat::Ember, 25.0)],
-                "The dark steps back",
+                "Sparks that go round it, and the dark steps back",
             ),
         ],
     },
@@ -260,11 +274,11 @@ pub const WORKS: &[Work] = &[
                 260,
                 &[("reed", 6), ("acorn", 4)],
                 3,
-                &[(Stat::Sense, 35.0)],
-                "Hidden things are felt from further off",
+                &[(Stat::Sense, 35.0), (Stat::Haggle, 0.1)],
+                "Hidden things are felt from further off, and a trader's seal: a tenth off",
             ),
             step(
-                800,
+                700,
                 &[("bamboo", 6), ("jade", 1)],
                 7,
                 &[(Stat::Luck, 0.25), (Stat::Sense, 40.0)],
