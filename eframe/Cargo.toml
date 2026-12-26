@@ -1,0 +1,11 @@
+# Stands in for the desktop app's window library in the web game: only the
+# few names the 3D world's code uses, so the page carries no interface
+# toolkit it never shows.
+[package]
+name = "eframe"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+glow = "0.17"

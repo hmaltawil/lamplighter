@@ -1,0 +1,6 @@
+# The Rust version the game is built with; rustup installs it by itself.
+[toolchain]
+channel = "1.100.0"
+components = ["clippy", "rustfmt"]
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"

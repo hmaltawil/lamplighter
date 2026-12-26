@@ -1,0 +1,298 @@
+//! The web game's part of the 3D world, inside `src/gfx` so it can draw with
+//! the app's own models: a figure who may leave the road, seen from any side,
+//! at any hour between two of the app's.
+
+pub mod bridge;
+pub mod character;
+pub mod props;
+pub mod survey;
+
+pub(crate) use super::math;
+pub use super::mesh::{Frame, Joints, Mesh, RiderPose, MAT_GLOSS, MAT_LAMP, MAT_MATT};
+pub(crate) use super::terrain::{self, TerrainData};
+pub(crate) use super::wonders;
+
+use super::{body, figure, mesh, road_cuts, srgb, GpuWorld, Look, Posed};
+use crate::kit;
+use crate::route::Route;
+use crate::world::Sky;
+use math::*;
+use std::sync::Arc;
+
+/// Everything the 3D world is told about the one who roams it, each frame.
+pub struct Roam {
+    /// How far along the route the nearest road is.
+    pub d: f64,
+    /// Where their feet (or wheels) are: east, up, north.
+    pub at: [f64; 3],
+    pub eye: [f64; 3],
+    pub yaw: f64,
+    pub pitch: f64,
+    /// How tall the view is (radians).
+    pub fovy: f32,
+    /// How they move, as drawn (metres a second): the rain slants by it.
+    pub velocity: V3,
+    /// The figure on foot, and the one on a bike, about `at`.
+    pub walker: Option<Joints>,
+    pub rider: Option<RiderPose>,
+    pub jersey: V3,
+    /// Triangles about `at` (x east, y up, z south).
+    pub near: Vec<f32>,
+    /// Triangles about `base` (east, north), with their true height.
+    pub base: (f64, f64),
+    pub loose: Vec<f32>,
+    /// The light they carry, and the nearest fire.
+    pub lantern: [f64; 3],
+    pub fire: [f64; 3],
+    /// The sky turns from the scene's own to this one.
+    pub sky_to: Sky,
+    pub turned: f32,
+}
+
+/// What a frame's figures are added to.
+pub struct Drawn<'a> {
+    pub riders: &'a mut Vec<Posed>,
+    pub bikes: &'a mut Vec<Posed>,
+    pub shadow: &'a mut Vec<f32>,
+    pub loose: &'a mut Vec<f32>,
+}
+
+/// Add triangles moved by `by`.
+fn moved(from: &[f32], by: V3, to: &mut Vec<f32>) {
+    to.reserve(from.len());
+    for v in from.chunks_exact(mesh::VERTEX_STRIDE) {
+        to.extend_from_slice(&[v[0] + by[0], v[1] + by[1], v[2] + by[2]]);
+        to.extend_from_slice(&v[3..]);
+    }
+}
+
+impl Roam {
+    pub(super) fn place(
+        &self,
+        rest: &[M4; body::BONES],
+        rp: &dyn Fn(f64, f64, f64) -> V3,
+        worn: &kit::Worn,
+        bike: &kit::Bike,
+        to: &mut Drawn,
+    ) {
+        let at = rp(self.at[0], self.at[1], self.at[2]);
+        moved(&self.near, at, to.loose);
+        moved(&self.loose, rp(self.base.0, 0.0, self.base.1), to.loose);
+        let slots = figure::rider_slots(&figure::Kit::new(self.jersey, worn));
+        let mut along = [0.3, 0.0];
+        if let Some(j) = &self.walker {
+            let mut bones = body::skinning(rest, j).to_vec();
+            shift(&mut bones, at);
+            to.riders.push(Posed {
+                bones,
+                slots,
+                lod: 0,
+            });
+        }
+        if let Some(p) = &self.rider {
+            let p = RiderPose {
+                pos: add(p.pos, at),
+                ..*p
+            };
+            let j = mesh::joints(&p);
+            to.bikes.push(Posed {
+                bones: figure::bike_bones(&p, &j).to_vec(),
+                slots: figure::bike_slots(bike, p.jersey),
+                lod: 0,
+            });
+            to.riders.push(Posed {
+                bones: body::skinning(rest, &j).to_vec(),
+                slots,
+                lod: 0,
+            });
+            along = [p.fwd[0] * 0.95, p.fwd[2] * 0.95];
+        }
+        if self.walker.is_some() || self.rider.is_some() {
+            to.shadow
+                .extend_from_slice(&[at[0], at[1] + 0.03, at[2], 0.33, along[0], along[1]]);
+        }
+    }
+
+    /// The lantern and the fire, where the shaders look for a bike's
+    /// headlight and which way it points (see [`by_lantern`]).
+    pub(super) fn lamp(&self, rp: &dyn Fn(f64, f64, f64) -> V3) -> (V3, V3) {
+        let [a, b] = [self.lantern, self.fire].map(|p| rp(p[0], p[1], p[2]));
+        (a, b)
+    }
+}
+
+fn shift(bones: &mut [M4], by: V3) {
+    for m in bones {
+        for i in 0..3 {
+            m[12 + i] += by[i];
+        }
+    }
+}
+
+/// The app's shaders light what a bike's headlight falls on; here the light
+/// is a lantern's, all round it, and a great fire's.
+pub(super) fn by_lantern(source: &str) -> String {
+    const HEAD: &str = "vec3 lamp_light(vec3 p, vec3 n) {\n    if (u_lamp <= 0.0)";
+    let Some(from) = source.find(HEAD) else {
+        return source.to_string();
+    };
+    let to = from + source[from..].find("\n}\n").expect("the end of lamp_light") + 3;
+    let ours = "vec3 glow_from(vec3 at, vec3 p, vec3 n, float reach, vec3 col) {
+    vec3 l = at - p;
+    float d2 = dot(l, l);
+    float near = max(1.0 - d2 / (reach * reach), 0.0);
+    float facing = max(dot(n, l / sqrt(max(d2, 0.01))) * 0.75 + 0.25, 0.0);
+    return col * near * near * facing / (1.0 + d2 * 0.12);
+}
+vec3 lamp_light(vec3 p, vec3 n) {
+    if (u_lamp <= 0.0) return vec3(0.0);
+    return u_lamp * (glow_from(u_lamp_pos, p, n, 16.0, vec3(1.5, 0.85, 0.36))
+                   + glow_from(u_lamp_dir, p, n, 70.0, vec3(5.0, 2.4, 0.85)));
+}
+";
+    format!("{}{ours}{}", &source[..from], &source[to..])
+}
+
+/// The light part of the way from one hour's to another's.
+pub(super) fn between(a: &Look, b: &Look, t: f32) -> Look {
+    let v = |x: V3, y: V3| lerp(x, y, t);
+    let f = |x: f32, y: f32| x + (y - x) * t;
+    Look {
+        sky_top: v(a.sky_top, b.sky_top),
+        sky_hor: v(a.sky_hor, b.sky_hor),
+        sky_anti: v(a.sky_anti, b.sky_anti),
+        sun_col: v(a.sun_col, b.sun_col),
+        sun_dir: norm(v(a.sun_dir, b.sun_dir)),
+        fog: f(a.fog, b.fog),
+        fog_falloff: f(a.fog_falloff, b.fog_falloff),
+        mountains: a.mountains || b.mountains,
+        clouds: f(a.clouds, b.clouds),
+        cloud_lit: v(a.cloud_lit, b.cloud_lit),
+        cloud_dark: v(a.cloud_dark, b.cloud_dark),
+        glow: f(a.glow, b.glow),
+        disk: v(a.disk, b.disk),
+        stars: f(a.stars, b.stars),
+        exposure: f(a.exposure, b.exposure),
+        desat: f(a.desat, b.desat),
+        wet: f(a.wet, b.wet),
+        lamp: f(a.lamp, b.lamp).max(0.12),
+        shadow: f(a.shadow, b.shadow),
+        night: f(a.night, b.night),
+        bloom: f(a.bloom, b.bloom),
+        rays: f(a.rays, b.rays),
+        grade: v(a.grade, b.grade),
+        tint_shadow: v(a.tint_shadow, b.tint_shadow),
+        tint_light: v(a.tint_light, b.tint_light),
+        grass: std::array::from_fn(|k| v(a.grass[k], b.grass[k])),
+        wind: f(a.wind, b.wind),
+        life: f(a.life, b.life),
+        planet: f(a.planet, b.planet),
+    }
+}
+
+/// The roads in view, all round: worked out afresh only once you have moved
+/// a little way (in the app the road ahead is, every frame).
+#[derive(Default)]
+pub struct Roads {
+    from: Option<(String, i64, i64, u64, u64)>,
+    fresh: bool,
+    road: Vec<f32>,
+    walls: Vec<f32>,
+}
+
+/// How far off roads are drawn (m).
+const ROAD_VIEW: f64 = 1300.0;
+
+impl Roads {
+    /// Where the road is cut into pieces, for each stretch of it in view;
+    /// none if those kept last time still do.
+    pub(super) fn stretches(
+        &mut self,
+        route: &Route,
+        d: f64,
+        eye: (f64, f64),
+        origin: (f64, f64),
+    ) -> Vec<Vec<f64>> {
+        let cell = |v: f64| (v / 12.0).round() as i64;
+        let key = (
+            route.id.clone(),
+            cell(eye.0),
+            cell(eye.1),
+            origin.0.to_bits(),
+            origin.1.to_bits(),
+        );
+        self.fresh = self.from.as_ref() != Some(&key);
+        if !self.fresh {
+            return Vec::new();
+        }
+        self.from = Some(key);
+        // Round the whole loop, half of it each way.
+        let half = route.length / 2.0;
+        let here = 900f64.min(half);
+        let heading = |s: f64| route.at(s).heading;
+        let mut out = vec![road_cuts(d - here, d + here, d, heading)];
+        let step = 50.0;
+        let mut open: Option<f64> = None;
+        let n = ((route.length - 2.0 * here) / step).floor() as i64;
+        for k in 0..=n {
+            let s = d + here + k as f64 * step;
+            let p = route.at(s);
+            let seen = k < n && (p.x - eye.0).hypot(p.z - eye.1) < ROAD_VIEW;
+            match (seen, open) {
+                (true, None) => open = Some(s),
+                (false, Some(from)) => {
+                    let near = (from..s).contains(&d);
+                    let to = s.min(d + route.length - here);
+                    if !near && to - from > 20.0 {
+                        out.push(road_cuts(from, to, d, heading));
+                    }
+                    open = None;
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// Keep what was just worked out, or give back what was kept.
+    pub(super) fn keep(&mut self, road: &mut Vec<f32>, walls: &mut Vec<f32>) {
+        if self.fresh {
+            self.road.clone_from(road);
+            self.walls.clone_from(walls);
+        } else {
+            road.clone_from(&self.road);
+            walls.clone_from(&self.walls);
+        }
+    }
+}
+
+/// Unpack the figure (0) or the bike (1): each takes a moment.
+pub fn unpack(which: u32) {
+    let _ = if which == 0 {
+        super::RIDER.set(figure::RIDER.load())
+    } else {
+        super::BIKE.set(figure::BIKE.load())
+    };
+}
+
+/// The joints of someone riding.
+pub fn bike_joints(p: &RiderPose) -> Joints {
+    mesh::joints(p)
+}
+
+pub fn colour([r, g, b]: [u8; 3]) -> V3 {
+    srgb(r, g, b)
+}
+
+impl GpuWorld {
+    /// The land drawn now, and the great things that stand in it.
+    pub fn land(&self) -> Option<Arc<TerrainData>> {
+        self.terrain.as_ref().and(self.land.clone())
+    }
+    pub fn great_things(&self) -> Arc<Vec<wonders::Wonder>> {
+        self.wonders.clone()
+    }
+    pub fn clock(&self) -> f64 {
+        self.time
+    }
+}

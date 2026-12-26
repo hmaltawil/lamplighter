@@ -1,0 +1,125 @@
+// The sounds of the place come from the game's own mixer (a worker makes
+// them); footsteps, chimes and music are made here.
+const Sound = (() => {
+  let ctx, place, music, fx, noise, worker, next = 0, due = false, voices = 0, root = 0, bar = 0, beat = 0;
+  let levels = { sound: 0.7, music: 0.5 };
+  const SCALE = [0, 2, 4, 7, 9];
+  const hz = n => 220 * 2 ** (n / 12);
+  const note = k => root + SCALE[((k % 5) + 5) % 5] + 12 * Math.floor(k / 5);
+
+  function start() {
+    if (ctx) { ctx.resume?.().catch(() => {}); return; }
+    try { ctx = new AudioContext({ sampleRate: 48000, latencyHint: "playback" }); } catch { return; }
+    const out = ctx.createDynamicsCompressor();
+    out.connect(ctx.destination);
+    [place, music, fx] = [0, 0, 0].map(() => { const g = ctx.createGain(); g.connect(out); return g; });
+    // A room for the chimes to ring in.
+    const room = ctx.createConvolver(), n = 48000 * 2.6, ir = ctx.createBuffer(2, n, 48000);
+    for (let c = 0; c < 2; c++) {
+      const d = ir.getChannelData(c);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / 21000) * Math.min(i / 500, 1);
+    }
+    room.buffer = ir;
+    const wet = ctx.createGain(); wet.gain.value = 0.1;
+    music.connect(room); fx.connect(room); room.connect(wet); wet.connect(out);
+    noise = ctx.createBuffer(1, 48000, 48000);
+    noise.getChannelData(0).forEach((_, i, a) => { a[i] = Math.random() * 2 - 1; });
+    volume(levels);
+  }
+  function volume(v) {
+    levels = v;
+    if (!ctx) return;
+    place.gain.value = v.sound * 1.5; fx.gain.value = v.sound; music.gain.value = v.music;
+  }
+  function tone(f, at, len, vol, { type = "sine", to = fx, rise = 0.008, slide } = {}) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, at);
+    if (slide) o.frequency.exponentialRampToValueAtTime(slide, at + len);
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(vol, at + rise);
+    g.gain.exponentialRampToValueAtTime(0.0004, at + len);
+    o.connect(g).connect(to); o.start(at); o.stop(at + len + 0.05);
+  }
+  function bell(f, at, vol, to = fx) {
+    tone(f, at, 2.2, vol, { to }); tone(f * 2.76, at, 0.9, vol * 0.3, { to }); tone(f * 5.4, at, 0.35, vol * 0.12, { to });
+  }
+  function hush(at, len, vol, from, to, q = 0.8, rise = 0.01) {
+    const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = noise; s.loop = true;
+    b.type = "bandpass"; b.Q.value = q;
+    b.frequency.setValueAtTime(from, at); b.frequency.exponentialRampToValueAtTime(to, at + len);
+    g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(vol, at + rise);
+    g.gain.exponentialRampToValueAtTime(0.0004, at + len);
+    s.connect(b).connect(g).connect(fx); s.start(at, Math.random() * 0.9); s.stop(at + len + 0.02);
+  }
+  const r = (a, b) => a + Math.random() * (b - a);
+  const kinds = {
+    step: t => { hush(t, 0.07, 0.16, r(900, 1300), 400, 0.9); tone(r(95, 115), t, 0.06, 0.12, { slide: 60 }); },
+    grass: t => hush(t, 0.13, 0.11, r(2600, 3600), 1500, 0.6, 0.03),
+    splash: t => { hush(t, 0.3, 0.2, 1500, 500, 0.7); tone(r(380, 520), t, 0.12, 0.05, { slide: 800 }); },
+    jump: t => hush(t, 0.16, 0.1, 700, 1500, 0.7, 0.04),
+    land: t => { hush(t, 0.14, 0.24, 600, 220); tone(90, t, 0.12, 0.25, { slide: 50 }); },
+    sail: t => { hush(t, 0.35, 0.3, 500, 1400, 0.7, 0.05); hush(t + 0.05, 0.08, 0.4, 260, 200); },
+    gust: t => hush(t, 1.2, 0.5, 350, 1700, 0.9, 0.18),
+    bike: t => { bell(1980, t, 0.07); bell(2090, t + 0.09, 0.06); },
+    light: t => {
+      hush(t, 1.4, 0.5, 200, 900, 0.6, 0.12);
+      [0, 2, 4, 5, 7].forEach((k, i) => bell(hz(note(k + 3)), t + 0.18 + i * 0.13, 0.15));
+      tone(hz(root - 24), t, 2.6, 0.32, { rise: 0.1 });
+    },
+    note: t => { hush(t, 0.22, 0.13, 3200, 4600, 1.2, 0.05); bell(hz(note(9)), t + 0.12, 0.08); },
+    out: t => { hush(t, 0.7, 0.25, 2400, 500, 0.8); tone(hz(note(2)), t, 0.8, 0.1, { slide: hz(note(-1)) }); },
+  };
+  function play(name) {
+    if (!ctx || ctx.state !== "running") return;
+    const t = ctx.currentTime + 0.01, m = /^(ring|wisp)(\d+)$/.exec(name);
+    if (m) bell(hz(note(+m[2] + (m[1] === "ring" ? 4 : 2))), t, 0.16);
+    else kinds[name]?.(t);
+  }
+  // Music: a slow chord that gains a voice for each beacon lit.
+  const CHORDS = [[0, 2, 4], [-2, 1, 3], [-1, 1, 4], [-3, 0, 2]];
+  function tune() {
+    if (!ctx || ctx.state !== "running" || levels.music === 0) { bar = 0; return; }
+    const now = ctx.currentTime;
+    if (bar < now) { bar = now + 0.1; }
+    while (bar < now + 1.5) {
+      const c = CHORDS[Math.floor(beat / 8) % 4], b = beat % 8;
+      if (b === 0) {
+        c.slice(0, voices >= 2 ? 3 : 2).forEach(k => {
+          for (const d of [-0.05, 0.06]) tone(hz(note(k) - 12 + d), bar, 7.6, 0.045, { type: "triangle", to: music, rise: 2.2 });
+        });
+        if (voices >= 3) tone(hz(note(c[0]) - 24), bar, 6, 0.12, { to: music, rise: 0.5 });
+      }
+      const busy = [0.12, 0.22, 0.3, 0.42, 0.52, 0.6, 0.68][voices];
+      if (Math.random() < busy && !(b % 2 && voices < 4)) {
+        const k = c[Math.floor(Math.random() * 3)] + (Math.random() < 0.4 ? 5 : 0) + 5;
+        bell(hz(note(k)), bar + r(0, 0.03), r(0.02, 0.05), music);
+      }
+      bar += 0.82; beat++;
+    }
+  }
+  function tick(hear, visit) {
+    tune();
+    if (!ctx || ctx.state !== "running" || !worker || due || levels.sound === 0) return;
+    if (next < ctx.currentTime + 0.35) {
+      due = true;
+      worker.postMessage({ job: "hear", now: [...hear()], blocks: 20, visit });
+    }
+  }
+  function got(data) {
+    due = false;
+    if (!ctx) return;
+    const n = data.length / 2, b = ctx.createBuffer(2, n, 48000), [l, rt] = [b.getChannelData(0), b.getChannelData(1)];
+    for (let i = 0; i < n; i++) { l[i] = data[2 * i]; rt[i] = data[2 * i + 1]; }
+    const s = ctx.createBufferSource();
+    s.buffer = b; s.connect(place);
+    if (next < ctx.currentTime) next = ctx.currentTime + 0.06;
+    s.start(next); next += n / 48000;
+  }
+  return {
+    start, volume, play, tick, got,
+    hush: () => ctx?.suspend?.().catch(() => {}),
+    wake: () => ctx?.resume?.().catch(() => {}),
+    set worker(w) { worker = w; }, set voices(v) { voices = v; }, set land(k) { root = [0, -2, 3, -4, 1, -5][k]; beat = 0; },
+  };
+})();

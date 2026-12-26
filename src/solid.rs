@@ -1,0 +1,314 @@
+//! What stands in the way: the trees, rocks, houses and great things of the
+//! land drawn now, made from their own models so an arch can be walked
+//! through and a roof stood on.
+
+use crate::gfx::roam::terrain::{self, Group, TerrainData, INSTANCE_STRIDE, OBJECTS};
+use crate::gfx::roam::{wonders, Mesh};
+use std::collections::HashMap;
+use std::rc::Rc;
+
+/// Across a cell of a model's shape, and the height of each of its layers
+/// (metres, times its scale).
+const CELL: f64 = 0.5;
+const LAYERS: usize = 64;
+/// Across the squares of land solids are sorted into.
+const SQUARE: f64 = 24.0;
+/// How high a step is taken without a jump.
+const STEP: f64 = 0.55;
+
+/// A model as columns of filled layers.
+struct Shape {
+    x0: i32,
+    z0: i32,
+    nx: i32,
+    nz: i32,
+    cells: Vec<u64>,
+    /// How far any of it reaches from its middle.
+    reach: f64,
+}
+
+impl Shape {
+    fn new(m: &Mesh) -> Shape {
+        let tris: Vec<[[f32; 3]; 3]> =
+            m.v.chunks_exact(30)
+                // (Leaves, smoke and films of light stop no one.)
+                .filter(|t| t[9] < 4.5)
+                .map(|t| std::array::from_fn(|k| [t[k * 10], t[k * 10 + 1], t[k * 10 + 2]]))
+                .collect();
+        let (mut lo, mut hi) = ([0.0f32; 2], [0.0f32; 2]);
+        for p in tris.iter().flatten() {
+            for (k, v) in [p[0], p[2]].into_iter().enumerate() {
+                lo[k] = lo[k].min(v);
+                hi[k] = hi[k].max(v);
+            }
+        }
+        let cell = |v: f32| (v as f64 / CELL).floor() as i32;
+        let (x0, z0) = (cell(lo[0]), cell(lo[1]));
+        let (nx, nz) = (cell(hi[0]) - x0 + 1, cell(hi[1]) - z0 + 1);
+        let mut s = Shape {
+            x0,
+            z0,
+            nx,
+            nz,
+            cells: vec![0; (nx * nz) as usize],
+            reach: lo
+                .iter()
+                .chain(&hi)
+                .fold(0.0f32, |a, v| a.max(v.abs()))
+                .into(),
+        };
+        for [a, b, c] in &tris {
+            let far = |p: &[f32; 3], q: &[f32; 3]| {
+                (0..3).map(|k| (p[k] - q[k]).powi(2)).sum::<f32>().sqrt()
+            };
+            let longest = far(a, b).max(far(b, c)).max(far(a, c));
+            let n = ((longest as f64 / (CELL * 0.7)).ceil() as usize).clamp(1, 80);
+            for i in 0..=n {
+                for j in 0..=n - i {
+                    let (u, v) = (i as f32 / n as f32, j as f32 / n as f32);
+                    let p: [f32; 3] =
+                        std::array::from_fn(|k| a[k] + (b[k] - a[k]) * u + (c[k] - a[k]) * v);
+                    let y = (p[1] as f64 / CELL).floor();
+                    if (0.0..LAYERS as f64).contains(&y) {
+                        // (Rounding may put a point a hair past the edge.)
+                        let i = (cell(p[0]) - x0).clamp(0, nx - 1);
+                        let j = (cell(p[2]) - z0).clamp(0, nz - 1);
+                        let at = (j * nx + i) as usize;
+                        s.cells[at] |= 1 << y as u32;
+                    }
+                }
+            }
+        }
+        s
+    }
+
+    fn column(&self, x: f64, z: f64) -> u64 {
+        let (i, j) = (
+            (x / CELL).floor() as i32 - self.x0,
+            (z / CELL).floor() as i32 - self.z0,
+        );
+        if i < 0 || j < 0 || i >= self.nx || j >= self.nz {
+            return 0;
+        }
+        self.cells[(j * self.nx + i) as usize]
+    }
+}
+
+enum Form {
+    /// Round, `r` across from its middle, `top` high; whether it can be
+    /// stood on.
+    Round {
+        r: f64,
+        top: f64,
+        firm: bool,
+    },
+    Model(Rc<Shape>),
+}
+
+struct Solid {
+    form: Form,
+    at: [f64; 3],
+    turn: (f64, f64),
+    scale: [f64; 2],
+}
+
+impl Solid {
+    fn reach(&self) -> f64 {
+        match &self.form {
+            Form::Round { r, .. } => *r,
+            Form::Model(s) => s.reach * std::f64::consts::SQRT_2 * self.scale[0],
+        }
+    }
+
+    /// The filled layers over (x, z), and a layer's height.
+    fn column(&self, s: &Shape, x: f64, z: f64) -> (u64, f64) {
+        // (The render's z runs south.)
+        let (px, pz) = (x - self.at[0], self.at[2] - z);
+        let (sin, cos) = self.turn;
+        let k = self.scale[0].max(1e-3);
+        let col = s.column((cos * px - sin * pz) / k, (sin * px + cos * pz) / k);
+        (col, CELL * self.scale[1].max(1e-3))
+    }
+
+    fn stops(&self, [x, y, z]: [f64; 3], girth: f64, tall: f64) -> bool {
+        match &self.form {
+            Form::Round { r, top, .. } => {
+                let up = y - self.at[1];
+                up < *top - STEP && up > -4.0 && (x - self.at[0]).hypot(z - self.at[2]) < r + girth
+            }
+            Form::Model(s) => {
+                let up = y - self.at[1];
+                [(0.0, 0.0), (1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)]
+                    .iter()
+                    .any(|(a, b)| {
+                        let (col, h) = self.column(s, x + a * girth, z + b * girth);
+                        if col == 0 {
+                            return false;
+                        }
+                        let from = ((up + STEP) / h).ceil().max(0.0) as u32;
+                        let to = ((up + tall) / h).ceil();
+                        if to <= from as f64 || from >= LAYERS as u32 {
+                            return false;
+                        }
+                        let n = (to as u32).min(LAYERS as u32) - from;
+                        let mask = if n >= 64 { u64::MAX } else { (1 << n) - 1 };
+                        col >> from & mask != 0
+                    })
+            }
+        }
+    }
+
+    /// The top of it under someone at (x, y, z).
+    fn holds(&self, [x, y, z]: [f64; 3]) -> Option<f64> {
+        let up = y - self.at[1] + STEP;
+        match &self.form {
+            Form::Round { r, top, firm } => {
+                (*firm && up >= *top && (x - self.at[0]).hypot(z - self.at[2]) < *r)
+                    .then_some(self.at[1] + top)
+            }
+            Form::Model(s) => {
+                let (col, h) = self.column(s, x, z);
+                let below = (up / h).floor();
+                if col == 0 || below < 1.0 {
+                    return None;
+                }
+                let n = (below as u32).min(LAYERS as u32);
+                let mask = if n >= 64 { u64::MAX } else { (1 << n) - 1 };
+                let under = col & mask;
+                (under != 0).then(|| self.at[1] + (64 - under.leading_zeros()) as f64 * h - 0.5 * h)
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Solids {
+    /// Shapes made so far, by model (great things after the land's own).
+    shapes: HashMap<usize, Rc<Shape>>,
+    all: Vec<Solid>,
+    squares: HashMap<(i32, i32), Vec<u32>>,
+    built_for: Option<(u64, u64, usize)>,
+}
+
+/// Great things that no one runs into: afloat and moving, or only light.
+fn passes(k: usize) -> bool {
+    use wonders::*;
+    k == FILM
+        || k == FALL
+        || k == JELLY
+        || k == LANTERNS
+        || k == LILIES
+        || k == FESTOON
+        || k == SWANS
+        || k == LANE_LAMPS
+        || k >= FISHER
+        || [BOAT, ROWBOAT, SAILBOAT].contains(&k)
+}
+
+impl Solids {
+    fn shape(&mut self, id: usize, model: impl Fn() -> Mesh) -> Rc<Shape> {
+        self.shapes
+            .entry(id)
+            .or_insert_with(|| Rc::new(Shape::new(&model())))
+            .clone()
+    }
+
+    /// Take in the land drawn now, if it is not the one already in here.
+    pub fn take(&mut self, land: &TerrainData, great: &[wonders::Wonder]) {
+        let key = (land.ox.to_bits(), land.oz.to_bits(), great.len());
+        if self.built_for == Some(key) {
+            return;
+        }
+        self.built_for = Some(key);
+        self.all.clear();
+        self.squares.clear();
+        for (k, list) in land.instances.iter().enumerate() {
+            if list.is_empty() || k == terrain::PAVEMENT {
+                continue;
+            }
+            let group = OBJECTS[k].group;
+            let shape = match group {
+                Group::Building | Group::Still if k != terrain::ROCK => {
+                    Some(self.shape(k, OBJECTS[k].model))
+                }
+                Group::Bush => continue,
+                _ => None,
+            };
+            for i in list.chunks_exact(INSTANCE_STRIDE) {
+                let (sx, sy) = (i[4] as f64, i[5] as f64);
+                let form = match (&shape, group) {
+                    (Some(s), _) => Form::Model(s.clone()),
+                    (None, Group::Tree) => Form::Round {
+                        r: 0.12 + 0.018 * sy,
+                        top: sy * 0.8,
+                        firm: false,
+                    },
+                    _ => Form::Round {
+                        r: 0.42 * sx,
+                        top: 0.55 * sy,
+                        firm: true,
+                    },
+                };
+                self.add(Solid {
+                    form,
+                    at: [land.ox + i[0] as f64, i[1] as f64, land.oz - i[2] as f64],
+                    turn: (i[3] as f64).sin_cos(),
+                    scale: [sx, sy],
+                });
+            }
+        }
+        for w in great {
+            let near = (w.at[0] - land.ox).hypot(w.at[2] - land.oz) < 1500.0;
+            if passes(w.model) || !near {
+                continue;
+            }
+            let s = self.shape(1000 + w.model, || wonders::model(w.model));
+            self.add(Solid {
+                form: Form::Model(s),
+                at: w.at,
+                turn: (w.rot as f64).sin_cos(),
+                scale: [w.scale[0] as f64, w.scale[1] as f64],
+            });
+        }
+    }
+
+    fn add(&mut self, s: Solid) {
+        let r = s.reach() + 1.0;
+        let sq = |v: f64| (v / SQUARE).floor() as i32;
+        let n = self.all.len() as u32;
+        for i in sq(s.at[0] - r)..=sq(s.at[0] + r) {
+            for j in sq(s.at[2] - r)..=sq(s.at[2] + r) {
+                self.squares.entry((i, j)).or_default().push(n);
+            }
+        }
+        self.all.push(s);
+    }
+
+    fn near(&self, x: f64, z: f64) -> impl Iterator<Item = &Solid> {
+        let sq = |v: f64| (v / SQUARE).floor() as i32;
+        self.squares
+            .get(&(sq(x), sq(z)))
+            .into_iter()
+            .flatten()
+            .map(|&k| &self.all[k as usize])
+    }
+
+    /// Whether someone `girth` round and `tall` cannot be at `p`.
+    pub fn stop(&self, p: [f64; 3], girth: f64, tall: f64) -> bool {
+        self.near(p[0], p[2]).any(|s| s.stops(p, girth, tall))
+    }
+
+    /// The highest thing to stand on under someone at `p`.
+    pub fn floor(&self, p: [f64; 3]) -> Option<f64> {
+        self.near(p[0], p[2])
+            .filter_map(|s| s.holds(p))
+            .max_by(f64::total_cmp)
+    }
+
+    /// Whether a wall is at `p` (for the camera: trees do not count).
+    pub fn wall(&self, p: [f64; 3]) -> bool {
+        self.near(p[0], p[2]).any(|s| {
+            matches!(s.form, Form::Model(_)) && s.stops([p[0], p[1] - 0.6, p[2]], 0.2, 0.8)
+        })
+    }
+}

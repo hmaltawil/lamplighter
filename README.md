@@ -1,0 +1,69 @@
+# Lamplighter
+
+An open world to roam in a browser. Six lands have gone dark; you walk,
+glide, cycle and sail about them with a lantern, light the six beacons of
+each, and the night turns to dusk and then to day.
+
+The world is that of [VeloForge](https://github.com/hmaltawil/veloforge-1),
+an indoor cycling app: its renderer, land, models and sounds are copied here,
+compiled to WebAssembly and drawn with WebGL 2.
+
+## Play
+
+| | Keyboard and mouse | Touch | Gamepad |
+|---|---|---|---|
+| Move | W A S D or arrows | left thumb | left stick |
+| Look | mouse (click the view, or drag) | drag on the right | right stick |
+| Jump; again in the air opens the glider | Space | Jump | A |
+| Run, sprint, spend a gust of wind | Shift | Fast | B or right trigger |
+| Light, take, write down | E | Act | X |
+| Bike, on and off | F | the bike button | Y |
+| Map, notebook, travel | M, N, T | top right | Back, Start |
+
+A boat comes by itself in deep water. Progress is kept in the browser.
+
+## Build
+
+```bash
+cargo install wasm-bindgen-cli --version 0.2.131   # as in Cargo.lock
+./build.sh                                         # QUICK=1 skips wasm-opt
+python3 -m http.server -d dist 8000                # http://localhost:8000
+```
+
+`wasm-opt` (binaryen) is used if it is installed, for a smaller and faster
+file. `dist/` can be put on any web server as it is.
+
+`?land=0` to `?land=5` starts in that land. `?still` starts without running,
+with `window.stage` to step the game by hand: that is how it is tested
+without a graphics card.
+
+## Where things are
+
+- `src/game.rs`: the rules: how you get about, the beacons, rings, wisps and
+  notes, the camera, and what the page is told each frame
+- `src/solid.rs`: what stands in the way, made from the models themselves
+- `src/lands.rs`: the six lands, their routes and notes
+- `src/lib.rs`: what the page calls
+- `src/gfx/roam/`: the game's part of the 3D world: `character.rs` (the
+  lamplighter's poses, cape, hat, glider and boat), `props.rs` (beacons,
+  flames, rings), `survey.rs` (where a land's beacons stand, worked out from
+  the land; and the map), `bridge.rs` (land built in a web worker and handed
+  over)
+- `page/`: the page: `game.js` (loading, controls, what is written over the
+  view), `sound.js` (footsteps, chimes and music), `worker.js`
+
+### Copied from VeloForge
+
+`src/gfx/` (but for `roam/`), `src/route.rs`, `src/routegen.rs`,
+`src/scenery.rs`, `src/kit.rs`, `src/sound/` and `assets/`, as of its commit
+`3f9ca27`. They are kept as close to the originals as can be, their tests
+too (which run in VeloForge, not here), so that a later version can be
+brought across. What is changed for the web is marked
+`target_arch = "wasm32"`, nearly all of it in `src/gfx/mod.rs`: the camera
+and figure come from `Scene::roam`, the road is drawn all round rather than
+ahead only, and the sky blends between two hours. `src/gfx/portable.rs`
+stands in for the threads and clock a page does not have, and
+`src/gfx/terrain.rs` builds land through `Builder`, for the worker.
+
+`src/world.rs`, `src/fit.rs`, `src/sound.rs` and `eframe/` stand in for the
+parts of the app that the copied code expects.

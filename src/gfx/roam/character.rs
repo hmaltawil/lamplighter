@@ -1,0 +1,881 @@
+//! The lamplighter: the app's rider, off the bike. The same skeleton stands,
+//! runs, jumps, hangs from a glider and sits in a boat; over it go a hat, a
+//! cape that hangs and blows, and a lantern.
+//!
+//! Poses are worked out about the feet, in the render's axes (x east, y up,
+//! z south).
+
+use super::super::lakeside;
+use super::super::mesh::{
+    Frame, Joints, Mesh, FOREARM, HAND_REACH, HEAD_ABOVE, HIP_HALF, MAT_GLOSS, MAT_LAMP, MAT_MATT,
+    SHIN, SHOULDER_AT, SHOULDER_HALF, THIGH, TORSO, UPPER_ARM, VERTEX_STRIDE,
+};
+use super::math::*;
+use std::f32::consts::{PI, TAU};
+
+/// The ankle's height over the ground, the foot flat on it.
+const ANKLE: f32 = 0.088;
+
+pub const SAFFRON: V3 = [0.80, 0.27, 0.035];
+const CREAM: V3 = [0.78, 0.68, 0.48];
+const TRIM: V3 = [0.86, 0.56, 0.12];
+const STRAW: V3 = [0.56, 0.40, 0.17];
+const LINING: V3 = [0.32, 0.08, 0.05];
+const FLAME: V3 = [1.0, 0.52, 0.13];
+
+/// What the lamplighter is doing, each from 0 to 1 where it is a share.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Moves {
+    /// Which way they face: from north, growing towards east.
+    pub heading: f32,
+    /// Metres a second along the ground.
+    pub speed: f32,
+    /// How far through a stride (both steps) they are, 0 to 1.
+    pub stride: f32,
+    pub air: f32,
+    pub glide: f32,
+    pub sit: f32,
+    /// Knees giving after a landing.
+    pub crouch: f32,
+    /// Leaning into a turn (radians, to the right).
+    pub lean: f32,
+    /// Nose down (positive) or up while gliding.
+    pub dive: f32,
+    pub reach: f32,
+    pub time: f32,
+}
+
+pub fn frame(heading: f32, lean: f32) -> Frame {
+    let (s, c) = heading.sin_cos();
+    Frame {
+        pos: [0.0; 3],
+        fwd: [s, 0.0, -c],
+        up: [0.0, 1.0, 0.0],
+        right: [c, 0.0, s],
+    }
+    .rolled(lean)
+}
+
+/// A pose in the body's own terms (forward, up, right); the right side's,
+/// then the left's.
+#[derive(Clone, Copy)]
+struct Pose {
+    hips: V3,
+    /// Bent forward from the hips, and the shoulders turned.
+    bend: f32,
+    twist: f32,
+    ankle: [V3; 2],
+    /// Toes down (radians).
+    toe: [f32; 2],
+    wrist: [V3; 2],
+    /// Which way each hand points, and from its index finger to its little
+    /// one.
+    hand: [V3; 2],
+    side: [V3; 2],
+    /// The head tipped down.
+    nod: f32,
+}
+
+fn mix(a: &Pose, b: &Pose, t: f32) -> Pose {
+    let f = |x: f32, y: f32| x + (y - x) * t;
+    let two = |x: &[V3; 2], y: &[V3; 2]| [lerp(x[0], y[0], t), lerp(x[1], y[1], t)];
+    Pose {
+        hips: lerp(a.hips, b.hips, t),
+        bend: f(a.bend, b.bend),
+        twist: f(a.twist, b.twist),
+        ankle: two(&a.ankle, &b.ankle),
+        toe: [f(a.toe[0], b.toe[0]), f(a.toe[1], b.toe[1])],
+        wrist: two(&a.wrist, &b.wrist),
+        hand: two(&a.hand, &b.hand),
+        side: two(&a.side, &b.side),
+        nod: f(a.nod, b.nod),
+    }
+}
+
+/// Where the shoulders are for a pose's hips and bend.
+fn shoulder(hips: V3, bend: f32, side: f32) -> V3 {
+    let (s, c) = bend.sin_cos();
+    [
+        hips[0] + TORSO * s + SHOULDER_AT[0] * c + SHOULDER_AT[1] * s,
+        hips[1] + TORSO * c + SHOULDER_AT[1] * c - SHOULDER_AT[0] * s,
+        side * SHOULDER_HALF,
+    ]
+}
+
+/// An arm swung forward by `swing` from hanging down, its elbow bent by
+/// `bent`, held `out` from the side: wrist, hand and the hand's side.
+fn arm(from: V3, side: f32, swing: f32, bent: f32, out: f32) -> (V3, V3, V3) {
+    let d = |a: f32| norm([a.sin(), -a.cos(), side * out]);
+    let elbow = add(from, scale(d(swing), UPPER_ARM));
+    let along = d(swing + bent);
+    let wrist = add(elbow, scale(along, FOREARM));
+    let a = swing + bent;
+    (wrist, along, [-a.cos(), -a.sin(), 0.0])
+}
+
+/// Standing, walking or running.
+fn on_foot(m: &Moves) -> Pose {
+    let go = smoothstep(0.15, 1.6, m.speed);
+    let run = smoothstep(2.4, 6.0, m.speed);
+    let fast = smoothstep(6.0, 10.0, m.speed);
+    let f = |a: f32, b: f32, t: f32| a + (b - a) * t;
+    let breath = (m.time * 1.6).sin();
+    // How much of a stride each foot is down for, and how far it goes back
+    // while it is.
+    let down = f(0.6, f(0.36, 0.28, fast), run);
+    let step = go * f(0.62, f(0.86, 1.05, fast), run);
+    let lift = go * f(0.07, f(0.26, 0.38, fast), run);
+    let mut ankle = [[0.0; 3]; 2];
+    let mut toe = [0.0; 2];
+    let mut forward = [0.0; 2];
+    for k in 0..2 {
+        let side = [1.0, -1.0][k];
+        let u = (m.stride + 0.5 * k as f32).rem_euclid(1.0);
+        let (x, y, t) = if u < down {
+            let v = u / down;
+            (
+                0.5 - v,
+                0.0,
+                -0.28 * (1.0 - smoothstep(0.0, 0.25, v)) + 0.75 * smoothstep(0.6, 1.0, v),
+            )
+        } else {
+            let v = (u - down) / (1.0 - down);
+            // The heel kicks up behind, then the knee brings it through.
+            (
+                -0.5 + v * v * (3.0 - 2.0 * v),
+                (PI * v.powf(0.75)).sin(),
+                f(
+                    0.75 + 0.5 * run * (PI * v).sin(),
+                    -0.28,
+                    smoothstep(0.2, 1.0, v),
+                ),
+            )
+        };
+        let t = t * go;
+        ankle[k] = [
+            x * step - 0.03,
+            ANKLE + lift * y + 0.11 * t.max(0.0).sin() * (1.0 - y),
+            side * f(HIP_HALF * 0.95, 0.055, run),
+        ];
+        toe[k] = t;
+        forward[k] = (TAU * (u - 0.02)).cos() * go;
+    }
+    let bounce = (2.0 * TAU * (m.stride - 0.5 * down)).cos();
+    let bend = f(0.02, f(0.06, f(0.2, 0.32, fast), run), go);
+    let hips = [
+        -0.02 - 0.06 * run,
+        f(0.952, f(0.925, 0.90, run), go) - go * f(0.014, 0.04, run) * bounce
+            + 0.003 * breath * (1.0 - go)
+            - 0.2 * m.crouch,
+        0.012 * go * (TAU * m.stride).sin(),
+    ];
+    let bend = bend + 0.45 * m.crouch;
+    let (mut wrist, mut hand, mut side_of) = ([[0.0; 3]; 2], [[0.0; 3]; 2], [[0.0; 3]; 2]);
+    for k in 0..2 {
+        let side = [1.0, -1.0][k];
+        let from = shoulder(hips, bend, side);
+        // The right hand holds the lantern, and swings less.
+        let holds = if k == 0 { 1.0 } else { 0.0 };
+        let amp = f(0.42, 0.95, run) * (1.0 - 0.72 * holds);
+        let swing = -forward[k] * amp + f(0.04, -0.1, run) + 0.22 * holds + 0.9 * m.reach * holds;
+        let bent =
+            f(0.16, f(0.32, 1.55, run), go) + holds * f(0.75, 0.0, run) - 0.5 * m.reach * holds;
+        let (w, h, s) = arm(from, side, swing, bent, f(0.2, 0.26, run) + 0.12 * holds);
+        wrist[k] = w;
+        hand[k] = h;
+        side_of[k] = s;
+    }
+    Pose {
+        hips,
+        bend,
+        twist: 0.16 * forward[1] * f(0.6, 1.0, run),
+        ankle,
+        toe,
+        wrist,
+        hand,
+        side: side_of,
+        nod: 0.25 * m.crouch,
+    }
+}
+
+fn in_air(m: &Moves) -> Pose {
+    let hips = [0.0, 0.95, 0.0];
+    let bend = 0.16;
+    let sway = (m.time * 5.0).sin() * 0.03;
+    let mut p = on_foot(&Moves { speed: 0.0, ..*m });
+    p.hips = hips;
+    p.bend = bend;
+    p.ankle = [[0.24, 0.36 + sway, 0.1], [-0.34, 0.27 - sway, -0.1]];
+    p.toe = [0.3, 0.9];
+    for k in 0..2 {
+        let side = [1.0, -1.0][k];
+        let from = shoulder(hips, bend, side);
+        let (w, h, s) = arm(from, side, [0.75, -0.35][k], 0.7, 0.95);
+        p.wrist[k] = w;
+        p.hand[k] = h;
+        p.side[k] = s;
+    }
+    p
+}
+
+/// Hanging from the glider's bar.
+fn hanging(m: &Moves) -> Pose {
+    let bend = 0.28 + 0.5 * m.dive.max(0.0) - 0.15 * m.dive.min(0.0);
+    let hips = [-0.12 - 0.2 * m.dive.max(0.0), 1.0, 0.0];
+    let sway = (m.time * 1.7).sin() * 0.05;
+    let mut p = in_air(m);
+    p.hips = hips;
+    p.bend = bend;
+    p.nod = -0.2;
+    let back = 0.42 + 0.5 * m.dive;
+    p.ankle = [
+        [-back + sway, 0.24, 0.09],
+        [-back - 0.16 - sway, 0.34, -0.09],
+    ];
+    p.toe = [0.9, 1.1];
+    for k in 0..2 {
+        let side = [1.0, -1.0][k];
+        p.wrist[k] = [BAR[0] - 0.01, BAR[1] - HAND_REACH, side * 0.3];
+        p.hand[k] = [0.12, 1.0, 0.0];
+        p.side[k] = [0.0, 0.0, side];
+    }
+    p
+}
+
+/// The middle of the glider's bar, from the feet.
+const BAR: [f32; 2] = [0.18, 2.0];
+
+fn sitting(m: &Moves) -> Pose {
+    let sway = (m.time * 1.3).sin() * 0.02;
+    let hips = [-0.12, 0.47, 0.0];
+    let bend = 0.12 + sway;
+    let mut p = on_foot(&Moves { speed: 0.0, ..*m });
+    p.hips = hips;
+    p.bend = bend;
+    p.ankle = [[0.42, 0.2, 0.15], [0.36, 0.2, -0.15]];
+    p.toe = [-0.1, -0.1];
+    for k in 0..2 {
+        let side = [1.0, -1.0][k];
+        let from = shoulder(hips, bend, side);
+        let (w, h, s) = arm(from, side, [0.75, 0.35][k], [0.6, 0.95][k], 0.25);
+        p.wrist[k] = w;
+        p.hand[k] = h;
+        p.side[k] = s;
+    }
+    p
+}
+
+/// Two bones from `a` to `c`, bending towards `hint`: the joint, and `c`
+/// brought within reach.
+fn bent(a: V3, c: V3, l1: f32, l2: f32, hint: V3) -> (V3, V3) {
+    let ac = sub(c, a);
+    let far = len(ac);
+    let d = far.clamp(0.08, (l1 + l2) * 0.995);
+    let dir = scale(ac, 1.0 / far.max(1e-4));
+    let c = add(a, scale(dir, d));
+    let x = (d * d + l1 * l1 - l2 * l2) / (2.0 * d);
+    let h = (l1 * l1 - x * x).max(0.0).sqrt();
+    let to = norm(sub(hint, scale(dir, dot(hint, dir))));
+    (add(add(a, scale(dir, x)), scale(to, h)), c)
+}
+
+pub fn joints(m: &Moves) -> Joints {
+    let mut p = on_foot(m);
+    p = mix(&p, &in_air(m), m.air.clamp(0.0, 1.0));
+    p = mix(&p, &hanging(m), m.glide.clamp(0.0, 1.0));
+    p = mix(&p, &sitting(m), m.sit.clamp(0.0, 1.0));
+    let body = frame(m.heading, m.lean);
+    let at = |v: V3| body.at(v[0], v[1], v[2]);
+    let dir = |v: V3| body.dir(v[0], v[1], v[2]);
+
+    let hips = at(p.hips);
+    let (bs, bc) = p.bend.sin_cos();
+    let spine = dir([bs, bc, 0.0]);
+    let shoulders = add(hips, scale(spine, TORSO));
+    let ahead = dir([bc, -bs, 0.0]);
+    // The shoulders turned about the spine.
+    let (ts, tc) = p.twist.sin_cos();
+    let across = add(scale(body.right, tc), scale(ahead, ts));
+    let ahead = sub(scale(ahead, tc), scale(body.right, ts));
+
+    let mut hip = [[0.0; 3]; 2];
+    let mut knee = [[0.0; 3]; 2];
+    let mut ankle = [[0.0; 3]; 2];
+    let mut ball = [[0.0; 3]; 2];
+    let mut foot_fwd = [[0.0; 3]; 2];
+    let mut foot_up = [[0.0; 3]; 2];
+    let mut shoulder_of = [[0.0; 3]; 2];
+    let mut elbow = [[0.0; 3]; 2];
+    let mut wrist = [[0.0; 3]; 2];
+    let mut grip = [[0.0; 3]; 2];
+    let mut hand_side = [[0.0; 3]; 2];
+    for (k, side) in [1.0f32, -1.0].into_iter().enumerate() {
+        hip[k] = add(hips, scale(body.right, side * HIP_HALF));
+        let (kn, an) = bent(
+            hip[k],
+            at(p.ankle[k]),
+            THIGH,
+            SHIN,
+            dir([1.0, 0.15, side * 0.12]),
+        );
+        knee[k] = kn;
+        ankle[k] = an;
+        let (s, c) = p.toe[k].sin_cos();
+        foot_fwd[k] = dir([c, -s, side * 0.1]);
+        foot_up[k] = dir([s, c, 0.0]);
+        ball[k] = add(
+            an,
+            add(scale(foot_fwd[k], 0.135), scale(foot_up[k], -0.066)),
+        );
+        shoulder_of[k] = add(
+            shoulders,
+            add(
+                add(scale(ahead, SHOULDER_AT[0]), scale(spine, SHOULDER_AT[1])),
+                scale(across, side * SHOULDER_HALF),
+            ),
+        );
+        let (el, wr) = bent(
+            shoulder_of[k],
+            at(p.wrist[k]),
+            UPPER_ARM,
+            FOREARM,
+            dir([-0.7, -0.3, side * 0.45]),
+        );
+        elbow[k] = el;
+        wrist[k] = wr;
+        let h = norm(dir(p.hand[k]));
+        grip[k] = add(wr, scale(h, HAND_REACH));
+        let s = dir(p.side[k]);
+        let s = norm(sub(s, scale(h, dot(s, h))));
+        // (The left hand's is kept mirrored: `mesh::Joints`.)
+        hand_side[k] = scale(s, side);
+    }
+    let pelvis = sub(hips, scale(ahead, 0.02));
+    let neck_base = add(shoulders, scale(spine, 0.02));
+    // The head stays up as the body leans.
+    let up = norm(add(scale(spine, 0.35), scale(body.up, 0.65)));
+    let head = add(
+        shoulders,
+        add(scale(up, HEAD_ABOVE), scale(body.fwd, 0.035)),
+    );
+    let (ns, nc) = p.nod.sin_cos();
+    let hf = dir([nc, -ns, 0.0]);
+    let hr = body.right;
+    let hu = cross(hr, hf);
+    Joints {
+        body,
+        bike: body,
+        hip,
+        knee,
+        ankle,
+        ball,
+        foot_fwd,
+        foot_up,
+        hips,
+        pelvis,
+        arch_ctrl: add(lerp(pelvis, shoulders, 0.5), scale(ahead, -0.012)),
+        shoulders,
+        shoulder: shoulder_of,
+        elbow,
+        wrist,
+        grip,
+        hand_side,
+        fingers: [[0.0; 3]; 15],
+        neck_base,
+        head,
+        head_axes: [hf, hu, hr],
+        chest: 1.0 + 0.012 * (m.time * 1.6).sin(),
+    }
+}
+
+// --- the cape --------------------------------------------------------------
+
+const COLS: usize = 7;
+const ROWS: usize = 9;
+const DROP: f32 = 0.105;
+
+/// A cape hung from the shoulders, as cloth: points held apart by threads,
+/// pushed out of the body and pulled by the air.
+pub struct Cape {
+    now: [[V3; COLS]; ROWS],
+    was: [[V3; COLS]; ROWS],
+    hung: bool,
+}
+
+impl Default for Cape {
+    fn default() -> Self {
+        Cape {
+            now: [[[0.0; 3]; COLS]; ROWS],
+            was: [[[0.0; 3]; COLS]; ROWS],
+            hung: false,
+        }
+    }
+}
+
+/// Half the cape's width at row `r`.
+fn half(r: usize) -> f32 {
+    0.2 + 0.24 * (r as f32 / (ROWS - 1) as f32).powf(0.8)
+}
+
+impl Cape {
+    /// The next time it is drawn it hangs straight.
+    pub fn drop_straight(&mut self) {
+        self.hung = false;
+    }
+
+    fn held(j: &Joints, c: usize) -> V3 {
+        let x = c as f32 / (COLS - 1) as f32 * 2.0 - 1.0;
+        let across = scale(sub(j.shoulder[0], j.shoulder[1]), 0.5);
+        let spine = norm(sub(j.shoulders, j.hips));
+        let back = norm(cross(across, spine));
+        // Round the back of the neck, from one shoulder to the other.
+        add(
+            j.shoulders,
+            add(
+                scale(across, x * 0.92),
+                add(
+                    scale(spine, 0.055 - 0.035 * x * x),
+                    scale(back, 0.105 - 0.075 * x * x),
+                ),
+            ),
+        )
+    }
+
+    /// Move on by `dt`, the one who wears it having moved by `by` with the
+    /// wind `wind` (both in metres, metres a second).
+    pub fn step(&mut self, j: &Joints, by: V3, wind: V3, time: f32, dt: f32) {
+        let far = len(by) > 6.0;
+        if !self.hung || far {
+            for r in 0..ROWS {
+                for c in 0..COLS {
+                    let top = Self::held(j, c);
+                    let mid = Self::held(j, COLS / 2);
+                    let out = scale(sub(top, mid), half(r) / 0.2);
+                    self.now[r][c] = add(add(mid, out), [0.0, -(r as f32) * DROP, 0.0]);
+                }
+            }
+            self.was = self.now;
+            self.hung = true;
+        } else {
+            for r in 0..ROWS {
+                for c in 0..COLS {
+                    self.now[r][c] = sub(self.now[r][c], by);
+                    self.was[r][c] = sub(self.was[r][c], by);
+                }
+            }
+        }
+        let steps = ((dt / 0.0085).ceil() as usize).clamp(1, 5);
+        let h = (dt / steps as f32).min(0.012);
+        let air = sub(wind, scale(by, 1.0 / dt.max(1e-3)));
+        for n in 0..steps {
+            let t = time + n as f32 * h;
+            for r in 1..ROWS {
+                for c in 0..COLS {
+                    let p = self.now[r][c];
+                    let v = scale(sub(p, self.was[r][c]), 1.0 / h);
+                    let ripple = (t * 9.0 - r as f32 * 0.9 + c as f32 * 0.7).sin();
+                    let gust = 1.0 + 0.45 * ripple;
+                    // (The air as the world has it, the cape's speed too.)
+                    let drag = scale(sub(air, v), 1.45 * gust);
+                    let a = add(drag, [0.0, -13.0 + 0.10 * len(air) * ripple, 0.0]);
+                    self.was[r][c] = p;
+                    self.now[r][c] = add(p, add(scale(v, h * 0.975), scale(a, h * h)));
+                }
+            }
+            for c in 0..COLS {
+                self.now[0][c] = Self::held(j, c);
+                self.was[0][c] = self.now[0][c];
+            }
+            for _ in 0..4 {
+                for r in 0..ROWS {
+                    for c in 0..COLS {
+                        if r + 1 < ROWS {
+                            self.pull((r, c), (r + 1, c), DROP);
+                        }
+                        if c + 1 < COLS && r > 0 {
+                            self.pull((r, c), (r, c + 1), 2.0 * half(r) / (COLS - 1) as f32);
+                        }
+                    }
+                }
+                // Stiff enough to hang open, not crumple to a scarf.
+                for r in 1..ROWS {
+                    let w = 2.0 * half(r) / (COLS - 1) as f32;
+                    for c in 0..COLS {
+                        for far in [2, 3, COLS - 1] {
+                            if c + far < COLS {
+                                self.part((r, c), (r, c + far), w * far as f32 * 0.88);
+                            }
+                        }
+                        if r + 2 < ROWS {
+                            self.part((r, c), (r + 2, c), DROP * 1.75);
+                        }
+                        if r + 1 < ROWS && c + 1 < COLS {
+                            let l = w.hypot(DROP);
+                            self.part((r, c), (r + 1, c + 1), l * 0.88);
+                            self.part((r, c + 1), (r + 1, c), l * 0.88);
+                        }
+                    }
+                }
+                self.clear_of(j);
+            }
+        }
+    }
+
+    fn pull(&mut self, a: (usize, usize), b: (usize, usize), l: f32) {
+        let (p, q) = (self.now[a.0][a.1], self.now[b.0][b.1]);
+        let d = sub(q, p);
+        let far = len(d).max(1e-4);
+        let k = scale(d, (far - l) / far);
+        if a.0 == 0 {
+            self.now[b.0][b.1] = sub(q, k);
+        } else {
+            self.now[a.0][a.1] = add(p, scale(k, 0.5));
+            self.now[b.0][b.1] = sub(q, scale(k, 0.5));
+        }
+    }
+
+    /// Keep two points at least `l` apart.
+    fn part(&mut self, a: (usize, usize), b: (usize, usize), l: f32) {
+        let (p, q) = (self.now[a.0][a.1], self.now[b.0][b.1]);
+        let d = sub(q, p);
+        let far = len(d).max(1e-4);
+        if far < l {
+            let k = scale(d, 0.5 * (far - l) / far);
+            self.now[a.0][a.1] = add(p, k);
+            self.now[b.0][b.1] = sub(q, k);
+        }
+    }
+
+    /// Out of the body: its trunk, thighs and shins.
+    fn clear_of(&mut self, j: &Joints) {
+        let parts = [
+            (j.hips, j.shoulders, 0.185),
+            (j.shoulder[0], j.shoulder[1], 0.1),
+            (j.hip[0], j.knee[0], 0.125),
+            (j.hip[1], j.knee[1], 0.125),
+            (j.knee[0], j.ankle[0], 0.09),
+            (j.knee[1], j.ankle[1], 0.09),
+        ];
+        let behind = scale(j.body.fwd, -1.0);
+        for r in 1..ROWS {
+            for c in 0..COLS {
+                let p = &mut self.now[r][c];
+                let was = *p;
+                for &(a, b, radius) in &parts {
+                    let ab = sub(b, a);
+                    let t = (dot(sub(*p, a), ab) / dot(ab, ab).max(1e-5)).clamp(0.0, 1.0);
+                    let q = add(a, scale(ab, t));
+                    let mut d = sub(*p, q);
+                    let l = len(d);
+                    if l < radius {
+                        // Round to the back, never out through the front.
+                        d = add(norm(add(d, scale(behind, 0.05))), scale(behind, 0.8));
+                        *p = add(q, scale(norm(d), radius));
+                    }
+                }
+                // (Pushed, not thrown.)
+                let by = sub(*p, was);
+                self.was[r][c] = add(self.was[r][c], by);
+            }
+        }
+    }
+
+    pub fn paint(&self, m: &mut Mesh) {
+        m.mat = MAT_MATT;
+        let n = |r: usize, c: usize| {
+            let g = |r: usize, c: usize| self.now[r][c];
+            let across = sub(g(r, (c + 1).min(COLS - 1)), g(r, c.saturating_sub(1)));
+            let down = sub(g((r + 1).min(ROWS - 1), c), g(r.saturating_sub(1), c));
+            norm(cross(down, across))
+        };
+        let col = |r: usize, c: usize| {
+            if r == ROWS - 1 {
+                TRIM
+            } else if c == 0 || c == COLS - 1 {
+                scale(TRIM, 0.8)
+            } else {
+                scale(SAFFRON, 1.05 - 0.045 * r as f32)
+            }
+        };
+        for r in 0..ROWS - 1 {
+            for c in 0..COLS - 1 {
+                let q = [
+                    (r, c),
+                    (r + 1, c),
+                    (r + 1, c + 1),
+                    (r, c),
+                    (r + 1, c + 1),
+                    (r, c + 1),
+                ];
+                for (r, c) in q {
+                    let n = n(r, c);
+                    m.push(add(self.now[r][c], scale(n, 0.006)), n, col(r, c));
+                }
+                for &(r, c) in q.iter().rev() {
+                    let n = scale(n(r, c), -1.0);
+                    m.push(add(self.now[r][c], scale(n, 0.006)), n, LINING);
+                }
+            }
+        }
+        // A collar over where it hangs from.
+        for c in 0..COLS - 1 {
+            m.tube(self.now[0][c], self.now[0][c + 1], 0.021, 0.021, 6, TRIM);
+        }
+    }
+}
+
+// --- what they wear and carry ----------------------------------------------
+
+/// The skirts of a tunic, belted at the waist: they open as the legs part.
+pub fn tunic(m: &mut Mesh, j: &Joints) {
+    const N: usize = 18;
+    m.mat = MAT_MATT;
+    let cloth = [0.012, 0.062, 0.07];
+    let spine = norm(sub(j.shoulders, j.hips));
+    let right = j.body.right;
+    let fwd = norm(cross(spine, right));
+    // How far each thigh is out in front.
+    let along = |k: usize| sub(lerp(j.hip[k], j.knee[k], 0.72), j.hip[k]);
+    let ring = |v: f32, a: f32| -> V3 {
+        let (s, c) = a.sin_cos();
+        // Each side goes with its own leg, and the front and back with
+        // whichever is further that way.
+        let side = 0.5 + 0.5 * (s * 1.6).clamp(-1.0, 1.0);
+        let (r, l) = (along(0), along(1));
+        let own = lerp(l, r, side);
+        let far = if dot(r, fwd) * c > dot(l, fwd) * c {
+            r
+        } else {
+            l
+        };
+        let leg = lerp(own, far, c.abs() * 0.75);
+        let waist = add(j.hips, scale(spine, 0.13));
+        // Fuller at its corners than an oval, and forward of the hips.
+        let full = 1.0 + 0.16 * (2.0 * a).sin().powi(2);
+        let out = add(
+            scale(right, s * full * (0.16 + 0.085 * v)),
+            scale(fwd, 0.022 + c * full * (0.127 + 0.075 * v)),
+        );
+        let down = add(scale(spine, -0.13 * v.min(0.3) / 0.3), scale(leg, v));
+        add(add(waist, down), out)
+    };
+    let at = |i: usize, k: usize| ring(k as f32 / 5.0, i as f32 / N as f32 * TAU);
+    let normal = |i: usize, k: usize| {
+        let across = sub(at(i + 1, k), at(i + N - 1, k));
+        let down = sub(at(i, (k + 1).min(5)), at(i, k.max(1) - 1));
+        norm(cross(across, down))
+    };
+    let outward = {
+        let mid = add(j.hips, scale(spine, 0.05));
+        dot(normal(0, 2), sub(at(0, 2), mid)) > 0.0
+    };
+    let normal = |i: usize, k: usize| scale(normal(i, k), if outward { 1.0 } else { -1.0 });
+    for i in 0..N {
+        for k in 0..5 {
+            let q = [
+                (i, k),
+                (i + 1, k),
+                (i + 1, k + 1),
+                (i, k),
+                (i + 1, k + 1),
+                (i, k + 1),
+            ];
+            for (i, k) in q {
+                m.push(at(i, k), normal(i, k), if k == 5 { TRIM } else { cloth });
+            }
+            for &(i, k) in q.iter().rev() {
+                let n = normal(i, k);
+                m.push(
+                    sub(at(i, k), scale(n, 0.006)),
+                    scale(n, -1.0),
+                    scale(cloth, 0.6),
+                );
+            }
+        }
+        let belt = |i: usize| add(at(i, 0), scale(spine, -0.012));
+        m.tube(belt(i), belt(i + 1), 0.018, 0.018, 5, [0.16, 0.07, 0.025]);
+    }
+    // A pouch of tinder on the belt.
+    let p = add(ring(0.1, 2.2), scale(spine, -0.03));
+    m.ellipsoid_in(
+        p,
+        [fwd, spine, right],
+        [0.05, 0.055, 0.035],
+        5,
+        8,
+        [0.22, 0.1, 0.035],
+    );
+}
+
+/// A wide straw hat, down over the ears.
+pub fn hat(m: &mut Mesh, j: &Joints) {
+    let [f, u, r] = j.head_axes;
+    let at = |up: f32| add(j.head, add(scale(u, up), scale(f, -0.012)));
+    let ring = |up: f32, radius: f32, k: usize, n: usize| {
+        let a = k as f32 / n as f32 * TAU;
+        add(
+            at(up),
+            add(scale(f, a.cos() * radius), scale(r, a.sin() * radius)),
+        )
+    };
+    m.mat = MAT_MATT;
+    const N: usize = 20;
+    let rings: [(f32, f32, V3); 6] = [
+        (0.015, 0.315, scale(STRAW, 0.8)),
+        (0.055, 0.25, STRAW),
+        (0.095, 0.185, scale(STRAW, 1.1)),
+        (0.125, 0.165, SAFFRON),
+        (0.195, 0.10, scale(STRAW, 1.15)),
+        (0.262, 0.004, scale(STRAW, 1.25)),
+    ];
+    for w in rings.windows(2) {
+        let ((y0, r0, _), (y1, r1, c)) = (w[0], w[1]);
+        for k in 0..N {
+            let (a, b) = (ring(y0, r0, k, N), ring(y0, r0, k + 1, N));
+            let (d, e) = (ring(y1, r1, k, N), ring(y1, r1, k + 1, N));
+            // Plaited: every other strip a shade darker.
+            let c = scale(c, if k % 2 == 0 { 1.0 } else { 0.9 });
+            m.tri(a, e, b, c);
+            m.tri(a, d, e, c);
+        }
+    }
+    for k in 0..N {
+        let (a, b) = (ring(0.008, 0.313, k, N), ring(0.008, 0.313, k + 1, N));
+        let (d, e) = (ring(0.045, 0.11, k, N), ring(0.045, 0.11, k + 1, N));
+        m.quad(a, b, e, d, scale(STRAW, 0.45));
+    }
+}
+
+/// The lantern, hung from `from`: where its light is.
+pub fn lantern(m: &mut Mesh, from: V3, swing: V3, bright: f32) -> V3 {
+    let down = norm(add([0.0, -1.0, 0.0], swing));
+    let at = |d: f32| add(from, scale(down, d));
+    let brass = [0.42, 0.25, 0.07];
+    m.mat = MAT_GLOSS;
+    m.torus(at(0.05), [1.0, 0.0, 0.0], 0.05, 0.007, 10, 4, brass);
+    m.tube(at(0.1), at(0.15), 0.02, 0.085, 8, brass);
+    m.tube(at(0.31), at(0.335), 0.08, 0.075, 8, brass);
+    m.disc(at(0.335), 0.075, down, 8, brass);
+    for k in 0..4 {
+        let a = k as f32 / 4.0 * TAU + 0.4;
+        let o = [a.cos() * 0.068, 0.0, a.sin() * 0.068];
+        m.tube(add(at(0.15), o), add(at(0.31), o), 0.006, 0.006, 4, brass);
+    }
+    m.mat = MAT_LAMP;
+    let glow = scale(FLAME, 0.75 * bright);
+    m.ellipsoid_in(
+        at(0.235),
+        [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        [0.042, 0.07, 0.042],
+        6,
+        8,
+        glow,
+    );
+    m.mat = MAT_MATT;
+    at(0.235)
+}
+
+/// The glider: a sail of cloth over their head, `open` from 0 to 1.
+pub fn glider(m: &mut Mesh, heading: f32, lean: f32, dive: f32, open: f32, time: f32) {
+    let f = frame(heading, lean);
+    let bar = |z: f32| f.at(BAR[0], BAR[1], z);
+    let wood = [0.2, 0.1, 0.045];
+    m.mat = MAT_MATT;
+    m.tube(bar(-0.62), bar(0.62), 0.018, 0.018, 6, wood);
+    const N: usize = 14;
+    const K: usize = 5;
+    let tip = (0.1 + 0.9 * open) * 2.35;
+    let (ds, dc) = (0.10 + 0.35 * dive).sin_cos();
+    let sail = |i: usize, k: usize| -> V3 {
+        let u = i as f32 / N as f32 * 2.0 - 1.0;
+        let v = k as f32 / K as f32;
+        // Swept back to its tips, bellied along its depth.
+        let chord = 1.55 * (1.0 - 0.62 * u * u);
+        let x = 0.75 - 0.75 * u * u - chord * v;
+        let belly = 0.20 * (PI * v.min(0.98)).sin() * (1.0 - 0.5 * u * u);
+        let flap = 0.025 * v * (time * 13.0 + u * 7.0).sin();
+        let y = 0.78 - 0.55 * u * u + belly + flap;
+        f.at(
+            BAR[0] + (x * dc + y * ds) * (0.3 + 0.7 * open),
+            BAR[1] + (y * dc - x * ds) * (0.25 + 0.75 * open),
+            u * tip,
+        )
+    };
+    for i in 0..N {
+        let stripe = match i {
+            _ if i == N / 2 || i == N / 2 - 1 => CREAM,
+            _ if i % 4 == 1 => TRIM,
+            _ => SAFFRON,
+        };
+        for k in 0..K {
+            let (a, b, c, d) = (
+                sail(i, k),
+                sail(i + 1, k),
+                sail(i + 1, k + 1),
+                sail(i, k + 1),
+            );
+            let n = norm(cross(sub(d, a), sub(b, a)));
+            let n = if dot(n, f.up) < 0.0 {
+                scale(n, -1.0)
+            } else {
+                n
+            };
+            for p in [a, b, c, a, c, d] {
+                m.push(add(p, scale(n, 0.008)), n, stripe);
+            }
+            for p in [a, c, b, a, d, c] {
+                m.push(sub(p, scale(n, 0.008)), scale(n, -1.0), scale(stripe, 0.75));
+            }
+        }
+    }
+    for (i, z) in [(1, -0.6), (4, -0.45), (N - 4, 0.45), (N - 1, 0.6)] {
+        for k in [0, K - 1] {
+            m.tube(bar(z), sail(i, k), 0.006, 0.006, 3, [0.5, 0.45, 0.36]);
+        }
+    }
+    for i in 0..N {
+        m.tube(sail(i, 0), sail(i + 1, 0), 0.022, 0.022, 5, wood);
+    }
+}
+
+/// The boat, with a lantern at its bow: made once, turned as it floats.
+pub struct Boat {
+    hull: Mesh,
+}
+
+impl Default for Boat {
+    fn default() -> Self {
+        let mut hull = lakeside::rowboat();
+        hull.mat = MAT_MATT;
+        let wood = [0.2, 0.1, 0.045];
+        hull.tube([1.7, 0.45, 0.0], [1.95, 1.5, 0.0], 0.03, 0.022, 6, wood);
+        hull.tube([1.95, 1.5, 0.0], [2.35, 1.55, 0.0], 0.022, 0.016, 6, wood);
+        lantern(&mut hull, [2.33, 1.54, 0.0], [0.0; 3], 1.0);
+        // A pennant at the stern.
+        hull.tube([-2.0, 0.45, 0.0], [-2.1, 1.9, 0.0], 0.02, 0.014, 6, wood);
+        let [a, b, c] = [[-2.1, 1.88, 0.0], [-2.1, 1.6, 0.0], [-2.85, 1.72, 0.04]];
+        hull.tri(a, b, c, SAFFRON);
+        hull.tri(a, c, b, scale(SAFFRON, 0.8));
+        Boat { hull }
+    }
+}
+
+impl Boat {
+    pub fn paint(&self, m: &mut Mesh, f: &Frame) {
+        for v in self.hull.v.chunks_exact(VERTEX_STRIDE) {
+            let p = f.at(v[0], v[1], v[2]);
+            let n = f.dir(v[3], v[4], v[5]);
+            m.mat = v[9];
+            m.push(p, n, [v[6], v[7], v[8]]);
+        }
+        m.mat = MAT_MATT;
+    }
+}
+
+/// Where the lantern hangs from: the right hand, or the glider's bar.
+pub fn lantern_hook(j: &Joints, m: &Moves) -> V3 {
+    let f = frame(m.heading, m.lean);
+    let bar = f.at(BAR[0], BAR[1], 0.0);
+    let hand = add(j.grip[0], [0.0, -0.01, 0.0]);
+    lerp(hand, bar, smoothstep(0.4, 0.8, m.glide))
+}
