@@ -273,13 +273,19 @@
       const x = wrap(a - t.view), off = Math.abs(x) > 1.2;
       s.style.visibility = off ? "hidden" : ""; if (!off) s.style.transform = `translateX(${across(x)}px) translateX(-50%)`;
     }
-    t.marks.forEach((m, i) => {
+    // Where to go first, then what is nearest: whatever would lie over
+    // something already there is left out, and so is what is far or done.
+    const room = [], order = t.marks.map((m, i) => [m, i]).sort(([a], [b]) => b.goal - a.goal || a.away - b.away);
+    for (const [m, i] of order) {
       let n = needles[i];
       const key = m.kind + m.goal;
       if (!n || n.dataset.key !== key) { const s = icon(m.kind); s.dataset.key = key; s.setAttribute("class", m.kind === "lit" ? "lit" : m.goal ? "now" : ""); n ? n.replaceWith(s) : compass.append(s); n = needles[i] = s; }
-      const x = m.goal ? Math.max(-1, Math.min(1, m.bearing)) : m.bearing, off = Math.abs(x) > 1.2;
-      n.style.visibility = off ? "hidden" : ""; if (!off) n.style.transform = `translateX(${across(x) - 8}px)`;
-    });
+      const x = m.goal ? Math.max(-1, Math.min(1, m.bearing)) : m.bearing, at = across(x);
+      const off = Math.abs(x) > 1.2 || (!m.goal && (m.kind === "lit" || m.away > 700 || room.some(r => Math.abs(r - at) < 24)));
+      n.style.visibility = off ? "hidden" : "";
+      if (!off) { room.push(at); n.style.transform = `translateX(${at - 8}px)`; n.style.opacity = m.goal ? 1 : Math.max(.4, 1 - m.away / 900); }
+    }
+    for (const [s, a] of points) if (room.some(r => Math.abs(r - across(wrap(a - t.view))) < 22)) s.style.visibility = "hidden";
     for (let i = t.marks.length; i < needles.length; i++) needles[i].style.visibility = "hidden";
     put("glims", t.glims, v => { $("purse").lastElementChild.textContent = v.toLocaleString("en"); });
     const full = t.light / t.holds;
@@ -393,7 +399,10 @@
     if (locked()) { letGo = true; document.exitPointerLock(); }
     $("sheet").hidden = false; $("sheet").dataset.leaf = leaf;
     for (const l of document.querySelectorAll(".leaf")) l.classList.toggle("on", l.id === leaf);
-    for (const b of document.querySelectorAll(".paper nav [data-open]")) b.classList.toggle("on", b.dataset.open === leaf);
+    for (const b of document.querySelectorAll(".paper nav [data-open]")) {
+      b.classList.toggle("on", b.dataset.open === leaf);
+      if (b.dataset.open === leaf) { const n = b.parentNode; n.scrollLeft = b.offsetLeft - n.offsetLeft - (n.clientWidth - b.offsetWidth) / 2; }
+    }
     (leaves[leaf] || (() => {}))();
     $("close").focus({ preventScroll: true });
     save();
