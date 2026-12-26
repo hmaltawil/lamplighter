@@ -38,7 +38,10 @@ impl Lay {
                 all
             })
             .collect();
-        let first = (land == 5).then(|| first_at(here, &plan));
+        let first = (land == 5).then(|| match plan.places.ring {
+            Some([x, y, z]) => [x, here.ground(x, z).unwrap_or(y), z],
+            None => first_at(here, &plan),
+        });
         let mut lay = Lay {
             plan,
             sights,

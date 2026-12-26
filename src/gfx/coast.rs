@@ -4,7 +4,7 @@
 //!
 //! Everything here follows from the route and its seed, so it is the same
 //! however the route is ridden and in every window of land. The models are
-//! in `riviera.rs`; the great ones are drawn as Otherworld's great things
+//! in `riviera.rs`; the great ones are drawn as Midwinter's great things
 //! are (`wonders.rs`, which numbers them).
 
 use super::terrain::{fbm, smoothstep, Near, RouteGeo};

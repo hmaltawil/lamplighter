@@ -1,5 +1,5 @@
 //! What calls out from the land as you ride by: birds, insects, frogs,
-//! bells, and Otherworld's chimes and leviathans. Nothing is a recording:
+//! bells, chimes, ravens and wolves. Nothing is a recording:
 //! each call is worked out from notes when it is needed, a little different
 //! every time, as one stretch of mono samples peaking at about 1.
 
@@ -35,15 +35,17 @@ pub enum Caller {
     Cowbells,
     /// A temple's great bell, struck once, far off.
     TempleBell,
-    /// The leviathans of Otherworld, calling to each other.
-    Leviathan,
-    /// A run of small glassy notes from Otherworld's bell trees.
-    BellTree,
+    /// One wolf, a long way off, and another answering.
+    Wolf,
+    /// A raven's croak, two or three to a time.
+    Raven,
+    /// Reindeer on the move, a small bell on one or two of them.
+    ReindeerBells,
 }
 
 impl Caller {
     #[cfg(test)]
-    pub const ALL: [Caller; 18] = [
+    pub const ALL: [Caller; 19] = [
         Caller::Blackbird,
         Caller::GreatTit,
         Caller::Chaffinch,
@@ -60,8 +62,9 @@ impl Caller {
         Caller::Owl,
         Caller::Cowbells,
         Caller::TempleBell,
-        Caller::Leviathan,
-        Caller::BellTree,
+        Caller::Wolf,
+        Caller::Raven,
+        Caller::ReindeerBells,
     ];
 
     /// How loud it is close by, how far off it is (m, nearest and
@@ -81,8 +84,9 @@ impl Caller {
             Caller::Owl => (0.135, 60.0, 150.0, 0.8),
             Caller::Cowbells => (0.090, 40.0, 120.0, 0.4),
             Caller::TempleBell => (0.225, 200.0, 300.0, 0.6),
-            Caller::Leviathan => (0.189, 120.0, 200.0, 1.0),
-            Caller::BellTree => (0.054, 20.0, 60.0, 1.0),
+            Caller::Wolf => (0.150, 180.0, 300.0, 0.9),
+            Caller::Raven => (0.100, 40.0, 130.0, 0.6),
+            Caller::ReindeerBells => (0.045, 30.0, 90.0, 0.4),
             _ => (0.090, 18.0, 65.0, 0.4),
         }
     }
@@ -475,32 +479,46 @@ pub fn call(who: Caller, r: &mut Rng) -> Vec<f32> {
             ];
             s.struck(0.0, r.within(168.0, 176.0), 1.0, &bell);
         }
-        Caller::Leviathan => {
+        Caller::Wolf => {
+            // Up quickly, held a long while, and sinking away at the end.
             let mut t = 0.0;
-            for _ in 0..2 + r.below(2) {
-                let f = r.within(130.0, 210.0);
-                let g = f * r.within(1.4, 2.1);
-                let len = r.within(2.0, 3.4);
-                let end = r.within(0.7, 1.3);
+            for k in 0..2 + r.below(2) {
+                let f = r.within(330.0, 430.0) * if k == 1 { 1.12 } else { 1.0 };
+                let len = r.within(2.6, 4.2);
+                let break_ = r.within(0.45, 0.65);
                 s.tone(
                     t,
                     len,
                     |u| {
-                        let up = (u * std::f32::consts::PI * end).sin().max(-0.2);
-                        (f + (g - f) * up) * (1.0 + 0.012 * (u * len * 5.0 * TAU).sin())
+                        let up = 0.58 + 0.42 * (u / 0.16).min(1.0).sqrt();
+                        let step = if u > break_ { 0.94 } else { 1.0 };
+                        let sink = 1.0 - 0.3 * ((u - 0.72) / 0.28).max(0.0).powi(2);
+                        f * up * step * sink * (1.0 + 0.006 * (u * len * 4.6 * TAU).sin())
                     },
-                    |u| swell(u) * (0.8 + 0.2 * (u * len * 3.1 * TAU).sin()),
-                    &[0.5, 0.22, 0.12, 0.05],
+                    |u| swell(u).powf(0.7) * (1.0 - 0.45 * u),
+                    &[0.32, 0.12, 0.05],
                 );
-                t += len + r.within(0.3, 1.1);
+                t += len * r.within(0.5, 0.8);
             }
         }
-        Caller::BellTree => {
+        Caller::Raven => {
             let mut t = 0.0;
-            for _ in 0..3 + r.below(5) {
-                let f = note(r.below(6) as i32 + 9);
-                s.struck(t, f, r.within(0.4, 1.0), &GLASS);
-                t += r.within(0.09, 0.34);
+            for _ in 0..2 + r.below(3) {
+                let f = r.within(125.0, 165.0);
+                let len = r.within(0.2, 0.32);
+                rasp(&mut s, t, len, f, f * 0.82, 1.0, [780.0, 1500.0], 0.5, r);
+                t += len + r.within(0.16, 0.4);
+            }
+        }
+        Caller::ReindeerBells => {
+            for _ in 0..1 + r.below(2) {
+                let f = r.within(1500.0, 2300.0);
+                let mut t = r.within(0.0, 1.0);
+                for _ in 0..7 + r.below(9) {
+                    let bell = [(1.0, 0.8, 0.2), (2.1, 0.4, 0.12), (3.4, 0.2, 0.06)];
+                    s.struck(t, f, r.within(0.2, 0.8), &bell);
+                    t += r.within(0.14, 0.6);
+                }
             }
         }
     }
@@ -539,7 +557,7 @@ fn rasp(
     }
 }
 
-/// Glass, struck: what Otherworld's notes sound like.
+/// Glass, struck: what a beacon's notes sound like.
 const GLASS: [(f32, f32, f32); 4] = [
     (1.0, 1.0, 0.55),
     (2.003, 0.28, 0.35),
@@ -547,7 +565,7 @@ const GLASS: [(f32, f32, f32); 4] = [
     (5.4, 0.07, 0.05),
 ];
 
-/// Otherworld's scale: step `k` from the D above middle C, five steps to
+/// The beacons' scale: step `k` from the D above middle C, five steps to
 /// the octave, so that any two of its notes go together.
 pub fn note(k: i32) -> f32 {
     const STEPS: [i32; 5] = [0, 2, 4, 7, 9];
@@ -564,8 +582,8 @@ pub fn chime(k: i32) -> Vec<f32> {
     s.done()
 }
 
-/// Riding through one of Otherworld's rings over the road: a chord that
-/// swells, is loudest `GATE_LEAD` seconds in, and rings away.
+/// A beacon taking light: a chord that swells, is loudest `GATE_LEAD`
+/// seconds in, and rings away.
 pub fn gate() -> Vec<f32> {
     let mut s = Strip::default();
     for (i, k) in [0, 3, 5, 7, 8, 10, 12].into_iter().enumerate() {

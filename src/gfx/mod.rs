@@ -25,9 +25,7 @@ mod landmarks;
 mod lettering;
 pub(crate) mod math;
 mod mesh;
-mod other_shaders;
-mod otherlife;
-mod otherworld;
+mod northern;
 #[cfg(test)]
 mod overlaps;
 mod portable;
@@ -40,6 +38,8 @@ mod shaders;
 pub(crate) mod terrain;
 mod village;
 mod way_shaders;
+mod winter;
+mod winter_shaders;
 pub(crate) mod wonders;
 
 use crate::route::{Route, Scenery};
@@ -278,67 +278,66 @@ struct Look {
     grass: [V3; 3],
     /// How hard the wind blows through grass and trees.
     wind: f32,
-    /// How strongly Otherworld's life glows, and how bright its planet is.
-    life: f32,
-    planet: f32,
+    /// Midwinter's: how bright the northern lights are, and how thick the
+    /// flakes are in the air.
+    aurora: f32,
+    snowfall: f32,
 }
 
-/// Towards Otherworld's planet: low over the land, always there.
-fn planet_dir() -> V3 {
-    dir(0.86, 0.25)
-}
-
-/// The light on Otherworld's planet, given the sun's direction: by day the
-/// sun's own; at night the sun is behind you, and the planet nearly full.
-fn planet_sun(l: &Look) -> V3 {
-    if l.night > 0.5 {
-        dir(planet_dir()[0].atan2(-planet_dir()[2]) + 2.2, 0.35)
-    } else {
-        l.sun_dir
-    }
-}
-
-/// Otherworld's own light at each time of day, over what `look` set.
-fn other_look(l: &mut Look, time: TimeOfDay) {
+/// Midwinter's own light at each time of day, over what `look` set: the
+/// northern lights by night; and by day the sun barely up, so that it is
+/// dawn until it is dusk.
+fn winter_look(l: &mut Look, time: TimeOfDay) {
     match time {
         TimeOfDay::Day => {
-            l.sky_anti = srgb(112, 146, 236);
-            l.sun_dir = dir(2.3, 0.6);
-            l.cloud_lit = [1.2, 1.0, 0.94];
-            l.cloud_dark = [0.5, 0.4, 0.62];
-            l.life = 0.1;
-            l.planet = 1.0;
-            l.rays = 0.32;
-            l.grade = [0.34, 1.16, 0.26];
+            l.sky_anti = srgb(150, 170, 214);
+            l.sun_dir = dir(2.3, 0.2);
+            l.sun_col = [1.2, 0.82, 0.55];
+            l.cloud_lit = [1.16, 0.95, 0.86];
+            l.cloud_dark = [0.44, 0.47, 0.62];
+            l.glow = 1.1;
+            l.rays = 0.5;
+            l.exposure = 0.82;
+            l.bloom = 0.06;
+            l.grade = [0.34, 1.1, 0.24];
+            l.tint_shadow = [0.88, 0.97, 1.14];
+            l.tint_light = [1.03, 1.0, 0.96];
+            l.snowfall = 0.35;
         }
         TimeOfDay::Evening => {
-            l.sky_top = srgb(38, 30, 122);
-            l.sky_hor = srgb(255, 146, 104);
-            l.sky_anti = srgb(92, 84, 204);
-            l.grade = [0.3, 1.0, 0.24];
-            l.tint_shadow = [0.8, 0.95, 1.16];
-            l.sun_col = [1.5, 0.8, 0.44];
-            l.cloud_lit = [1.5, 0.58, 0.46];
-            l.cloud_dark = [0.3, 0.16, 0.34];
-            l.life = 0.4;
-            l.planet = 0.95;
+            // The blue hour: a band of ember along the south, the lights
+            // already out overhead.
+            l.sky_top = srgb(16, 42, 96);
+            l.sky_hor = srgb(122, 116, 140);
+            l.sky_anti = srgb(44, 72, 122);
+            l.sun_col = [0.66, 0.33, 0.17];
+            l.sun_dir = dir(2.3, 0.05);
+            l.glow = 2.2;
+            l.disk = [14.0, 6.0, 2.4];
+            l.cloud_lit = [0.62, 0.38, 0.4];
+            l.cloud_dark = [0.13, 0.14, 0.24];
+            l.stars = 0.5;
+            l.aurora = 0.62;
+            l.exposure = 1.1;
+            l.rays = 0.6;
+            l.grade = [0.32, 1.06, 0.3];
+            l.tint_shadow = [0.88, 0.97, 1.14];
+            l.tint_light = [1.03, 1.0, 0.97];
+            l.snowfall = 0.5;
         }
         TimeOfDay::Night => {
-            // By the planet's light.
-            l.sky_top = srgb(5, 7, 26);
-            l.sky_hor = srgb(16, 40, 62);
-            l.sky_anti = srgb(26, 20, 58);
-            l.sun_col = [0.19, 0.2, 0.27];
-            l.sun_dir = planet_dir();
-            l.glow = 0.0;
-            l.cloud_lit = [0.07, 0.085, 0.12];
-            l.cloud_dark = [0.018, 0.02, 0.04];
-            l.desat = 0.04;
-            l.life = 1.0;
-            l.planet = 0.42;
-            l.bloom = 0.17;
-            l.grade = [0.25, 1.1, 0.34];
-            l.tint_shadow = [0.94, 0.97, 1.08];
+            l.sky_top = srgb(3, 7, 20);
+            l.sky_hor = srgb(15, 30, 48);
+            l.sky_anti = l.sky_hor;
+            l.sun_col = [0.1, 0.145, 0.235];
+            // Snow gives back what light there is: open the eye less.
+            l.exposure = 1.9;
+            l.desat = 0.2;
+            l.aurora = 1.0;
+            l.bloom = 0.15;
+            l.grade = [0.26, 1.04, 0.36];
+            l.tint_shadow = [0.92, 0.98, 1.08];
+            l.snowfall = 0.7;
         }
     }
 }
@@ -474,17 +473,6 @@ fn alpine_look(l: &mut Look, time: TimeOfDay) {
     }
 }
 
-/// The colour Otherworld answers in at `effort` (1 at threshold): cool when
-/// you ride easy, gold at threshold, red above it.
-fn pulse_colour(effort: f32) -> V3 {
-    let gold = mix3(
-        [0.09, 0.8, 0.74],
-        [1.0, 0.62, 0.12],
-        smoothstep(0.82, 1.04, effort),
-    );
-    mix3(gold, [1.0, 0.16, 0.12], smoothstep(1.12, 1.5, effort))
-}
-
 fn dir(azimuth: f32, elevation: f32) -> V3 {
     norm([
         azimuth.sin() * elevation.cos(),
@@ -597,7 +585,7 @@ const DEEP_STEPS: f32 = 500.0;
 enum World {
     #[default]
     Usual,
-    Otherworld,
+    Midwinter,
     Japan,
     Lakeside,
 }
@@ -605,8 +593,8 @@ enum World {
 impl World {
     fn of(s: Scenery) -> World {
         let spec = s.spec();
-        if spec.otherworld {
-            World::Otherworld
+        if spec.planting == crate::scenery::Planting::Winter {
+            World::Midwinter
         } else if spec.planting == crate::scenery::Planting::Japanese {
             World::Japan
         } else if spec.planting == crate::scenery::Planting::Lakeside {
@@ -626,7 +614,7 @@ impl World {
     fn solid(self) -> std::ops::Range<usize> {
         match self {
             World::Usual => 0..0,
-            World::Otherworld => 0..wonders::SOLID,
+            World::Midwinter => 0..wonders::OTHERS,
             World::Japan => wonders::OTHERS..wonders::LAKES,
             World::Lakeside => wonders::LAKES..wonders::COASTAL,
         }
@@ -678,8 +666,8 @@ fn look(s: Scenery, sky: Sky) -> Look {
         tint_light: [1.02, 1.0, 0.97],
         grass,
         wind: 0.6,
-        life: 0.0,
-        planet: 0.0,
+        aurora: 0.0,
+        snowfall: 0.0,
     };
     match sky.time {
         TimeOfDay::Day => {}
@@ -725,7 +713,7 @@ fn look(s: Scenery, sky: Sky) -> Look {
     }
     match World::of(s) {
         World::Usual => {}
-        World::Otherworld => other_look(&mut l, sky.time),
+        World::Midwinter => winter_look(&mut l, sky.time),
         World::Japan => japan_look(&mut l, sky.time),
         World::Lakeside => lake_look(&mut l, sky.time),
     }
@@ -759,10 +747,7 @@ fn look(s: Scenery, sky: Sky) -> Look {
             l.rays *= 0.25;
             l.grade[1] *= 0.92;
             l.wind = if rain { 1.4 } else { 0.9 };
-            if s.spec().otherworld {
-                l.life = (l.life + 0.12).min(1.0);
-                l.planet *= if rain { 0.25 } else { 0.6 };
-            }
+            l.aurora = 0.0;
         }
         Weather::Fog => {
             // One even grey: sky, clouds and distance all melt together.
@@ -786,10 +771,7 @@ fn look(s: Scenery, sky: Sky) -> Look {
             l.bloom *= 1.8;
             l.grade[1] *= 0.85;
             l.wind = 0.25;
-            if s.spec().otherworld {
-                l.life = (l.life + 0.2).min(1.0);
-                l.planet = 0.0;
-            }
+            l.aurora = 0.0;
         }
     }
     l
@@ -1017,11 +999,6 @@ struct FrameData {
     foot: f32,
     /// Its great things in or near view, by model, nearest first.
     wonders: [Vec<f32>; wonders::MODELS],
-    /// Your rider's place, pedal stroke, effort and how strongly the world
-    /// answers them, and how far along the road they are.
-    rider: V3,
-    pulse: V3,
-    rider_d: f32,
     lamp_pos: V3,
     /// How far the lantern shines (the web game's).
     shine: f32,
@@ -1073,20 +1050,12 @@ pub struct GpuWorld {
     prep_ms: f32,
     /// The land window drawn now, for standing roadside things on it.
     land: Option<Arc<TerrainData>>,
-    /// Otherworld's great things along the route, once they are placed, and
-    /// how hard you ride, eased (its light answers it).
+    /// The great things along the route, once they are placed.
     wonders: Arc<Vec<wonders::Wonder>>,
     /// What stretches of a Japanese road run through (`landmarks.rs`).
     stretches: Vec<landmarks::Stretch>,
     /// Japan's volcano: its summit (east, north), and its foot's height.
     volcano: V3,
-    pulse: f32,
-    /// How far its next ring of light has got (0 to 1), and the cranks' angle
-    /// it was worked out from.
-    rings: f32,
-    /// How many have set out so far (each is heard too).
-    pub rings_sent: u32,
-    crank: f32,
     /// Frames drawn since the route's first land arrived (see
     /// [`GpuWorld::land_ready`]).
     land_frames: u32,
@@ -1132,10 +1101,6 @@ impl Default for GpuWorld {
             wonders: Default::default(),
             stretches: Vec::new(),
             volcano: [0.0; 3],
-            pulse: 0.0,
-            rings: 0.0,
-            rings_sent: 0,
-            crank: 0.0,
             land_frames: 0,
             land_since: None,
             far_there: false,
@@ -1359,8 +1324,6 @@ fn wrap_angle(a: f64) -> f64 {
     (a + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI
 }
 
-pub use wonders::gates;
-
 /// Depth that tells apart surfaces a hand's breadth from each other at
 /// kilometres, not only near by: kept as floating point numbers and reversed
 /// (`perspective_reversed`). Fixed 24 bit depth is 0.24 m coarse at 1 km and
@@ -1563,9 +1526,6 @@ impl GpuWorld {
         self.route = None;
         self.time = time;
         self.stances = Stances::default();
-        self.pulse = 0.0;
-        self.rings = 0.0;
-        self.crank = 0.0;
         if let Ok(mut g) = self.gl.lock() {
             g.same_each_time = true;
             g.tree_states.clear();
@@ -2089,9 +2049,7 @@ impl GpuWorld {
         }
 
         // --- birds wheeling over the road ahead ------------------------------
-        if spec.otherworld {
-            loose.extend(self.leviathans(route, d, &rp));
-        } else if scene.sky.time != TimeOfDay::Night
+        if scene.sky.time != TimeOfDay::Night
             && matches!(scene.sky.weather, Weather::Clear | Weather::Cloudy)
         {
             let block = ((d + 150.0) / 700.0).floor();
@@ -2144,34 +2102,6 @@ impl GpuWorld {
         );
         #[cfg(not(target_arch = "wasm32"))]
         let look = look(route.scenery, scene.sky);
-        // How the world answers you: as you turn the pedals, as hard as you
-        // push, easing off when you stop.
-        let you = scene.riders.first();
-        let effort = you.map_or(0.0, |r| if r.pedalling { r.effort } else { 0.0 });
-        self.pulse += (effort - self.pulse) * (1.0 - (-dt as f32 * 1.2).exp());
-        if let Some(r) = you {
-            // One ring for every three turns, so they roll out unhurried. (The
-            // cranks ease level when coasting: that sends none.)
-            let turned = (r.crank - self.crank).rem_euclid(std::f32::consts::TAU);
-            if r.pedalling && turned < std::f32::consts::PI {
-                self.rings += turned / (3.0 * std::f32::consts::TAU);
-                if self.rings >= 1.0 {
-                    self.rings = self.rings.fract();
-                    self.rings_sent = self.rings_sent.wrapping_add(1);
-                }
-            }
-            self.crank = r.crank;
-        }
-        let pulse = [
-            self.rings,
-            self.pulse,
-            (0.3 + 0.9 * self.pulse).min(1.5)
-                * smoothstep(0.05, 0.3, self.pulse)
-                * (0.22 + 0.78 * look.life),
-        ];
-        let rider = own_centre.map_or(eye, |c| add(c, [0.0, -0.9, 0.0]));
-        #[cfg(target_arch = "wasm32")]
-        let rider = rp(scene.roam.at[0], scene.roam.at[1], scene.roam.at[2]);
         let world = World::of(route.scenery);
         let mut wonders = if world == World::Usual && self.wonders.is_empty() {
             std::array::from_fn(|_| Vec::new())
@@ -2266,9 +2196,6 @@ impl GpuWorld {
             volcano: self.volcano,
             foot: rp(0.0, route.at(d).ele, 0.0)[1],
             wonders,
-            rider,
-            pulse,
-            rider_d: d as f32,
             lamp_pos,
             shine: scene.roam.shine,
             flame: scene.roam.flame,
@@ -2332,56 +2259,6 @@ impl GpuWorld {
         m.v
     }
 
-    /// Otherworld's leviathans over the road ahead: one great one and its
-    /// calf in each stretch of 1.6 km, swimming in a wide ring across it.
-    fn leviathans(&self, route: &Route, d: f64, rp: &dyn Fn(f64, f64, f64) -> V3) -> Vec<f32> {
-        let mut m = mesh::Mesh::default();
-        let stretch = 1600.0;
-        let first = ((d - 500.0) / stretch).floor();
-        for k in 0..2 {
-            let block = first + k as f64;
-            let seed = terrain_hash(block as i64, 11, route.seed);
-            let part = |n: u32| ((seed >> (8 * n)) & 255) as f32 / 255.0;
-            let middle = (block + 0.5) * stretch;
-            let c = route.at(middle);
-            // Over the highest of the road they circle, should it climb.
-            let over = (-6..=6)
-                .map(|k| route.at(middle + 45.0 * k as f64).ele)
-                .fold(c.ele, f64::max);
-            let turn = if seed & 1 == 0 { 1.0f32 } else { -1.0 };
-            for (calf, l) in [(0.0f32, 46.0 + 22.0 * part(1)), (1.0, 19.0)] {
-                let (rx, rz) = (150.0 + 80.0 * part(2), 95.0 + 60.0 * part(3));
-                let speed = 7.5;
-                let a = turn * (self.time as f32 * speed / rx) + part(4) * std::f32::consts::TAU
-                    - turn * calf * 0.3;
-                let high = 52.0 + 34.0 * part(5) + 9.0 * (a * 2.0 + 1.0).sin() - calf * 12.0;
-                let at = |a: f32| {
-                    [
-                        a.cos() * (rx + calf * 16.0),
-                        high,
-                        a.sin() * (rz + calf * 16.0),
-                    ]
-                };
-                let centre = rp(c.x, over, c.z);
-                let (p, q) = (at(a), at(a + turn * 0.02));
-                let fwd = norm(sub(q, p));
-                let right = norm(cross(fwd, [0.0, 1.0, 0.0]));
-                let f = mesh::Frame {
-                    pos: add(centre, p),
-                    fwd,
-                    up: cross(right, fwd),
-                    right,
-                }
-                // Leaning into the turn.
-                .rolled(turn * 0.2);
-                let stroke = self.time as f32 * if calf > 0.0 { 1.5 } else { 0.85 }
-                    + part(6) * std::f32::consts::TAU;
-                otherworld::leviathan(&mut m, &f, l, stroke);
-            }
-        }
-        m.v
-    }
-
     /// How thick petals fall at `d` along the road, and the two stretches
     /// under cherries nearest it (from, to, from, to).
     fn under_cherries(&self, route: &Route, d: f64) -> (f32, [f32; 4]) {
@@ -2410,7 +2287,7 @@ impl GpuWorld {
         ((0.05 + 0.95 * thick) as f32, avenue)
     }
 
-    /// The great things in view (Otherworld's, Japan's landmarks or the
+    /// The great things in view (Midwinter's, Japan's landmarks or the
     /// Coast's; `dark`: the lanterns afloat too; `night`: the lighthouses'
     /// beams), and those close enough for their
     /// shadows to fall into it, as instances of each model, nearest first.
@@ -2430,25 +2307,11 @@ impl GpuWorld {
             if w.model == wonders::LANTERNS && !dark {
                 continue;
             }
-            let (at, mut rot) = coast::afloat(w, self.time);
-            let mut p = rp(at[0], at[1], at[2]);
+            let (at, rot) = coast::afloat(w, self.time);
+            let p = rp(at[0], at[1], at[2]);
             let seen_to = w.seen_to();
             if (p[0] - eye[0]).abs() > seen_to || (p[2] - eye[2]).abs() > seen_to {
                 continue;
-            }
-            if w.model == wonders::JELLY {
-                // Adrift: a slow round of its own, rising and sinking.
-                let t = self.time as f32;
-                let a = t * 0.045 + w.rot;
-                p = add(
-                    p,
-                    [
-                        a.cos() * 5.0,
-                        (t * 0.16 + w.rot * 5.0).sin() * 1.8,
-                        a.sin() * 5.0,
-                    ],
-                );
-                rot += t * 0.05;
             }
             let rel = sub(p, eye);
             let dist = len(rel);
@@ -2485,18 +2348,9 @@ impl GpuWorld {
                 _ => w.model,
             };
             seen[model].push((dist, inst));
-            if w.model == wonders::GATE && dist < 340.0 {
-                seen[wonders::FILM].push((dist, inst));
-            }
         }
-        let mut n = 0;
         seen.map(|mut list| {
             list.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
-            // What is seen through, furthest first.
-            if (wonders::SOLID..wonders::OTHERS).contains(&n) {
-                list.reverse();
-            }
-            n += 1;
             list.into_iter().flat_map(|(_, i)| i).collect()
         })
     }
@@ -3061,7 +2915,7 @@ struct GlState {
     figures_taken: [bool; 2],
     pub error: Option<String>,
     programs: HashMap<&'static str, Program>,
-    /// Whether Otherworld's shaders are in `programs` now: they change
+    /// Which scenery's shaders are in `programs` now: they change
     /// places with the usual ones, whichever are not in use in `resting`.
     world: World,
     resting: [HashMap<&'static str, Program>; 4],
@@ -3888,8 +3742,8 @@ fn grass_anchor(origin: (f64, f64), patch: f64) -> ((f32, f32), (f32, f32)) {
     )
 }
 const RAIN_DROPS: usize = 6000;
-/// Seeds adrift around you in Otherworld (the first of the rain's drops).
-const SPORES: i32 = 1100;
+/// Flakes in the air round you in Midwinter (the first of the rain's drops).
+const FLAKES: i32 = 1400;
 /// Petals adrift under the cherries in Japan, and fireflies after dark.
 const PETALS: i32 = 1500;
 const FIREFLIES: i32 = 170;
@@ -3960,9 +3814,9 @@ fn own_programs(world: World) -> Vec<Source> {
 /// added to a shared shader is there in every scenery.
 fn programs(world: World) -> Vec<Source> {
     use japan_shaders::*;
-    use other_shaders::*;
     use shaders::*;
     use way_shaders::*;
+    use winter_shaders::*;
     const LAND: &[&str] = &["a_pos", "a_nrm", "a_dist", "a_forest"];
     const OBJECT: &[&str] = &[
         "a_pos",
@@ -3984,29 +3838,29 @@ fn programs(world: World) -> Vec<Source> {
         "i_lod",
     ];
     const CARD: &[&str] = &["a_corner", "i_pos_rot", "i_scale", "i_tint", "i_lod"];
-    let other = world == World::Otherworld;
+    let winter = world == World::Midwinter;
     let lake = world.still_lake();
     // A part only some sceneries have.
     let when = |on: bool, part: &'static str| if on { part } else { "" };
 
-    // What turns on a scenery's parts of the shared shaders, and Otherworld's
-    // alone.
+    // What turns on a scenery's parts of the shared shaders.
     let its = match world {
         World::Usual => "",
-        World::Otherworld => OTHERWORLD,
+        World::Midwinter => MIDWINTER,
         World::Japan => JAPAN,
         World::Lakeside => LAKESIDE,
     };
-    let ow = when(other, OTHERWORLD);
-    // Otherworld's light, after `LIGHT`; what grows on the ground.
-    let shine = when(other, OTHER);
-    let blooms = [when(other, OTHER_BLOOM), when(lake, FLOWER_BEDS)].concat();
-    let (blooms, ribs) = (blooms.as_str(), when(!other, MOUNTAIN_RIBS));
+    // The same for those only Midwinter has parts in; its snow and northern
+    // lights, after `LIGHT`; what grows on the ground.
+    let cold = when(winter, MIDWINTER);
+    let snow = when(winter, WINTER);
+    let blooms = when(lake, FLOWER_BEDS);
+    let ribs = when(!winter, MOUNTAIN_RIBS);
     let (volcano, dapple) = (when(lake, VOLCANO), when(lake, DAPPLE));
-    let (sky_fs, terrain_fs, road_fs) = if other {
-        (OTHER_SKY_FS, OTHER_TERRAIN_FS, OTHER_ROAD_FS)
+    let (terrain_fs, road_fs) = if winter {
+        (WINTER_TERRAIN_FS, WINTER_ROAD_FS)
     } else {
-        (SKY_FS, TERRAIN_FS, ROAD_FS)
+        (TERRAIN_FS, ROAD_FS)
     };
     // The ground and road, and the clouds (in the sky, mirrored in the water
     // and their shadows), read their noise from a texture; so do the objects
@@ -4063,7 +3917,7 @@ fn programs(world: World) -> Vec<Source> {
     add(
         "sky",
         &[SCREEN_VS],
-        &[ow, nt, NOISE, LIGHT, shine, sky_fs],
+        &[cold, nt, NOISE, LIGHT, snow, SKY_FS],
         &[],
     );
     add(
@@ -4091,7 +3945,7 @@ fn programs(world: World) -> Vec<Source> {
                 nt,
                 NOISE,
                 LIGHT,
-                shine,
+                snow,
                 GROUND_MAP,
                 WAYS,
                 WAY_SURFACE,
@@ -4114,11 +3968,10 @@ fn programs(world: World) -> Vec<Source> {
             nt,
             NOISE,
             LIGHT,
-            shine,
+            snow,
             GROUND_MAP,
             WAYS,
             WAY_SURFACE,
-            when(other, OTHER_BLOOM),
             dapple,
             road_fs,
         ],
@@ -4128,7 +3981,7 @@ fn programs(world: World) -> Vec<Source> {
         "object",
         &[object_vs],
         &[
-            its, hf, object_nt, &spray, NOISE, LIGHT, shine, FOLIAGE, leaves, OBJECT_FS,
+            its, hf, object_nt, &spray, NOISE, LIGHT, snow, FOLIAGE, leaves, OBJECT_FS,
         ],
         OBJECT,
     );
@@ -4136,7 +3989,7 @@ fn programs(world: World) -> Vec<Source> {
         "object_fade",
         &[LOD_FADE, object_vs],
         &[
-            its, hf, LOD_FADE, object_nt, &spray, NOISE, LIGHT, shine, FOLIAGE, leaves, LOD_FS,
+            its, hf, LOD_FADE, object_nt, &spray, NOISE, LIGHT, snow, FOLIAGE, leaves, LOD_FS,
             OBJECT_FS,
         ],
         FADE,
@@ -4148,7 +4001,7 @@ fn programs(world: World) -> Vec<Source> {
             its,
             NOISE,
             LIGHT,
-            shine,
+            snow,
             FOLIAGE,
             leaves,
             LOD_FS,
@@ -4172,7 +4025,7 @@ fn programs(world: World) -> Vec<Source> {
     add(
         "grass",
         &[its, GRASS_VS],
-        &[its, NOISE, LIGHT, shine, GRASS_FS],
+        &[its, NOISE, LIGHT, snow, GRASS_FS],
         &["a_pos", "a_col", "i_base", "i_turn", "i_blade"],
     );
     add(
@@ -4199,7 +4052,16 @@ fn programs(world: World) -> Vec<Source> {
     add(
         "water",
         &[WATER_VS],
-        &[its, nt, NOISE, LIGHT, shine, DEPTH, WATER_FS],
+        &[
+            its,
+            nt,
+            NOISE,
+            LIGHT,
+            snow,
+            when(winter, FJORD_ICE),
+            DEPTH,
+            WATER_FS,
+        ],
         &["a_pos"],
     );
     add(
@@ -4210,7 +4072,7 @@ fn programs(world: World) -> Vec<Source> {
             nt,
             NOISE,
             LIGHT,
-            shine,
+            snow,
             MOUNTAIN_RIBS,
             volcano,
             MOUNTAIN_FS,
@@ -4234,7 +4096,7 @@ fn programs(world: World) -> Vec<Source> {
     add(
         "figure",
         &[hn, hl, hv, FIGURE_VS],
-        &[ow, hf, NOISE, LIGHT, shine, FIGURE_FS],
+        &[hf, NOISE, LIGHT, FIGURE_FS],
         &FIGURE_ATTRIBS,
     );
     add("sh_figure", &[FIGURE_VS], &[DEPTH_FS], &FIGURE_ATTRIBS);
@@ -4254,18 +4116,12 @@ fn programs(world: World) -> Vec<Source> {
             &["a_corner", "i_seed"],
         );
     }
-    if other {
+    if winter {
         add(
-            "spores",
-            &[NOISE, SPORE_VS],
-            &[NOISE, LIGHT, OTHER, SPORE_FS],
+            "flakes",
+            &[NOISE, FLAKE_VS],
+            &[NOISE, LIGHT, snow, FLAKE_FS],
             &["a_corner", "i_seed"],
-        );
-        add(
-            "veil",
-            &[ow, NOISE, WIND, OBJECT_VS],
-            &[nt, NOISE, LIGHT, OTHER, VEIL_FS],
-            OBJECT,
         );
     }
     for p in all.iter_mut().filter(|p| p.name == "grass_tufts") {
@@ -4550,11 +4406,7 @@ impl GlState {
             if world.still_lake() && self.spray_tex.is_none() {
                 self.spray_tex = Some(Self::spray_texture(gl)?);
             }
-            let models = match world {
-                World::Otherworld => 0..wonders::OTHERS,
-                _ => world.solid(),
-            };
-            self.make_wonders(gl, models)
+            self.make_wonders(gl, world.solid())
         }
     }
 
@@ -4996,9 +4848,9 @@ impl GlState {
                             card[t].extend_from_slice(&grown);
                             card[t].extend_from_slice(&[fin, fout]);
                         }
-                        // (Nothing simple stands in for Otherworld's: whole, or
+                        // (Nothing simple stands in for snowy trees: whole, or
                         // left out further off until the cards are there.)
-                        CARD if f.world == World::Otherworld => {
+                        CARD if f.world == World::Midwinter => {
                             if dist < 350.0 {
                                 near[kind].extend_from_slice(inst);
                             }
@@ -6054,15 +5906,9 @@ impl GlState {
             ] {
                 p.f1(gl, name, v);
             }
-            if f.world == World::Otherworld {
-                p.v3(gl, "u_rider", f.rider);
-                p.v3(gl, "u_pulse", f.pulse);
-                p.v3(gl, "u_pulse_col", pulse_colour(f.pulse[1]));
-                p.v3(gl, "u_planet", planet_dir());
-                p.v3(gl, "u_planet_sun", planet_sun(l));
-                p.f1(gl, "u_rider_d", f.rider_d);
-                p.f1(gl, "u_life", l.life);
-                p.f1(gl, "u_planet_lum", l.planet);
+            if f.world == World::Midwinter {
+                p.f1(gl, "u_aurora", l.aurora);
+                p.f1(gl, "u_snowcap", 1.0);
             }
             p.f2(gl, "u_origin", f.origin.0 as f32, f.origin.1 as f32);
             p.m4(gl, "u_lvp0", &f.light_vp[0]);
@@ -7069,22 +6915,16 @@ impl GlState {
                 self.draw_shadowed(gl, &far_objects(false), k);
                 self.draw_instanced(gl, &[OBJ_POST, OBJ_PLANK]);
                 self.draw_instanced(gl, &[OBJ_LOOSE]);
-                // The great things. (Otherworld's near models only: the far
-                // ones stand further off than shadows are drawn.)
+                // The great things. (Near models only: the far ones stand further
+                // off than shadows are drawn.)
                 let casting: &[usize] = match f.world {
                     World::Usual => &[],
-                    World::Otherworld => &[
-                        wonders::SPIRE,
-                        wonders::SPIRE + 1,
-                        wonders::SPIRE + 2,
-                        wonders::GATE,
-                        wonders::ARCH,
-                        wonders::ARCH + 1,
-                        wonders::ARCH + 2,
-                        wonders::SHARDS,
-                        wonders::WILLOW,
-                        wonders::LAND_WILLOW,
-                        wonders::LAND_SHARDS,
+                    World::Midwinter => &[
+                        wonders::FISHING_HUT,
+                        wonders::FAERING,
+                        wonders::FROZEN_FALL,
+                        wonders::BERG,
+                        wonders::BERG + 1,
                     ],
                     World::Japan => &[
                         wonders::GREAT_TORII,
@@ -7787,7 +7627,14 @@ impl GlState {
             p.f1(gl, "u_wind", 0.0);
             self.draw_instanced(gl, &STANDING);
             self.draw_instanced(gl, &far_objects(false));
-            self.draw_instanced(gl, &[OBJ_POST, OBJ_PLANK, OBJ_LOOSE]);
+            self.draw_instanced(gl, &[OBJ_POST, OBJ_PLANK]);
+            // (No snow settles on what moves: yours, and what the game sets
+            // down.)
+            let p = self.programs.get_mut("object").unwrap();
+            p.f1(gl, "u_snowcap", 0.0);
+            self.draw_instanced(gl, &[OBJ_LOOSE]);
+            let p = self.programs.get_mut("object").unwrap();
+            p.f1(gl, "u_snowcap", 1.0);
             let p = self.programs.get_mut("object").unwrap();
             p.f1(gl, "u_wind", f.look.wind);
             self.draw_instanced(gl, &TREES);
@@ -7818,24 +7665,12 @@ impl GlState {
             let p = self.programs.get_mut("object").unwrap();
             gl.use_program(Some(p.id));
             p.f1(gl, "u_wind", 0.0);
-            let lake = self.water.as_ref().is_some_and(|w| w.count > 0);
             let solid = if f.world == World::Usual && f.sea {
                 wonders::COASTAL..wonders::BEAMS
             } else {
                 f.world.solid()
             };
-            for k in solid {
-                // (Without a lake, everything.)
-                if lake && f.world == World::Otherworld && wonders::over_the_road(k) {
-                    continue;
-                }
-                let Some(b) = &self.wonders[k] else { continue };
-                let p = self.programs.get_mut("object").unwrap();
-                p.f1(
-                    gl,
-                    "u_wind",
-                    if wonders::sways(k) { f.look.wind } else { 0.0 },
-                );
+            for b in self.wonders[solid].iter().flatten() {
                 Self::draw_object(gl, b, b.instances);
             }
             self.common(gl, "figure", f);
@@ -8063,12 +7898,7 @@ impl GlState {
                     None
                 };
                 if let Some(t) = &self.targets {
-                    let rows = if f.world == World::Otherworld {
-                        // All of it: what stands over the lake is mirrored.
-                        t.h
-                    } else {
-                        water_rows(&f.inv_vp, f.cam, self.water_level, t.h)
-                    };
+                    let rows = water_rows(&f.inv_vp, f.cam, self.water_level, t.h);
                     let pixels = |b: [f32; 4]| {
                         let [x, y, w, h] = pixels_of(b, t.w, t.h);
                         [x, y, x + w, (y + h).min(rows)]
@@ -8137,24 +7967,6 @@ impl GlState {
                 gl.disable(glow::BLEND);
                 gl.depth_mask(true);
             }
-            if f.world == World::Otherworld {
-                // What stands between you and the lake, after it: the lake
-                // finds what it mirrors in the picture drawn before it, and
-                // would show holes in the shape of these.
-                self.common(gl, "object", f);
-                for (k, b) in self.wonders[..wonders::SOLID].iter().enumerate() {
-                    let Some(b) = b else { continue };
-                    if lake && wonders::over_the_road(k) {
-                        let p = self.programs.get_mut("object").unwrap();
-                        p.f1(
-                            gl,
-                            "u_wind",
-                            if wonders::sways(k) { f.look.wind } else { 0.0 },
-                        );
-                        Self::draw_object(gl, b, b.instances);
-                    }
-                }
-            }
 
             // Rain.
             if f.look.wet >= 1.0 {
@@ -8172,30 +7984,24 @@ impl GlState {
                 }
             }
 
-            if f.world == World::Otherworld {
-                gl.enable(glow::BLEND);
-                gl.depth_mask(false);
-                // Falling water and the rings' films, then what drifts in
-                // the air, which only adds light.
-                gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
-                self.common(gl, "veil", f);
-                for b in self.wonders[wonders::SOLID..wonders::OTHERS]
-                    .iter()
-                    .flatten()
+            // Flakes in the air.
+            if f.world == World::Midwinter && f.look.snowfall > 0.0 {
+                if let Some((vao, count, n)) =
+                    self.rain.as_ref().map(|r| (r.vao, r.count, r.instances))
                 {
-                    Self::draw_object(gl, b, b.instances);
-                }
-                if let Some(r) = self.rain.as_ref().filter(|_| f.look.wet < 1.0) {
-                    let (vao, count, n) = (r.vao, r.count, SPORES.min(r.instances));
-                    gl.blend_func(glow::ONE, glow::ONE);
-                    self.common(gl, "spores", f);
-                    let p = self.programs.get_mut("spores").unwrap();
+                    gl.enable(glow::BLEND);
+                    gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
+                    gl.depth_mask(false);
+                    self.common(gl, "flakes", f);
+                    let p = self.programs.get_mut("flakes").unwrap();
                     p.v3(gl, "u_right", norm(cross(f.fwd, [0.0, 1.0, 0.0])));
+                    p.f1(gl, "u_snowfall", f.look.snowfall);
+                    let n = ((FLAKES as f32 * f.look.snowfall) as i32).min(n);
                     gl.bind_vertex_array(Some(vao));
                     gl.draw_arrays_instanced(glow::TRIANGLES, 0, count, n);
+                    gl.disable(glow::BLEND);
+                    gl.depth_mask(true);
                 }
-                gl.disable(glow::BLEND);
-                gl.depth_mask(true);
             }
 
             // Petals on the air, or fireflies after dark.
@@ -9646,7 +9452,7 @@ mod tests {
         );
         for world in [
             World::Usual,
-            World::Otherworld,
+            World::Midwinter,
             World::Japan,
             World::Lakeside,
         ] {
@@ -9757,7 +9563,7 @@ mod tests {
             own(World::Lakeside)
         );
         assert_eq!(
-            own(World::Otherworld),
+            own(World::Midwinter),
             [
                 "sky",
                 "terrain",
@@ -9770,9 +9576,7 @@ mod tests {
                 "grass_tufts",
                 "water",
                 "mountain",
-                "figure",
-                "spores",
-                "veil"
+                "flakes"
             ]
         );
     }

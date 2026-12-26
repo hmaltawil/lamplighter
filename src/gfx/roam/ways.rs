@@ -450,24 +450,23 @@ fn style(land: usize) -> Style {
             tree: (SAKURA, 8.5, 1.35),
             avenue: &[(SAKURA, 7.5, 1.35), (MOMIJI, 5.5, 1.3)],
         },
-        // (The sixth land's own houses are to come: until then, the High
-        // Pass's.)
         _ => Style {
             houses: &[
-                (LOG_HOUSE, 8.2, 5.0),
-                (LOG_HOUSE, 8.2, 5.0),
-                (CHALET, 7.6, 5.0),
-                (HAY_HUT, 3.7, 2.6),
+                (RED_HOUSE, 7.4, 5.4),
+                (TAR_HOUSE, 6.9, 4.1),
+                (RED_HOUSE, 7.4, 5.4),
+                (STOREHOUSE, 4.6, 3.5),
+                (TAR_HOUSE, 6.9, 4.1),
             ],
             great: [
-                (LOG_HOUSE, 8.2, 5.0),
-                (CHALET, 7.6, 5.0),
-                (LOG_HOUSE, 8.2, 5.0),
+                (RED_HOUSE, 7.4, 5.4),
+                (STAVE_CHURCH, 9.0, 5.6),
+                (TAR_HOUSE, 6.9, 4.1),
             ],
-            paint: &[[0.27, 0.2, 0.14], [0.2, 0.17, 0.14], [0.31, 0.24, 0.17]],
+            paint: PLAIN,
             lamp: LAMP_POST,
-            tree: (PINE, 13.0, 0.42),
-            avenue: &[(BIRCH, 8.0, 0.55)],
+            tree: (SPRUCE, 15.0, 0.9),
+            avenue: &[(WINTER_BIRCH, 9.0, 0.95), (SPRUCE, 9.5, 0.9)],
         },
     }
 }

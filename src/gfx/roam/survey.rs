@@ -5,6 +5,7 @@ use super::hoard::{self, Hoard};
 use super::terrain::RouteGeo;
 use super::ways::{Lane, Sign, Village};
 use crate::route::Route;
+use crate::scenery::Planting;
 use serde::{Deserialize, Serialize};
 
 /// A place in the land: east, up, north.
@@ -35,13 +36,16 @@ pub struct Places {
     /// At the water's edge, and out on it (at the water's level).
     pub shore: Vec<Place>,
     pub deep: Vec<Place>,
+    /// The First Lamp's ring, in the last land only: open, level ground
+    /// some 24 m across, not far from where you arrive.
+    pub ring: Option<Place>,
 }
 
 impl Places {
     /// Where trees are taken away. (The villages, where the traders and the
     /// people are, are clear already.)
     pub fn kept_clear(&self) -> impl Iterator<Item = Place> + '_ {
-        self.camps.iter().copied()
+        self.camps.iter().copied().chain(self.ring)
     }
 }
 
@@ -345,6 +349,35 @@ pub fn plan(route: &Route, from: f64) -> Plan {
         });
         q[1] - round.sum::<f64>() / 8.0
     };
+    if route.scenery.spec().planting == Planting::Winter {
+        // Level, open, and in sight of the water.
+        let shore = |q: &Place| {
+            (1..13)
+                .map(|k| k as f64 * 20.0)
+                .find(|r| {
+                    (0..12).any(|k| {
+                        let a = k as f64 * std::f64::consts::TAU / 12.0;
+                        land.depth(q[0] + r * a.sin(), q[2] + r * a.cos()) > 0.0
+                    })
+                })
+                .unwrap_or(400.0)
+        };
+        places.ring = round
+            .iter()
+            .filter(|(r, q)| (150.0..600.0).contains(r) && land.dry(q[0], q[2]))
+            .filter(|(_, q)| geo.nearest(q[0], q[2]).dist > 24.0)
+            .filter(|(_, q)| off_ways(q, 16.0) && apart(q, &taken, 60.0))
+            .map(|(r, q)| {
+                let wood = geo.sample(q[0], q[2]).forest.max(0.0);
+                let steep = land
+                    .steep(q[0], q[2], 12.0)
+                    .max(land.steep(q[0], q[2], 6.0));
+                (4.0 * steep + wood + 0.003 * shore(q) + 0.0006 * r, *q)
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|x| x.1);
+        taken.extend(places.ring);
+    }
     let mut open: Vec<(f64, Place)> = round
         .iter()
         .filter(|(r, q)| (170.0..900.0).contains(r) && land.dry(q[0], q[2]))
