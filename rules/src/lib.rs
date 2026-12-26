@@ -1,0 +1,11 @@
+//! The rules of getting on in the world: money, what is carried, what can be
+//! made better and what that changes, standing, and which lands are open.
+//! See DESIGN.md.
+
+pub mod goods;
+pub mod pack;
+pub mod works;
+
+pub use goods::{item, Item, Sort};
+pub use pack::{Given, Pack, Reward};
+pub use works::{work, Stat, Stats, Work};

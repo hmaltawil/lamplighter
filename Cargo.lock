@@ -131,6 +131,7 @@ dependencies = [
  "flate2",
  "glow",
  "js-sys",
+ "lamplighter-rules",
  "png",
  "roxmltree",
  "serde",
@@ -139,6 +140,14 @@ dependencies = [
  "web-sys",
  "web-time",
  "zune-jpeg",
+]
+
+[[package]]
+name = "lamplighter-rules"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

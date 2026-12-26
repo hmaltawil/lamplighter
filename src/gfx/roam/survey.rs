@@ -8,6 +8,41 @@ use serde::{Deserialize, Serialize};
 /// A place in the land: east, up, north.
 pub type Place = [f64; 3];
 
+/// Somewhere beside a road, facing it.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+pub struct Spot {
+    pub at: Place,
+    pub facing: f64,
+}
+
+/// Room for the other parts of the game, well apart from the beacons and
+/// each other. Each kind is one part's to use: see DESIGN.md.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Places {
+    /// For traders: the first a little way from where you arrive.
+    pub market: Vec<Spot>,
+    /// For the people of the land.
+    pub folk: Vec<Spot>,
+    /// Flat open ground away from roads.
+    pub camps: Vec<Place>,
+    /// All over the land, nearest first.
+    pub wild: Vec<Place>,
+    /// High ground.
+    pub heights: Vec<Place>,
+    /// At the water's edge, and out on it (at the water's level).
+    pub shore: Vec<Place>,
+    pub deep: Vec<Place>,
+}
+
+impl Places {
+    /// Where trees are taken away.
+    pub fn kept_clear(&self) -> impl Iterator<Item = Place> + '_ {
+        let spots = self.market.iter().chain(&self.folk).map(|s| s.at);
+        spots.chain(self.camps.iter().copied())
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Plan {
     /// Where you arrive (on the road), and which way it heads there.
@@ -23,6 +58,8 @@ pub struct Plan {
     pub ember: Place,
     /// The wisps round the sixth.
     pub wisps: Vec<Place>,
+    #[serde(default)]
+    pub places: Places,
 }
 
 struct Land {
@@ -219,6 +256,113 @@ pub fn plan(route: &Route, from: f64) -> Plan {
         k += 1;
     }
 
+    // Room for the rest of the game, taken in turn so that no two are close.
+    let mut taken = vec![hearth, hill, third, sky, ember, courier, sixth, start];
+    let mut beside_road = |d: f64| -> Option<Spot> {
+        let mut best: Option<(f64, Spot)> = None;
+        for k in -5..=5 {
+            for off in [-8.5, 8.5, -11.0, 11.0] {
+                let d = d + 11.0 * k as f64;
+                let (x, z) = beside(d, off);
+                let near = geo.nearest(x, z).dist;
+                if !land.dry(x, z) || !(7.0..16.0).contains(&near) {
+                    continue;
+                }
+                let at = land.on(x, z);
+                if !apart(&at, &taken, 24.0) {
+                    continue;
+                }
+                let drop = (at[1] - route.at(d).ele).abs();
+                let bad = land.steep(x, z, 3.0) + 0.25 * drop + 0.01 * (k as f64).abs();
+                if bad < 1.6 && best.is_none_or(|b| bad < b.0) {
+                    let q = route.at(d);
+                    let facing = (q.x - x).atan2(q.z - z);
+                    best = Some((bad, Spot { at, facing }));
+                }
+            }
+        }
+        let spot = best?.1;
+        taken.push(spot.at);
+        Some(spot)
+    };
+    let mut places = Places::default();
+    for d in [95.0, 1000.0, -650.0] {
+        places.market.extend(beside_road(from + d));
+    }
+    for d in [
+        140.0, 330.0, 520.0, 700.0, -200.0, -420.0, 1220.0, -900.0, 1700.0, 2050.0,
+    ] {
+        places.folk.extend(beside_road(from + d));
+    }
+    let hollow = |q: &Place, r: f64| {
+        let round = (0..8).map(|k| {
+            let a = k as f64 * std::f64::consts::TAU / 8.0;
+            land.h(q[0] + r * a.sin(), q[2] + r * a.cos())
+        });
+        q[1] - round.sum::<f64>() / 8.0
+    };
+    let mut open: Vec<(f64, Place)> = round
+        .iter()
+        .filter(|(r, q)| (170.0..900.0).contains(r) && land.dry(q[0], q[2]))
+        .filter(|(_, q)| geo.nearest(q[0], q[2]).dist > 32.0)
+        .map(|(r, q)| {
+            let wood = geo.sample(q[0], q[2]).forest.max(0.0);
+            (land.steep(q[0], q[2], 13.0) + 0.35 * wood + 0.0002 * r, *q)
+        })
+        .filter(|b| b.0 < 0.75)
+        .collect();
+    open.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for (_, q) in open {
+        if places.camps.len() < 8 && apart(&q, &taken, 95.0) {
+            taken.push(q);
+            places.camps.push(q);
+        }
+    }
+    let mut high: Vec<(f64, Place)> = round
+        .iter()
+        .filter(|(r, q)| *r > 150.0 && land.dry(q[0], q[2]))
+        .filter(|(_, q)| land.steep(q[0], q[2], 4.0) < 0.7)
+        .map(|(_, q)| (hollow(q, 60.0), *q))
+        .filter(|h| h.0 > 1.5)
+        .collect();
+    high.sort_by(|a, b| b.0.total_cmp(&a.0));
+    for (_, q) in high {
+        if places.heights.len() < 10 && apart(&q, &taken, 90.0) {
+            taken.push(q);
+            places.heights.push(q);
+        }
+    }
+    if let Some(level) = geo.water_level {
+        for (_, q) in &round {
+            let deep = land.depth(q[0], q[2]);
+            let afloat = [q[0], level, q[2]];
+            if deep > 1.4 && places.deep.len() < 16 && apart(&afloat, &taken, 70.0) {
+                taken.push(afloat);
+                places.deep.push(afloat);
+            } else if (-1.6..0.1).contains(&deep)
+                && places.shore.len() < 20
+                && apart(q, &taken, 35.0)
+            {
+                taken.push(*q);
+                places.shore.push(*q);
+            }
+        }
+    }
+    // (By the golden angle: evenly spread, thinner further out.)
+    let mut k = 0;
+    while places.wild.len() < 150 && k < 420 {
+        let (r, a) = (38.0 * (k as f64 + 0.8).sqrt(), k as f64 * 2.399_963);
+        let q = land.on(start[0] + r * a.sin(), start[2] + r * a.cos());
+        k += 1;
+        if land.dry(q[0], q[2])
+            && land.steep(q[0], q[2], 2.5) < 0.9
+            && geo.nearest(q[0], q[2]).dist > 7.0
+            && apart(&q, &taken, 12.0)
+        {
+            places.wild.push(q);
+        }
+    }
+
     Plan {
         start,
         heading: p.heading,
@@ -227,6 +371,7 @@ pub fn plan(route: &Route, from: f64) -> Plan {
         rings,
         ember,
         wisps,
+        places,
     }
 }
 

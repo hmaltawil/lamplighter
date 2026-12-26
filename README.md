@@ -1,7 +1,7 @@
 # Lamplighter
 
 An open world to roam in a browser. Six lands have gone dark; you walk,
-glide, cycle and sail about them with a lantern, light the six beacons of
+glide, ride and sail about them with a lantern, light the six beacons of
 each, and the night turns to dusk and then to day.
 
 The world is that of [VeloForge](https://github.com/hmaltawil/veloforge-1),
@@ -17,8 +17,9 @@ compiled to WebAssembly and drawn with WebGL 2.
 | Jump; again in the air opens the glider | Space | Jump | A |
 | Run, sprint, spend a gust of wind | Shift | Fast | B or right trigger |
 | Light, take, write down | E | Act | X |
-| Bike, on and off | F | the bike button | Y |
-| Map, notebook, travel | M, N, T | top right | Back, Start |
+| Use what is in hand | Q | Use | either shoulder |
+| Horse, on and off | F | the horse button | Y |
+| Map, bag, notebook, travel | M, B, N, T | top right | Back, Start |
 | Full screen | G | top right | |
 
 A boat comes by itself in deep water. Progress is kept in the browser.
@@ -38,10 +39,17 @@ file. `dist/` can be put on any web server as it is.
 with `window.stage` to step the game by hand: that is how it is tested
 without a graphics card.
 
+How the game fits together, its numbers and its look: [DESIGN.md](DESIGN.md).
+
 ## Where things are
 
 - `src/game.rs`: the rules: how you get about, the beacons, rings, wisps and
   notes, the camera, and what the page is told each frame
+- `src/game/`: getting about (`ways.rs`, `ride.rs`), the ground, and
+  `here.rs`, what the parts of the game are handed
+- `src/parts/` and `page/parts/`: shops, quests, finds and dares
+- `rules/`: money, what is carried, works and ranks, with their tests
+  (`cargo test -p lamplighter-rules`)
 - `src/solid.rs`: what stands in the way, made from the models themselves
 - `src/lands.rs`: the six lands, their routes and notes
 - `src/lib.rs`: what the page calls

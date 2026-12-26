@@ -1023,6 +1023,9 @@ struct FrameData {
     pulse: V3,
     rider_d: f32,
     lamp_pos: V3,
+    /// How far the lantern shines (the web game's).
+    shine: f32,
+    flame: V3,
     lamp_dir: V3,
     light_vp: [M4; 2],
     shadow_texels: [f32; 2],
@@ -2407,6 +2410,8 @@ impl GpuWorld {
             pulse,
             rider_d: d as f32,
             lamp_pos,
+            shine: scene.roam.shine,
+            flame: scene.roam.flame,
             lamp_dir,
             terrain: upload,
             far,
@@ -6160,6 +6165,7 @@ impl GlState {
                 ("u_disk", l.disk),
                 ("u_lamp_pos", f.lamp_pos),
                 ("u_lamp_dir", f.lamp_dir),
+                ("u_lantern_col", f.flame),
                 ("u_grass0", l.grass[0]),
                 ("u_grass1", l.grass[1]),
                 ("u_grass2", l.grass[2]),
@@ -6178,18 +6184,13 @@ impl GlState {
                 ("u_stars", l.stars),
                 ("u_wet", l.wet),
                 ("u_lamp", l.lamp),
+                ("u_shine", f.shine),
                 ("u_night", l.night),
                 ("u_moon", l.night),
                 ("u_time", f.time),
                 ("u_encode", if encode { 1.0 } else { 0.0 }),
             ] {
                 p.f1(gl, name, v);
-            }
-            #[cfg(target_arch = "wasm32")]
-            {
-                let (colour, reach) = roam::lantern_light();
-                p.v3(gl, "u_lantern_col", colour);
-                p.f1(gl, "u_lantern_reach", reach);
             }
             if f.world == World::Otherworld {
                 p.v3(gl, "u_rider", f.rider);

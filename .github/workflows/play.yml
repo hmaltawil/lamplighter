@@ -28,9 +28,11 @@ jobs:
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - name: Formatting
-        run: cargo fmt --check
+        run: cargo fmt --all --check
       - name: Lints
         run: cargo clippy --release --locked --target wasm32-unknown-unknown -- -D warnings
+      - name: The rules
+        run: cargo test --locked -p lamplighter-rules
       - name: Install wasm-bindgen (the version in Cargo.lock)
         run: |
           v=$(cargo metadata --format-version 1 --locked | jq -r '.packages[] | select(.name == "wasm-bindgen").version')

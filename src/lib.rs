@@ -25,6 +25,7 @@ mod scenery;
 mod fit;
 mod game;
 mod lands;
+mod parts;
 mod solid;
 #[allow(dead_code)]
 mod sound;
@@ -34,6 +35,7 @@ use eframe::egui::{PaintCallbackInfo, Painter, Pos2, Rect, Vec2};
 use eframe::{egui_glow, glow};
 use game::{Game, Saved, Wish};
 use gfx::roam::{self, bridge, survey};
+use lamplighter_rules as rules;
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
 
@@ -61,6 +63,32 @@ pub fn lands() -> String {
     serde_json::Value::from(all).to_string()
 }
 
+/// Everything that can be carried and made better, the ranks and what opens
+/// each land, as JSON.
+#[wasm_bindgen]
+pub fn catalogue() -> String {
+    use serde_json::json;
+    let items: serde_json::Map<_, _> = rules::goods::all()
+        .map(|i| {
+            let sort = format!("{:?}", i.sort).to_lowercase();
+            let v = json!({
+                "name": i.name, "says": i.says, "sort": sort, "worth": i.worth, "land": i.land, "rare": i.rare,
+            });
+            (i.id.to_string(), v)
+        })
+        .collect();
+    let step = |s: &rules::works::Step| json!({ "glims": s.glims, "needs": s.needs, "rank": s.rank, "says": s.says });
+    let works: Vec<_> = rules::works::WORKS
+        .iter()
+        .map(|w| {
+            let steps: Vec<_> = w.steps.iter().map(step).collect();
+            json!({ "id": w.id, "name": w.name, "says": w.says, "steps": steps })
+        })
+        .collect();
+    let (ranks, opens) = (rules::pack::RANKS, rules::pack::OPENS);
+    json!({ "items": items, "works": works, "ranks": ranks, "opens": opens }).to_string()
+}
+
 /// Unpack the figure (0) or the bike (1), a moment each.
 #[wasm_bindgen]
 pub fn unpack(which: u32) {
@@ -80,10 +108,17 @@ pub struct Play {
 #[wasm_bindgen]
 impl Play {
     #[wasm_bindgen(constructor)]
-    pub fn new(gl: web_sys::WebGl2RenderingContext, land: usize, saved: &str) -> Play {
+    pub fn new(
+        gl: web_sys::WebGl2RenderingContext,
+        land: usize,
+        saved: &str,
+        pack: &str,
+        before: &str,
+    ) -> Play {
+        let pack = rules::Pack::load(pack, before);
         let gl = Arc::new(glow::Context::from_webgl2_context(gl));
         Play {
-            game: Game::new(land, serde_json::from_str(saved).unwrap_or_default()),
+            game: Game::new(land, serde_json::from_str(saved).unwrap_or_default(), pack),
             brush: egui_glow::Painter::new(gl),
             painter: Painter::default(),
             blind: false,
@@ -98,6 +133,31 @@ impl Play {
 
     pub fn saved(&self) -> String {
         serde_json::to_string(&self.game.saved).unwrap_or_default()
+    }
+
+    /// The pack, to be kept: see `rules::Pack`.
+    pub fn pack(&mut self) -> String {
+        self.game.packed()
+    }
+
+    /// Something asked for on the page: see `Game::does`.
+    pub fn does(&mut self, part: &str, what: &str) -> String {
+        self.game.does(part, what)
+    }
+
+    /// Whether a land may be travelled to.
+    pub fn is_open(&self, land: usize) -> bool {
+        self.game.pack.is_open(land)
+    }
+
+    /// Why the next step of a work cannot be had, if it cannot.
+    pub fn lacks(&self, work: &str) -> Option<String> {
+        self.game.pack.lacks(work)
+    }
+
+    /// What a trader asks for one of something.
+    pub fn asks(&self, item: &str) -> Option<u32> {
+        self.game.pack.asks(item)
     }
 
     pub fn plan(&mut self, plan: &str) {
@@ -122,7 +182,8 @@ impl Play {
     }
 
     /// Move on by `dt` seconds and draw. `wish` is right, forward, the
-    /// view's turn and tilt, then jump, fast, act and ride (1 while held).
+    /// view's turn and tilt, then jump, fast, act, ride and tool (1 while
+    /// held).
     pub fn frame(&mut self, dt: f64, w: u32, h: u32, wish: &[f64]) -> String {
         let on = |k: usize| wish.get(k).is_some_and(|v| *v > 0.5);
         let v = |k: usize| wish.get(k).copied().unwrap_or(0.0);
@@ -133,6 +194,7 @@ impl Play {
             fast: on(5),
             act: on(6),
             ride: on(7),
+            tool: on(8),
         };
         let size = [w as f32, h as f32];
         let rect = Rect::from_min_size(
@@ -169,22 +231,6 @@ impl Play {
             }
         }
         told
-    }
-
-    /// For looking at things while building the game.
-    pub fn dress(&mut self, k: &[u32], wagon: Option<Vec<f64>>) {
-        let v = |i: usize| k.get(i).copied().unwrap_or(0);
-        self.game.looks = gfx::roam::wares::Looks {
-            cape: v(0) as usize,
-            hat: v(1) as usize,
-            flame: v(2) as usize,
-            sail: v(3) as usize,
-            lantern: v(4) as u8,
-            glider: v(5) as u8,
-            boat: v(6) as u8,
-            boots: v(7) as u8,
-        };
-        self.game.wagon = wagon.map(|w| ([w[0], w[1], w[2]], w[3], w[4] as usize));
     }
 
     /// Bring the view round behind the figure.

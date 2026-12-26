@@ -12,14 +12,14 @@ use std::f32::consts::{PI, TAU};
 /// below, and how far each thing they own has been bettered (0 to 3).
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Looks {
-    pub cape: usize,
     pub hat: usize,
     pub flame: usize,
     pub sail: usize,
     pub lantern: u8,
     pub glider: u8,
     pub boat: u8,
-    pub boots: u8,
+    /// Seconds, for what moves by itself.
+    pub time: f32,
 }
 
 /// A cape's cloth, its hem and collar, and its lining; and whether it has
@@ -89,9 +89,6 @@ pub const FLAMES: [Flame; 6] = [
         falls: [1.06, 0.70, 1.72],
     },
 ];
-
-/// How far the lantern's light falls (m), by how far it has been bettered.
-pub const REACH: [f32; 4] = [16.0, 22.0, 30.0, 40.0];
 
 /// How many kinds of sail and hat there are.
 pub const SAILS: usize = 6;

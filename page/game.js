@@ -58,7 +58,7 @@
     }
   }
 
-  let play, digger, listener, LANDS, visit = 0, land = Math.min(kept.land | 0, 5), chart = null, stopped = false;
+  let play, digger, listener, LANDS, CAT, visit = 0, land = Math.min(kept.land | 0, 5), chart = null, stopped = false;
   try {
     const wasm = await fetched("lamplighter_bg.wasm");
     at(0.55, "Waking the land");
@@ -67,7 +67,8 @@
     await wasm_bindgen({ module_or_path: module });
     at(0.65); await breathe();
     if (query.has("land")) land = query.get("land") | 0;
-    play = new wasm_bindgen.Play(gl, land, JSON.stringify(kept.lands[land] || {}));
+    play = new wasm_bindgen.Play(gl, land, JSON.stringify(kept.lands[land] || {}), JSON.stringify(kept.pack ?? null), JSON.stringify(kept.lands));
+    CAT = JSON.parse(wasm_bindgen.catalogue());
     LANDS = JSON.parse(wasm_bindgen.lands());
     for (const k of [0, 1]) { wasm_bindgen.unpack(k); at(0.72 + 0.06 * k); await breathe(); }
   } catch (e) {
@@ -99,7 +100,7 @@
 
   // --- hands ---
   const held = new Set(), taps = {}; // (a tap shorter than a frame still counts)
-  const KEYS = { KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", Space: "jump", ShiftLeft: "fast", ShiftRight: "fast", KeyE: "act", Enter: "act", KeyF: "ride", KeyB: "ride" };
+  const KEYS = { KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", Space: "jump", ShiftLeft: "fast", ShiftRight: "fast", KeyE: "act", Enter: "act", KeyF: "ride", KeyQ: "tool" };
   let look = [0, 0], stick = [0, 0], view = "title";
   const playing = () => view === "play";
   addEventListener("keydown", e => {
@@ -108,7 +109,7 @@
     if (view === "title" && (e.code === "Enter" || e.code === "Space") && !begin.disabled) { e.preventDefault(); begin.click(); return; }
     if (e.repeat) { if (playing() && KEYS[e.code]) e.preventDefault(); return; }
     if (e.code === "KeyG") { fill(); e.preventDefault(); return; }
-    const sheet = { KeyM: "map", KeyN: "notes", KeyT: "travel", Escape: "menu", KeyP: "menu" }[e.code];
+    const sheet = { KeyM: "map", KeyB: "bag", KeyN: "notes", KeyT: "travel", Escape: "menu", KeyP: "menu" }[e.code];
     if (sheet && view !== "title") { view === "sheet" && $("sheet").dataset.leaf === sheet ? shut() : open(sheet); e.preventDefault(); return; }
     const k = KEYS[e.code];
     if (!k || !playing()) return;
@@ -167,7 +168,7 @@
     if (on === touching) return;
     touching = on; body.classList.toggle("fingers", on); shown = {};
   }
-  for (const [id, k] of [["t-jump", "jump"], ["t-act", "act"], ["t-ride", "ride"], ["t-fast", "fast"]]) {
+  for (const [id, k] of [["t-jump", "jump"], ["t-act", "act"], ["t-ride", "ride"], ["t-fast", "fast"], ["t-tool", "tool"]]) {
     const b = $(id);
     b.addEventListener("pointerdown", e => {
       e.preventDefault(); taps[k] = 1;
@@ -180,13 +181,13 @@
   function wish(dt) {
     const on = k => held.has(k) || taps[k] ? 1 : 0;
     let go = [on("right") - on("left") + stick[0], on("up") - on("down") + stick[1]];
-    let [jump, fast, act, ride] = ["jump", "fast", "act", "ride"].map(on);
+    let [jump, fast, act, ride, tool] = ["jump", "fast", "act", "ride", "tool"].map(on);
     const g = [...(navigator.getGamepads?.() || [])].find(Boolean);
     if (g) {
       const a = k => { const v = g.axes[k] || 0; return Math.abs(v) < 0.16 ? 0 : v; }, b = k => g.buttons[k]?.pressed ? 1 : 0;
       go = [go[0] + a(0), go[1] - a(1)];
       turn(a(2) * dt * 1000, a(3) * dt * 700, 0.0026);
-      jump ||= b(0); act ||= b(2); ride ||= b(3); fast ||= b(1) || b(7) || b(10);
+      jump ||= b(0); act ||= b(2); ride ||= b(3); fast ||= b(1) || b(7) || b(10); tool ||= b(5) || b(4);
       if (b(9) && !pad.was.menu) open("menu");
       if (b(8) && !pad.was.map) open("map");
       pad.was = { menu: b(9), map: b(8) };
@@ -194,7 +195,7 @@
     const far = Math.max(1, Math.hypot(...go)), l = look;
     look = [0, 0];
     for (const k in taps) delete taps[k];
-    return [go[0] / far, go[1] / far, l[0], l[1], jump, fast, act, ride];
+    return [go[0] / far, go[1] / far, l[0], l[1], jump, fast, act, ride, tool];
   }
 
   // --- the size and quality of the picture ---
@@ -280,6 +281,10 @@
       n.style.visibility = off ? "hidden" : ""; if (!off) n.style.transform = `translateX(${across(x) - 8}px)`;
     });
     for (let i = t.marks.length; i < needles.length; i++) needles[i].style.visibility = "hidden";
+    put("glims", t.glims, v => { $("purse").lastElementChild.textContent = v.toLocaleString("en"); });
+    const full = t.light / t.holds;
+    put("light", Math.round(full * 100), v => { $("light").classList.toggle("on", v < 99); $("light").classList.toggle("low", v < 30); $("light").firstElementChild.style.width = v + "%"; });
+    put("tool", t.tool, v => { $("tool").hidden = $("t-tool").hidden = !v; if (v) { lettered($("tool"), "[Q] " + v); $("t-tool").textContent = v.split(" ")[0]; } });
     const g = t.marks.find(m => m.goal), mark = $("mark");
     const seen = g && g.ahead && g.x > 0.02 && g.x < 0.98 && g.y > 0.1 && g.y < 0.95 && g.away > 9;
     put("mark", !!seen, v => { mark.hidden = !v; });
@@ -298,9 +303,11 @@
       $("timer").hidden = v == null;
       if (v != null) { $("timer").lastElementChild.textContent = `${Math.floor(v / 60)}:${String(v % 60).padStart(2, "0")}`; $("timer").classList.toggle("low", v < 20); }
     });
-    if (t.timer != null) $("timer").firstElementChild.style.scale = 0.45 + 0.55 * t.timer / 125;
+    if (t.timer != null) $("timer").firstElementChild.style.scale = 0.45 + 0.55 * Math.min(t.timer / 125, 1);
+    Parts.each("tell", id => [t.parts[id], t]);
+    put("most", Math.round(t.holds_gusts), v => $("gusts").replaceChildren(...Array.from({ length: v }, () => { shown.gusts = null; return el("i"); })));
     put("gusts", Math.round(t.gusts * 20), v => [...$("gusts").children].forEach((s, i) => s.style.setProperty("--f", Math.max(0, Math.min(1, v / 20 - i)) * 100 + "%")));
-    put("aloft", t.way === "glide" || (t.gusts < 2.98 && t.way === "foot"), v => $("gusts").classList.toggle("on", v));
+    put("aloft", t.way === "glide" || (t.gusts < t.holds_gusts - 0.02 && t.way === "foot"), v => $("gusts").classList.toggle("on", v));
   }
   function say(text, ms = 5200) {
     const p = el("p"); lettered(p, text); $("says").append(p);
@@ -315,11 +322,44 @@
   }
   const told_once = kept.told ||= {};
   const tip = (key, text) => { if (!told_once[key]) { told_once[key] = 1; say(text, 8500); keep(); } };
-  const save = () => { kept.lands[land] = JSON.parse(play.saved()); keep(); };
+  const save = () => { kept.lands[land] = JSON.parse(play.saved()); kept.pack = JSON.parse(play.pack()); keep(); };
+  const pack = () => JSON.parse(play.pack());
+  // Something got, at the side for a moment.
+  function got(...what) {
+    const p = el("p"); p.append(...what); $("got").append(p);
+    while ($("got").children.length > 5) $("got").firstChild.remove();
+    setTimeout(() => { p.className = "go"; setTimeout(() => p.remove(), 600); }, 2800);
+  }
+  const glims = n => { const s = el("span", null, "glims"), i = document.createElementNS("http://www.w3.org/2000/svg", "svg"); i.innerHTML = '<use href="#glim"/>'; s.append(i, n.toLocaleString("en")); return s; };
+  const many = (id, n) => `${CAT.items[id]?.name ?? id}${n > 1 ? " × " + n : ""}`;
+  function given({ why, given: g }) {
+    const line = [];
+    if (why) line.push(why);
+    if (g.glims) line.push(glims(g.glims));
+    if (g.renown) line.push(`+${g.renown} renown`);
+    if (line.length > (why ? 1 : 0)) got(...line);
+    for (const [id, n] of g.items) got(many(id, n));
+    if (g.rank) setTimeout(() => banner(CAT.ranks[g.rank - 1][1], `Rank ${g.rank}. ${g.opened.length ? "The way to " + g.opened.map(k => LANDS[k].name).join(" and ") + " is open." : "Word of your light goes ahead of you."}`, 7000), g.renown > 30 ? 9000 : 5600);
+  }
+  // Ask the game for something on behalf of a part: { said, no }, `no` being
+  // why not.
+  function ask(part, what) {
+    const r = JSON.parse(play.does(part, JSON.stringify(what)));
+    r.events.forEach(happened);
+    if (r.events.includes("save")) save();
+    return r;
+  }
   function happened(e) {
-    const [what, a, b] = e.split(":");
+    const [what, a, b] = e.split(":"), rest = e.slice(what.length + 1);
     if (what === "sound") return Sound.play(a);
-    if (what === "save") return save();
+    if (what === "save") return;
+    Parts.each("happened", () => [what, rest, e]);
+    if (what === "given") return given(JSON.parse(rest));
+    if (what === "got") return got(many(a, +b));
+    if (what === "said") { const { who, text } = JSON.parse(rest); return say(who ? `${who}: ${text}` : text, 3000 + 55 * text.length); }
+    if (what === "banner") { const { title, text } = JSON.parse(rest); return banner(title, text); }
+    if (what === "oil") return say("The lantern drinks a flask of oil.");
+    if (what === "snuffed") return banner("The light went out", +a ? `You wake by the last fire you lit, ${a} glims lighter.` : "You wake by the last fire you lit.");
     if (what === "lit") {
       const n = +b; Sound.voices = n;
       if (n === 1) banner("The sun looks back", "One beacon lit. The night has turned to dusk.");
@@ -340,15 +380,16 @@
   }
 
   // --- the sheet of paper ---
+  const leaves = {};
   function open(leaf) {
-    if (view === "title") return;
+    if (view === "title" || !$(leaf)) return;
     view = "sheet"; held.clear(); stick = [0, 0];
     $("t-fast").classList.remove("held");
     if (locked()) { letGo = true; document.exitPointerLock(); }
     $("sheet").hidden = false; $("sheet").dataset.leaf = leaf;
     for (const l of document.querySelectorAll(".leaf")) l.classList.toggle("on", l.id === leaf);
     for (const b of document.querySelectorAll(".paper nav [data-open]")) b.classList.toggle("on", b.dataset.open === leaf);
-    ({ map, notes, travel, menu })[leaf]();
+    (leaves[leaf] || (() => {}))();
     $("close").focus({ preventScroll: true });
     save();
   }
@@ -356,6 +397,39 @@
   for (const b of document.querySelectorAll("[data-open]")) b.addEventListener("click", () => open(b.dataset.open));
   $("close").addEventListener("click", shut);
   $("sheet").addEventListener("click", e => { if (e.target === $("sheet")) shut(); });
+
+  // The bag: standing, what is carried and what has been made better.
+  const SORTS = [["supply", "Supplies"], ["stuff", "For making"], ["curio", "Curios"], ["token", "For others"]];
+  function bag() {
+    const p = pack(), r = told?.rank || 1, now = CAT.ranks[r - 1], next = CAT.ranks[r], out = [];
+    out.push(el("h2", `${now[1]}, rank ${r}`));
+    const bar = el("div", null, "meter"), fill = el("i"); bar.append(fill);
+    fill.style.width = (next ? (p.renown - now[0]) / (next[0] - now[0]) : 1) * 100 + "%";
+    const land = CAT.opens.findIndex(o => o === r + 1);
+    out.push(bar, el("p", next ? `${next[0] - p.renown} renown to ${next[1]}${land > 0 ? ", which opens the way to " + LANDS[land].name : ""}.` : "There is no higher standing. The lands know your lantern."));
+    const purse = el("p"); purse.append("You carry ", glims(p.glims), " glims."); out.push(purse);
+    for (const [sort, title] of SORTS) {
+      const all = Object.entries(p.bag).filter(([id]) => CAT.items[id]?.sort === sort);
+      if (!all.length) continue;
+      const list = el("ul", null, "shelf");
+      for (const [id, n] of all) {
+        const i = CAT.items[id], li = el("li"); li.append(el("b", i.name), el("small", ` × ${n}`), el("p", i.says));
+        if (id === "oil" && told.light < told.holds - 1) { const b = el("button", "Fill the lantern", "do"); b.addEventListener("click", () => { ask("pack", { use: "oil" }); again(); }); li.append(b); }
+        list.append(li);
+      }
+      out.push(el("h2", title), list);
+    }
+    if (!Object.keys(p.bag).length) out.push(el("p", "Nothing in it yet but a tinderbox and some string.", "quiet"));
+    const made = CAT.works.filter(w => p.works[w.id]);
+    if (made.length) {
+      const list = el("ul", null, "shelf");
+      for (const w of made) { const li = el("li"), n = p.works[w.id]; li.append(el("b", w.name), el("small", ` ${n} of ${w.steps.length}`), el("p", w.steps.slice(0, n).map(s => s.says).join(". ") + ".")); list.append(li); }
+      out.push(el("h2", "Made better"), list);
+    }
+    $("bag").replaceChildren(...out);
+  }
+  // Draw the open leaf afresh, with the game's numbers as they now are.
+  function again() { frame(0, [0, 0, 0, 0, 0, 0, 0, 0, 0]); for (const e of told.events) happened(e); leaves[$("sheet").dataset.leaf]?.(); }
 
   const SPAN = 4200, SIDE = 150;
   let painted = null;
@@ -396,13 +470,14 @@
       g.lineJoin = "round"; g.strokeStyle = "#5b3a22"; g.lineWidth = 9; g.stroke(); g.strokeStyle = "#fbf1da"; g.lineWidth = 5; g.stroke();
     }
     const title = el("li"); title.append(el("h2", LANDS[land].name), el("small", `${count(told?.lit)} of 6 beacons lit`)); key.append(title);
-    told?.marks.forEach((m, i) => {
+    told?.marks.forEach(m => {
       const lit = m.kind === "lit", x = X(m.at[0]), y = Y(m.at[1]), s = m.goal ? 46 : 34;
       if (m.goal) { g.beginPath(); g.arc(x, y, 38, 0, 7); g.strokeStyle = "#a13f0e"; g.lineWidth = 5; g.stroke(); }
       g.save(); g.translate(x - s / 2, y - s / 2); g.scale(s / 24, s / 24);
       const p = new Path2D(ICON[m.kind]);
       g.lineWidth = 4; g.strokeStyle = "#fbf1da"; g.stroke(p); g.fillStyle = lit ? "#d9620f" : "#1c2145"; g.fill(p, "evenodd"); g.restore();
-      const li = el("li", lit ? "Lit" : NAMES[m.kind], lit ? "lit" : "");
+      if (!m.name && !NAMES[m.kind] && !lit) return;
+      const li = el("li", lit ? "Lit" : m.name || NAMES[m.kind], lit ? "lit" : "");
       const far = m.away < 950 ? `${Math.round(m.away / 10) * 10} m away` : `${(m.away / 1000).toFixed(1)} km away`;
       li.append(el("small", m.goal ? far + ", and next" : far)); key.append(li);
     });
@@ -429,24 +504,26 @@
   function travel() {
     const list = el("div", null, "lands");
     LANDS.forEach((l, k) => {
-      const b = el("button"), n = count(progress(k).lit);
+      const b = el("button"), n = count(progress(k).lit), shut_off = k !== land && !play.is_open(k);
+      b.disabled = shut_off;
       b.style.background = `linear-gradient(170deg, ${TINT[k]})`;
       if (k === land) b.className = "here";
-      b.append(el("b", l.name), el("span", k === land ? `You are here. ${n} of 6 lit` : n === 6 ? "Lit, all six" : n ? `${n} of 6 lit` : "Dark"));
+      b.append(el("b", l.name), el("span", k === land ? `You are here. ${n} of 6 lit` : shut_off ? `Opens at rank ${CAT.opens[k]}, ${CAT.ranks[CAT.opens[k] - 1][1]}` : n === 6 ? "Lit, all six" : n ? `${n} of 6 lit` : "Dark"));
       b.addEventListener("click", () => {
         if (k === land) return shut();
         shut(); body.classList.add("travelling"); setTimeout(() => arrive(k), still ? 0 : 700);
       });
       list.append(b);
     });
-    $("travel").replaceChildren(el("h2", "Where to?"), el("p", "Each land keeps its own beacons just as you left them."), list);
+    $("travel").replaceChildren(el("h2", "Where to?"), el("p", "Each land keeps its own beacons just as you left them. Renown opens the way to the next."), list);
   }
-  const HOW = [["Walk", "[W] [A] [S] [D] or the arrows"], ["Look", "The mouse: click the view, or drag"], ["Jump", "[Space], and again in the air to open the glider"], ["Run, sprint, gust", "[Shift]"], ["Light, take, note", "[E]"], ["Bike", "[F] on and off"], ["Boat", "Wade into deep water"], ["Map, notebook, travel", "[M] [N] [T]"], ["Full screen", "[G]"]];
+  const HOW = [["Walk", "[W] [A] [S] [D] or the arrows"], ["Look", "The mouse: click the view, or drag"], ["Jump", "[Space], and again in the air to open the glider"], ["Run, sprint, gust", "[Shift]"], ["Light, take, note", "[E]"], ["Horse", "[F] on and off"], ["Boat", "Wade into deep water"], ["Use what is in hand", "[Q]"], ["Map, bag, notebook, travel", "[M] [B] [N] [T]"], ["Full screen", "[G]"]];
   const HOW_FINGERS = [["Walk", "Left thumb"], ["Look", "Drag on the right"], ["Jump", "Jump, and again in the air to open the glider"], ["Run, sprint, gust", "Fast"], ["Light, take, note", "Act"], ["Boat", "Wade into deep water"]];
   function menu() {
     $("controls").replaceChildren(...(touching ? HOW_FINGERS : HOW).flatMap(([a, b]) => { const d = el("dd"); lettered(d, b); return [el("dt", a), d]; }));
     $("again").className = ""; $("again").textContent = "Put this land's beacons out again";
   }
+  Object.assign(leaves, { map, bag, notes, travel, menu });
   const heard = () => Sound.volume({ sound: (set.sound / 100) ** 1.5, music: (set.music / 100) ** 1.5 });
   const bind = (id, key, after) => {
     const i = $(id), tick = i.type === "checkbox";
@@ -462,6 +539,23 @@
     kept.lands[land] = { notes: progress(land).notes }; keep();
     shut(); body.classList.add("travelling"); setTimeout(() => arrive(land), still ? 0 : 700);
   });
+
+  // --- the other parts ---
+  Parts.start({
+    el, icon, glims, many, lettered, banner, got, tip, ask, pack, open, shut, again, playing,
+    say: (text, ms) => say(text, ms), touching: () => touching, told: () => told, land: () => land,
+    items: CAT.items, works: CAT.works, ranks: CAT.ranks, opens: CAT.opens, lands: LANDS,
+    lacks: id => play.lacks(id), asks: id => play.asks(id), set, hud: $("hud"), sound: Sound,
+  });
+  for (const part of Parts.all()) {
+    Object.assign(ICON, part.icons);
+    for (const { id, name, draw, nav } of part.leaves || []) {
+      const node = el("div", null, "leaf"); node.id = id;
+      $("menu").before(node);
+      leaves[id] = () => draw(node);
+      if (nav) { const b = el("button", name); b.dataset.open = id; b.addEventListener("click", () => open(id)); document.querySelector('.paper nav [data-open="travel"]').before(b); }
+    }
+  }
 
   // --- frames ---
   let last = 0, there = false, settled = 0, once = false, failed = false;
@@ -491,7 +585,7 @@
     const w = idle ? [0, 0, view === "title" && there && !still ? 0.00007 * Math.min(ms, 60) : 0, 0, 0, 0, 0, 0] : wish(Math.min(ms, 60) / 1000);
     frame(view === "sheet" ? 0 : Math.min(ms, 100) / 1000, w);
     once = false;
-    if (there) { for (const e of told.events) happened(e); if (view === "play") { write(told); pace(ms); if (set.fps) count_frame(now); } }
+    if (there) { for (const e of told.events) happened(e); if (told.events.includes("save")) save(); if (view === "play") { write(told); pace(ms); if (set.fps) count_frame(now); } }
     Sound.tick(() => play.heard(), visit);
   }
   begin.addEventListener("click", () => {
@@ -508,6 +602,6 @@
   if (matchMedia("(pointer: coarse)").matches) $("howto").textContent = "Sound on if you can. Best held sideways.";
   else $("howto").textContent = "Keyboard and mouse, or a gamepad. Sound on if you can.";
   sized(); arrive(land, true); at(0.86, "Building the land");
-  if (query.has("still")) window.stage = { play, frame, digger, waiting, get told() { return told; }, get plan() { return plan; }, write, happened, open, shut, say, banner, go(v) { view = v; body.classList.remove("title"); }, STEPS, arrive, get there() { return there; }, canvas, LANDS, taps, held, fingers, get chart() { return chart; } };
+  if (query.has("still")) window.stage = { play, frame, digger, waiting, get told() { return told; }, get plan() { return plan; }, write, happened, open, shut, say, banner, ask, pack, save, again, go(v) { view = v; body.classList.remove("title"); }, STEPS, arrive, get there() { return there; }, canvas, LANDS, taps, held, fingers, get chart() { return chart; } };
   else requestAnimationFrame(tick);
 })();

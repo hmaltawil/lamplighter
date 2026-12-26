@@ -37,6 +37,12 @@ pub struct Roam {
     pub walker: Option<Joints>,
     pub rider: Option<RiderPose>,
     pub jersey: V3,
+    /// Everyone else on foot.
+    pub people: Vec<Someone>,
+    /// How far the lantern shines, 1 as it comes.
+    pub shine: f32,
+    /// The colour of its light.
+    pub flame: V3,
     /// Triangles about `at` (x east, y up, z south).
     pub near: Vec<f32>,
     /// Triangles about `base` (east, north), with their true height.
@@ -48,6 +54,14 @@ pub struct Roam {
     /// The sky turns from the scene's own to this one.
     pub sky_to: Sky,
     pub turned: f32,
+}
+
+/// Someone standing or walking about, `joints` about their feet at `at`.
+pub struct Someone {
+    pub at: [f64; 3],
+    pub joints: Joints,
+    pub shirt: V3,
+    pub worn: kit::Worn,
 }
 
 /// What a frame's figures are added to.
@@ -64,20 +78,6 @@ fn moved(from: &[f32], by: V3, to: &mut Vec<f32>) {
     for v in from.chunks_exact(mesh::VERTEX_STRIDE) {
         to.extend_from_slice(&[v[0] + by[0], v[1] + by[1], v[2] + by[2]]);
         to.extend_from_slice(&v[3..]);
-    }
-}
-
-/// Add triangles turned to face `heading` (their own +z towards it) and
-/// moved to `at`.
-pub fn turned(from: &[f32], at: V3, heading: f32, to: &mut Vec<f32>) {
-    let (s, c) = heading.sin_cos();
-    // (+z goes to (s, 0, -c), +x to its left's other side.)
-    let turn = |x: f32, z: f32| [-c * x + s * z, -s * x - c * z];
-    to.reserve(from.len());
-    for v in from.chunks_exact(mesh::VERTEX_STRIDE) {
-        let ([x, z], [nx, nz]) = (turn(v[0], v[2]), turn(v[3], v[5]));
-        to.extend_from_slice(&[x + at[0], v[1] + at[1], z + at[2], nx, v[4], nz]);
-        to.extend_from_slice(&v[6..]);
     }
 }
 
@@ -122,6 +122,19 @@ impl Roam {
             });
             along = [p.fwd[0] * 0.95, p.fwd[2] * 0.95];
         }
+        for s in &self.people {
+            let at = rp(s.at[0], s.at[1], s.at[2]);
+            let off = sub(at, rp(self.eye[0], self.eye[1], self.eye[2]));
+            let mut bones = body::skinning(rest, &s.joints).to_vec();
+            shift(&mut bones, at);
+            to.riders.push(Posed {
+                bones,
+                slots: figure::rider_slots(&figure::Kit::new(s.shirt, &s.worn)),
+                lod: super::figure_lod(dot(off, off).sqrt()),
+            });
+            to.shadow
+                .extend_from_slice(&[at[0], at[1] + 0.03, at[2], 0.33, 0.3, 0.0]);
+        }
         if self.walker.is_some() || self.rider.is_some() {
             to.shadow
                 .extend_from_slice(&[at[0], at[1] + 0.03, at[2], 0.33, along[0], along[1]]);
@@ -153,7 +166,7 @@ pub(super) fn by_lantern(source: &str) -> String {
     };
     let to = from + source[from..].find("\n}\n").expect("the end of lamp_light") + 3;
     let ours = "uniform vec3 u_lantern_col;
-uniform float u_lantern_reach;
+uniform float u_shine;
 vec3 glow_from(vec3 at, vec3 p, vec3 n, float reach, vec3 col) {
     vec3 l = at - p;
     float d2 = dot(l, l);
@@ -163,25 +176,11 @@ vec3 glow_from(vec3 at, vec3 p, vec3 n, float reach, vec3 col) {
 }
 vec3 lamp_light(vec3 p, vec3 n) {
     if (u_lamp <= 0.0) return vec3(0.0);
-    return u_lamp * (glow_from(u_lamp_pos, p, n, u_lantern_reach, u_lantern_col)
+    return u_lamp * (glow_from(u_lamp_pos, p, n, 16.0 * u_shine, u_lantern_col * min(u_shine, 1.6))
                    + glow_from(u_lamp_dir, p, n, 70.0, vec3(5.0, 2.4, 0.85)));
 }
 ";
     format!("{}{ours}{}", &source[..from], &source[to..])
-}
-
-thread_local! {
-    /// The colour of the lantern's light, and how far it falls (m).
-    static LANTERN: std::cell::Cell<(V3, f32)> =
-        const { std::cell::Cell::new(([1.5, 0.85, 0.36], 16.0)) };
-}
-
-pub fn set_lantern(colour: V3, reach: f32) {
-    LANTERN.set((colour, reach));
-}
-
-pub(super) fn lantern_light() -> (V3, f32) {
-    LANTERN.get()
 }
 
 /// The light part of the way from one hour's to another's.
