@@ -6,7 +6,6 @@ use crate::gfx::roam::character::{self as body, Dress, Moves};
 use crate::gfx::roam::math::V3;
 use crate::gfx::roam::survey::Place;
 use crate::gfx::roam::{Mesh, Someone};
-use crate::kit::Worn;
 use serde_json::Value;
 
 mod dares;
@@ -97,7 +96,6 @@ pub struct Person<'a> {
     pub at: Place,
     pub moves: Moves,
     pub dress: &'a Dress,
-    pub worn: Worn,
     pub hat: bool,
 }
 
@@ -162,8 +160,7 @@ impl Set {
         self.people.push(Someone {
             at: p.at,
             joints,
-            shirt: p.dress.shirt,
-            worn: p.worn,
+            dress: *p.dress,
         });
     }
 }

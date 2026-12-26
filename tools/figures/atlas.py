@@ -288,7 +288,7 @@ def build(parts, size, out, name, seed_ao=1, lods=(1.0, 0.35, 0.1), errors=(0, 0
     img8(surf).save(path + "-surface.jpg", **jpg)
     nm = signed_root(np.clip(normal, -1, 1))
     nm = np.round(nm * 127 + 128) / 255
-    img8(np.dstack([nm, np.full(nm.shape[:2], 128 / 255)])).save(path + "-normal.jpg", **{**jpg, "quality": 94})
+    img8(np.dstack([nm, np.full(nm.shape[:2], 128 / 255)])).save(path + "-normal.jpg", **{**jpg, "quality": 84, "subsampling": 2})
     img8(mask).save(path + "-mask.png")
     export(parts, size, path + ".bin", lods, errors)
     print({f: f"{os.path.getsize(path + f) / 1e6:.2f} MB" for f in

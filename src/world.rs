@@ -3,7 +3,6 @@
 //! and one who roams.
 
 use crate::gfx::roam::Roam;
-use crate::kit;
 use crate::route::Route;
 use eframe::egui::{Color32, Painter, Pos2};
 
@@ -66,7 +65,6 @@ pub struct Scene<'a> {
     pub sky: Sky,
     pub camera: Camera,
     pub dt: f64,
-    pub kit: kit::Worn,
     pub roam: Roam,
 }
 

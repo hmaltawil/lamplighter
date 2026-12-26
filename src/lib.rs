@@ -13,8 +13,6 @@
 #[allow(private_interfaces, clippy::arc_with_non_send_sync)]
 mod gfx;
 #[allow(dead_code)]
-mod kit;
-#[allow(dead_code)]
 mod route;
 #[allow(dead_code)]
 mod routegen;
@@ -26,6 +24,7 @@ mod fit;
 mod game;
 mod horse;
 mod lands;
+mod outfit;
 mod parts;
 mod solid;
 #[allow(dead_code)]

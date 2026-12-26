@@ -367,7 +367,7 @@ def ride(b, fingers, hand):
             lay = r["frames"][HAND[0]] @ hand
             lay = mirror @ lay @ mirror if i == HAND[1] else lay
         mats.append(lay)
-    b.hand_mats = [mats[h] for h in HAND]
+    b.lay = mats
     bent = carry(stretched, w, mats)
     tri = triangles(b.face)
     soft = mush(stand, bent, tri)

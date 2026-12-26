@@ -10,7 +10,6 @@ use crate::gfx::roam::ways::Ways;
 use crate::gfx::roam::{self, props, Mesh, Roam, MAT_MATT};
 use crate::gfx::{Detail, GpuWorld, Graphics, Quality};
 use crate::horse::{HorseLook, Steed, COATS};
-use crate::kit;
 use crate::lands::{self, Kind, LANDS};
 use crate::parts::{self, Goal, Part, Set};
 use crate::route::Route;
@@ -1084,7 +1083,7 @@ impl Game {
             walker: walker.filter(|_| self.posed.is_none()),
             mounted: self.riding() && self.posed.is_none(),
             horses,
-            jersey: self.dress.shirt,
+            dress: self.dress,
             people,
             shine: self.shine(),
             near: if self.posed.is_none() {
@@ -1105,13 +1104,6 @@ impl Game {
             sky: clear(self.hour),
             camera,
             dt,
-            kit: kit::Worn {
-                second: Some([18, 48, 58]),
-                helmet: [120, 92, 48],
-                gloves: Some([92, 58, 30]),
-                socks: [226, 210, 172],
-                shoes: [74, 44, 24],
-            },
             roam,
         };
         let rect = Rect::from_min_size(

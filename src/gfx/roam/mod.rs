@@ -19,7 +19,6 @@ pub(crate) use super::terrain::{self, TerrainData};
 pub(crate) use super::wonders;
 
 use super::{body, figure, mesh, road_cuts, srgb, GpuWorld, Look, Posed};
-use crate::kit;
 use crate::route::Route;
 use crate::world::Sky;
 use math::*;
@@ -43,7 +42,7 @@ pub struct Roam {
     pub walker: Option<Joints>,
     pub mounted: bool,
     pub horses: Vec<Horse>,
-    pub jersey: V3,
+    pub dress: character::Dress,
     /// Everyone else on foot.
     pub people: Vec<Someone>,
     /// How far the lantern shines, 1 as it comes.
@@ -65,8 +64,7 @@ pub struct Roam {
 pub struct Someone {
     pub at: [f64; 3],
     pub joints: Joints,
-    pub shirt: V3,
-    pub worn: kit::Worn,
+    pub dress: character::Dress,
 }
 
 /// A horse, its bones set about its place at `at`.
@@ -98,19 +96,17 @@ impl Roam {
         &self,
         rest: &[M4; body::BONES],
         rp: &dyn Fn(f64, f64, f64) -> V3,
-        worn: &kit::Worn,
         to: &mut Drawn,
     ) {
         let at = rp(self.at[0], self.at[1], self.at[2]);
         moved(&self.near, at, to.loose);
         moved(&self.loose, rp(self.base.0, 0.0, self.base.1), to.loose);
-        let slots = figure::rider_slots(&figure::Kit::new(self.jersey, worn));
         if let Some(j) = &self.walker {
             let mut bones = body::skinning(rest, j).to_vec();
             shift(&mut bones, at);
             to.riders.push(Posed {
                 bones,
-                slots,
+                slots: self.dress.slots(),
                 lod: 0,
             });
         }
@@ -144,7 +140,7 @@ impl Roam {
             shift(&mut bones, at);
             to.riders.push(Posed {
                 bones,
-                slots: figure::rider_slots(&figure::Kit::new(s.shirt, &s.worn)),
+                slots: s.dress.slots(),
                 lod: super::figure_lod(dot(off, off).sqrt()),
             });
             to.shadow

@@ -22,7 +22,6 @@ pub const SAFFRON: V3 = [0.80, 0.27, 0.035];
 const CREAM: V3 = [0.78, 0.68, 0.48];
 const TRIM: V3 = [0.86, 0.56, 0.12];
 const STRAW: V3 = [0.56, 0.40, 0.17];
-const LINING: V3 = [0.32, 0.08, 0.05];
 const FLAME: V3 = [1.0, 0.52, 0.13];
 
 /// The colours someone goes about in.
@@ -35,24 +34,74 @@ pub struct Dress {
     /// The tunic, and the sleeves under it.
     pub tunic: V3,
     pub shirt: V3,
+    /// Trousers, boots, gloves (none for bare hands), and the belt and
+    /// straps.
+    pub trousers: V3,
+    pub boots: V3,
+    pub gloves: Option<V3>,
+    pub strap: V3,
+    /// The neckerchief.
+    pub scarf: V3,
     pub hat: V3,
     pub band: V3,
+    /// Their own: hair, skin and eyes.
+    pub hair: V3,
+    pub skin: V3,
+    pub eyes: V3,
     /// The glider's sail: its cloth, its middle and its stripes.
     pub sail: [V3; 3],
 }
 
 impl Default for Dress {
     fn default() -> Self {
+        crate::outfit::OUTFITS[0].dress()
+    }
+}
+
+impl Dress {
+    /// Undyed: what an outfit's colours go over.
+    pub fn plain() -> Dress {
+        let c = super::colour;
+        let cloth = c([170, 156, 128]);
         Dress {
-            cape: SAFFRON,
-            lining: LINING,
-            trim: TRIM,
-            tunic: [0.012, 0.062, 0.07],
-            shirt: super::colour([26, 74, 78]),
+            cape: cloth,
+            lining: cloth,
+            trim: cloth,
+            tunic: cloth,
+            shirt: cloth,
+            trousers: cloth,
+            boots: cloth,
+            gloves: None,
+            strap: cloth,
+            scarf: cloth,
             hat: STRAW,
-            band: SAFFRON,
+            band: cloth,
+            hair: c([72, 46, 30]),
+            skin: c([177, 140, 120]),
+            eyes: c([92, 74, 50]),
             sail: [SAFFRON, CREAM, TRIM],
         }
+    }
+
+    /// The twelve colours the figure is painted with
+    /// (`tools/figures/lamplighter.py` has the same slots).
+    pub fn slots(&self) -> [V3; 12] {
+        [
+            self.tunic,
+            self.trim,
+            self.shirt,
+            self.trousers,
+            // (Below zero: not worn, `FIGURE_VS`.)
+            self.gloves.unwrap_or([-1.0; 3]),
+            self.boots,
+            self.strap,
+            self.scarf,
+            self.hair,
+            // (Painted darker, to leave room for what is lighter.)
+            scale(self.skin, 1.0 / 0.6),
+            self.eyes,
+            [0.0; 3],
+        ]
     }
 }
 
@@ -387,7 +436,7 @@ fn mounted(m: &Moves) -> Pose {
     p.toe = [-0.16; 2];
     for k in 0..2 {
         let side = [1.0, -1.0][k];
-        p.ankle[k] = add(s.tread[k], [-0.125, 0.052 + 0.02, -side * 0.012]);
+        p.ankle[k] = add(s.tread[k], [-0.125, 0.068 + 0.02, -side * 0.012]);
         p.hand[k] = [0.90, 0.05, -side * 0.28];
         p.side[k] = [-0.25, -1.0, side * 0.25];
         p.wrist[k] = sub(s.hands[k], scale(norm(p.hand[k]), HAND_REACH));
@@ -876,7 +925,7 @@ pub fn tunic(m: &mut Mesh, j: &Joints, dress: &Dress) {
             }
         }
         let belt = |i: usize| add(at(i, 0), scale(spine, -0.012));
-        m.tube(belt(i), belt(i + 1), 0.018, 0.018, 5, [0.16, 0.07, 0.025]);
+        m.tube(belt(i), belt(i + 1), 0.018, 0.018, 5, dress.strap);
     }
     // A pouch of tinder on the belt.
     let p = add(ring(0.1, 2.2), scale(spine, -0.03));
@@ -886,7 +935,7 @@ pub fn tunic(m: &mut Mesh, j: &Joints, dress: &Dress) {
         [0.05, 0.055, 0.035],
         5,
         8,
-        [0.22, 0.1, 0.035],
+        scale(dress.strap, 1.5),
     );
 }
 
