@@ -388,11 +388,7 @@ impl Stance {
         let middle = [-0.05, 1.15, 0.0];
         let sway = (m.time * 0.5).sin() * 0.008 * still;
         let whole = mul(
-            &moved([
-                0.0,
-                up - low,
-                sway + 0.014 * g.twice / 0.014 * wave(1.0, 0.1) * 0.5,
-            ]),
+            &moved([0.0, up - low, sway + 0.5 * g.twice * wave(1.0, 0.1)]),
             &turned(middle, ACROSS, rock),
         );
         let bend = (m.turning * 0.16).clamp(-0.22, 0.22);
@@ -647,7 +643,7 @@ fn hind_leg(b: &mut [M4; BONES], k: usize, f: &Foot) {
         fetlock,
         [-0.05 * f.fold * f.fold, 0.09 * f.fold * f.fold, 0.0],
     );
-    let (l_thigh, l_gaskin, l_shank) = (long(thigh), long(gaskin), long(shank));
+    let (l_gaskin, l_shank) = (long(gaskin), long(shank));
     let hint = way(&on, [-1.0, 0.1, 0.0]);
     // The stifle and the hock can only open and close together: the thigh
     // is swung to where they agree.
@@ -692,7 +688,6 @@ fn hind_leg(b: &mut [M4; BONES], k: usize, f: &Foot) {
     let (_, stifle, hock) = solve(best.1);
     let fet = add(hock, scale(norm(sub(fetlock, hock)), l_shank));
     let lie = pastern(rest, sub(fet, hock), f.roll, f.fold);
-    let _ = l_thigh;
     b[thigh] = laid(thigh, hip, stifle, side);
     b[gaskin] = laid(gaskin, stifle, hock, side);
     b[shank] = laid(shank, hock, fet, side);

@@ -11,7 +11,6 @@ use crate::gfx::roam::ways::Ways;
 use crate::gfx::roam::{self, props, Mesh, Roam, MAT_MATT};
 use crate::gfx::{Detail, GpuWorld, Graphics, Quality};
 use crate::horse::{HorseLook, Steed, COATS};
-use crate::kit;
 use crate::lands::{self, Kind, LANDS};
 use crate::parts::{self, Goal, Part, Set};
 use crate::route::Route;
@@ -240,6 +239,8 @@ pub struct Game {
     let_be: f64,
     eye_back: f64,
     eye_up: f64,
+    /// How much more level than `view` the camera looks, under a roof.
+    eye_dip: f64,
     cape: Cape,
     boat: Boat,
     clock: f64,
@@ -348,6 +349,7 @@ impl Game {
             let_be: 9.0,
             eye_back: 5.4,
             eye_up: p.ele + 1.5,
+            eye_dip: 0.0,
             cape: Cape::default(),
             boat: Boat::default(),
             clock: 40.0,
@@ -557,23 +559,38 @@ impl Game {
             self.eye_up = y.at[1] + up;
         }
         let target = [y.at[0] + y.hop[0], self.eye_up, y.at[2] + y.hop[2]];
-        let (sp, cp) = self.view[1].sin_cos();
         let (sy, cy) = self.view[0].sin_cos();
         // In front of any wall between.
-        let mut room = back;
-        let mut k = 0.8;
-        while k < back {
-            let p = [
-                target[0] - sy * cp * k,
-                target[1] - sp * k,
-                target[2] - cy * cp * k,
-            ];
-            if self.solids.wall(p) {
-                room = (k - 0.4).max(0.7);
-                break;
+        let room = |pitch: f64| {
+            let (sp, cp) = pitch.sin_cos();
+            let mut k = 0.8;
+            while k < back {
+                let p = [
+                    target[0] - sy * cp * k,
+                    target[1] - sp * k,
+                    target[2] - cy * cp * k,
+                ];
+                if self.solids.wall(p) {
+                    return (k - 0.4).max(0.7);
+                }
+                k += 0.4;
             }
-            k += 0.4;
+            back
+        };
+        // Under a low roof, lower rather than close against it.
+        let (mut dip, mut most) = (0.0, room(self.view[1]));
+        let mut by = 0.08;
+        while most < 3.4 && self.view[1] + by < 0.1 {
+            let r = room(self.view[1] + by);
+            if r > most + 0.6 {
+                (dip, most) = (by, r);
+            }
+            by += 0.08;
         }
+        self.eye_dip = ease(self.eye_dip, dip, if dip > 0.0 { 6.0 } else { 1.5 }, dt);
+        let pitch = self.view[1] + self.eye_dip;
+        let room = room(pitch);
+        let (sp, cp) = pitch.sin_cos();
         let rate = if room < self.eye_back { 18.0 } else { 2.5 };
         self.eye_back = ease(self.eye_back, room, rate, dt);
         let b = self.eye_back;
@@ -1222,7 +1239,7 @@ impl Game {
             walker: walker.filter(|_| seen),
             mounted: self.riding() && seen,
             horses,
-            jersey: self.dress.shirt,
+            dress: self.dress,
             people,
             shine: self.shine(),
             flame: wares::FLAMES[self.dress.fit.flame].falls,
@@ -1240,13 +1257,6 @@ impl Game {
             sky: clear(self.hour),
             camera,
             dt,
-            kit: kit::Worn {
-                second: Some([18, 48, 58]),
-                helmet: [120, 92, 48],
-                gloves: Some([92, 58, 30]),
-                socks: [226, 210, 172],
-                shoes: [74, 44, 24],
-            },
             roam,
         };
         let rect = Rect::from_min_size(

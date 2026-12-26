@@ -172,7 +172,7 @@ pub struct Dress {
     pub hat_colour: [f32; 3],
     pub coat: [f32; 3],
     pub trim: [f32; 3],
-    /// Trousers and sleeves (sRGB), as the figure's own kit has them.
+    /// Trousers and shirt (sRGB).
     pub sleeves: [u8; 3],
     /// How far down the coat comes: 0 the hips, 1 the ankles.
     pub long: f32,

@@ -1959,12 +1959,8 @@ void main() {
     haze_out(v_pos);
 #endif
     gl_Position = u_vp * p;
-    // Gloves (kind 6) not worn: folded away.
-    if (a_kind.y > 5.5 && u_slots[4].x < 0.0) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
-    // Nor a helmet, its straps (both on the head's bone) and glasses.
-    if (u_slots[8].x < 0.0 && (a_kind.x > 1.5
-        || (a_bones.x == 4.0 && (a_kind.y < 0.5 || abs(a_kind.y - 2.0) < 0.5))))
-        gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
+    // Gloves (kind 6) or a neckerchief (7) not worn: folded away.
+    if (a_kind.y > 5.5 && u_slots[a_kind.y < 6.5 ? 4 : 7].x < 0.0) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
 }
 "#;
 
@@ -2061,7 +2057,7 @@ void main() {
     float dim = mix(0.6, 1.0, vis);
     lit += surroundings(r, rough) * (f0 * m.x + m.y) * open * dim;
     lit += sun * glint(n, view, u_sun, rough) * (f0 + (1.0 - f0) * pow(1.0 - max(dot(view, normalize(view + u_sun)), 0.0), 5.0));
-    if (kind == 2 || kind == 6) {
+    if (kind == 2 || kind > 5) {
         // Cloth: fine fibres catch the light along its edges.
         float rim = pow(1.0 - nv, 3.0);
         lit += (sun * max(ndl, 0.0) * 0.35 + ambient(n) * ao) * rim * (0.04 + base * 0.6);

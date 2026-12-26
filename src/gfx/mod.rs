@@ -1886,15 +1886,9 @@ impl GpuWorld {
             };
             let joints = mesh::joints(&pose);
             let lod = figure_lod(len(sub(add(pos, scale(up_r, 0.9)), eye)));
-            // Your kit as you chose it; other riders in the usual kit.
-            let kit = if i == 0 {
-                scene.kit
-            } else {
-                crate::kit::Worn::default()
-            };
             riders.push(Posed {
                 bones: body::skinning(&self.rest_inverse, &joints).to_vec(),
-                slots: figure::rider_slots(&figure::Kit::new(pose.jersey, &kit)),
+                slots: roam::character::Dress::default().slots(),
                 lod,
             });
             if i == 0 {
@@ -1930,9 +1924,7 @@ impl GpuWorld {
                 shadow: &mut rider_shadow,
                 loose: &mut loose,
             };
-            scene
-                .roam
-                .place(&self.rest_inverse, &rp, &scene.kit, &mut posed);
+            scene.roam.place(&self.rest_inverse, &rp, &mut posed);
             own_centre = Some(rp(
                 scene.roam.at[0],
                 scene.roam.at[1] + if scene.roam.mounted { 1.3 } else { 0.9 },

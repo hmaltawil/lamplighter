@@ -5,7 +5,6 @@ use crate::gfx::roam::character::{Dress, Moves};
 use crate::gfx::roam::survey::Place;
 use crate::gfx::roam::wares::{self, Looks};
 use crate::gfx::roam::Mesh;
-use crate::kit::Worn;
 use crate::parts::{Person, Set};
 
 pub struct Who {
@@ -245,7 +244,6 @@ impl Trader {
                 ..Moves::default()
             },
             dress: &dress,
-            worn: Worn::default(),
             hat: true,
         });
     }

@@ -27,11 +27,11 @@ ap.add_argument("--clay", action="store_true")
 ap.add_argument("--wire", action="store_true")
 ap.add_argument("--pose", default="rest", help="one of poses.json's (the rider alone)")
 ap.add_argument("--poses", help="a file of the horse's and rider's bones (`write_gaits` in character.rs), and which: FILE:NAME")
-ap.add_argument("--raw", help="an .npz of pos and tri, drawn in clay beside the bike")
+ap.add_argument("--raw", help="an .npz of pos and tri, drawn in clay beside them")
 ap.add_argument("--coat", default="7a3f1c,17110e,a5683c,efe9df,1f4a50,d98a2b,6b3a1c,b98a4a,15100d,3a3026,000000,000000",
                 help="the horse's twelve slots (figure.rs, horse_slots)")
-ap.add_argument("--kit", default="e8204e,1f5fe0,17181b,e9eaec,-,e2e4e8,1d1e21,202226,4d5055,b4d418,1c2230,1a1511",
-                help="the rider's twelve slots (figure.rs, rider_slots)")
+ap.add_argument("--kit", default="1f4a50,d68c30,c8b48c,4a3a2a,5a3a22,4a2c1a,3a2212,b8401e,3a2416,b88f7a,4a6a58,000000",
+                help="the lamplighter's twelve slots (character.rs, Dress::slots)")
 A = ap.parse_args()
 
 # Where the camera is, what it looks at (forward, up, right), its lens (mm).

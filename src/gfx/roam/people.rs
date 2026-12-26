@@ -6,7 +6,6 @@ use super::super::mesh::{Joints, Mesh, MAT_GLOSS, MAT_LAMP, MAT_MATT, MAT_PAPER,
 use super::super::{countryside, japanese};
 use super::math::*;
 use super::{character, props, Someone};
-use crate::kit;
 use crate::parts::quests::story::{Dress, Hat, Thing};
 use std::f32::consts::{PI, TAU};
 
@@ -29,20 +28,27 @@ pub enum Held {
 
 /// The figure under someone's clothes, standing at `at` (east, up, north).
 pub fn figure(at: [f64; 3], joints: Joints, d: &Dress) -> Someone {
-    let byte = |v: f32| (v.max(0.0).powf(1.0 / 2.2) * 255.0).min(255.0) as u8;
+    let under = super::colour(d.sleeves);
+    // (Those who work in an apron do it in their shirt sleeves.)
+    let shirt = match d.apron {
+        Some(_) => under,
+        None => scale(d.coat, 0.94),
+    };
+    let own = character::Dress::default();
     Someone {
         at,
         joints,
-        shirt: d.coat,
-        worn: kit::Worn {
-            second: Some(d.sleeves),
-            helmet: d.coat.map(byte),
+        dress: character::Dress {
+            tunic: d.coat,
+            trim: d.trim,
+            shirt,
+            trousers: scale(under, 0.6),
+            scarf: None,
+            hair: d.hair.map(|h| h.0).or(d.beard).unwrap_or(own.hair),
             gloves: None,
-            socks: d.sleeves,
-            shoes: [62, 40, 26],
+            ..own
         },
         tall: d.tall,
-        bare: true,
     }
 }
 
@@ -156,9 +162,9 @@ pub fn dress(m: &mut Mesh, j: &Joints, d: &Dress, held: Held, time: f32, afar: b
         (0.30, 0.178, 0.162),
         (0.38, 0.184, 0.168),
         (0.44, 0.190, 0.164),
-        (0.49, 0.192, 0.150),
-        (0.525, 0.174, 0.126),
-        (0.555, 0.128, 0.098),
+        (0.49, 0.192, 0.162),
+        (0.525, 0.174, 0.146),
+        (0.555, 0.128, 0.114),
         (0.59, 0.078, 0.076),
     ];
     let coat = |i: usize, k: usize| -> V3 {
@@ -176,41 +182,6 @@ pub fn dress(m: &mut Mesh, j: &Joints, d: &Dress, held: Held, time: f32, afar: b
         )
     };
     skin(m, (n, BODY.len() - 1), false, coat, |_| d.coat);
-    // Sleeves, to the wrists, their cuffs turned back.
-    let sleeve = scale(d.coat, 0.94);
-    let cuffs = if afar { 7 } else { 11 };
-    for k in 0..2 {
-        let (a, b, c) = (j.shoulder[k], j.elbow[k], j.wrist[k]);
-        let (ab, bc) = (norm(sub(b, a)), norm(sub(c, b)));
-        let bend = norm(add(ab, bc));
-        let cuff = lerp(b, c, 0.93);
-        // Centre, which way it runs there, and how wide.
-        let rows = [
-            (add(a, scale(ab, -0.045)), ab, 0.035),
-            (add(a, scale(ab, -0.02)), ab, 0.066),
-            (add(a, scale(ab, 0.04)), ab, 0.079),
-            (lerp(a, b, 0.5), ab, 0.070),
-            (lerp(a, b, 0.9), norm(add(ab, scale(bend, 0.6))), 0.064),
-            (lerp(b, c, 0.1), norm(add(bc, scale(bend, 0.6))), 0.062),
-            (lerp(b, c, 0.55), bc, 0.060),
-            (lerp(b, c, 0.8), bc, 0.064),
-            (cuff, bc, 0.069),
-        ];
-        let at = |i: usize, r: usize| {
-            let (mid, along, wide) = rows[r];
-            let u = norm(cross(along, fwd));
-            let v = cross(along, u);
-            let (s, c) = (i as f32 / cuffs as f32 * TAU).sin_cos();
-            add(mid, add(scale(u, s * wide), scale(v, c * wide)))
-        };
-        skin(m, (cuffs, rows.len() - 1), false, at, |r| {
-            if r >= 7 {
-                d.trim
-            } else {
-                sleeve
-            }
-        });
-    }
     // A belt.
     for i in 0..n {
         let p = |i: usize| {
@@ -290,7 +261,7 @@ pub fn dress(m: &mut Mesh, j: &Joints, d: &Dress, held: Held, time: f32, afar: b
         let hang = v * v * (0.7 + 0.3 * c.max(0.0));
         let fold = 1.0 + 0.05 * v * (a * 6.0).sin();
         let wide = (0.066 + (0.215 * (reach / 0.27) + 0.02) * (v * PI * 0.5).sin()) * fold;
-        let deep = (0.064 + (0.125 * (reach / 0.27) + 0.012) * (v * PI * 0.5).sin()) * fold;
+        let deep = (0.078 + (0.125 * (reach / 0.27) + 0.012) * (v * PI * 0.5).sin()) * fold;
         add(
             add(
                 j.shoulders,

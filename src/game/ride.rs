@@ -11,6 +11,8 @@ const BESIDE: f64 = 3.4;
 /// How far ahead of its rider the horse's chest is: what is in the way stops
 /// that.
 const CHEST: f64 = 0.75;
+/// How tall a rider is on its back: it stops at a roof lower than this.
+const ASTRIDE: f64 = 2.45;
 /// Water it stands in, and water too deep for it.
 const WADES: f64 = 0.3;
 const DEEP: f64 = 0.8;
@@ -151,9 +153,9 @@ impl Game {
         let was = y.at;
         let front = [was[0] + s * ahead, was[1], was[2] + c * ahead];
         // (Turned into something as it stands, it is let out again.)
-        let room = !self.solids.stop(front, 0.42, 1.7);
+        let room = !self.solids.stop(front, 0.42, ASTRIDE);
         let start = if room { front } else { was };
-        let (to, hit) = self.slide(start, by, 0.42, 1.7);
+        let (to, hit) = self.slide(start, by, 0.42, ASTRIDE);
         self.you.at[0] += to[0] - start[0];
         self.you.at[2] += to[2] - start[2];
         // It takes what is low enough in its stride.
@@ -575,7 +577,6 @@ impl Game {
                 at,
                 moves: on,
                 dress: &dress,
-                worn: kit::Worn::default(),
                 hat: n % 3 != 2,
             });
         }
@@ -592,71 +593,97 @@ pub(super) struct Traveller {
     clothes: usize,
 }
 
-/// What travellers wear: tunic, shirt, trim, hat, and their horse's cloth.
-struct Wears([[u8; 3]; 5]);
+/// What travellers wear: tunic, shirt, trousers, trim, neckerchief, hat,
+/// their hair, and their horse's cloth.
+struct Wears([[u8; 3]; 8]);
 
 const TRAVELLING: [Wears; 7] = [
     Wears([
         [58, 70, 52],
         [150, 138, 112],
+        [74, 62, 48],
         [122, 92, 48],
+        [142, 118, 74],
         [92, 72, 44],
+        [62, 42, 28],
         [84, 42, 34],
     ]),
     Wears([
         [96, 52, 36],
         [172, 158, 130],
+        [58, 50, 44],
         [58, 44, 34],
+        [64, 78, 88],
         [120, 92, 52],
+        [140, 132, 122],
         [40, 58, 66],
     ]),
     Wears([
         [46, 56, 80],
         [140, 142, 146],
+        [66, 62, 60],
+        [150, 126, 82],
         [150, 126, 82],
         [70, 62, 54],
+        [34, 26, 24],
         [96, 74, 40],
     ]),
     Wears([
         [112, 84, 44],
         [160, 150, 126],
+        [62, 66, 58],
         [70, 50, 32],
+        [118, 52, 38],
         [132, 106, 62],
+        [128, 78, 40],
         [52, 66, 50],
     ]),
     Wears([
         [70, 44, 62],
         [168, 152, 138],
+        [70, 58, 54],
         [138, 112, 72],
+        [168, 152, 138],
         [86, 66, 46],
+        [46, 32, 26],
         [60, 52, 80],
     ]),
     Wears([
         [74, 74, 70],
         [150, 146, 132],
+        [54, 48, 44],
+        [110, 70, 40],
         [110, 70, 40],
         [104, 82, 50],
+        [170, 164, 156],
         [112, 60, 38],
     ]),
     Wears([
         [44, 72, 70],
         [158, 146, 118],
+        [80, 66, 48],
         [160, 118, 60],
+        [98, 42, 40],
         [116, 90, 52],
+        [30, 22, 20],
         [74, 40, 46],
     ]),
 ];
 
 impl Wears {
     fn dress(&self) -> (Dress, [u8; 3]) {
-        let [tunic, shirt, trim, hat, cloth] = self.0;
+        let [tunic, shirt, trousers, trim, scarf, hat, hair, cloth] = self.0;
         let c = roam::colour;
         let dress = Dress {
             tunic: c(tunic),
             shirt: c(shirt),
+            trousers: c(trousers),
             trim: c(trim),
+            scarf: Some(c(scarf)),
             hat: c(hat),
             band: c(trim),
+            hair: c(hair),
+            gloves: (hair[0] < 100).then_some(c([92, 64, 42])),
             ..Default::default()
         };
         (dress, cloth)
