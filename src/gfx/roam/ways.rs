@@ -409,23 +409,24 @@ fn style(land: usize) -> Style {
             tree: (SAKURA, 8.5, 1.35),
             avenue: &[(SAKURA, 7.5, 1.35), (MOMIJI, 5.5, 1.3)],
         },
+        // (The sixth land's own houses are to come: until then, the High
+        // Pass's.)
         _ => Style {
             houses: &[
-                (POD, 5.0, 3.6),
-                (POD_TALL, 4.6, 3.0),
-                (POD, 5.0, 3.6),
-                (POD_TALL, 4.6, 3.0),
+                (LOG_HOUSE, 8.2, 5.0),
+                (LOG_HOUSE, 8.2, 5.0),
+                (CHALET, 7.6, 5.0),
+                (HAY_HUT, 3.7, 2.6),
             ],
-            great: [(POD_TALL, 7.0, 4.6), (POD, 7.5, 5.4), (POD_TALL, 7.0, 4.6)],
-            paint: &[
-                [0.62, 0.42, 0.66],
-                [0.3, 0.58, 0.62],
-                [0.78, 0.52, 0.42],
-                [0.72, 0.68, 0.5],
+            great: [
+                (LOG_HOUSE, 8.2, 5.0),
+                (CHALET, 7.6, 5.0),
+                (LOG_HOUSE, 8.2, 5.0),
             ],
-            lamp: STALK_LAMP,
-            tree: (BELL, 11.0, 0.8),
-            avenue: &[(CLOCK, 8.0, 0.7), (BELL, 9.0, 0.8)],
+            paint: &[[0.27, 0.2, 0.14], [0.2, 0.17, 0.14], [0.31, 0.24, 0.17]],
+            lamp: LAMP_POST,
+            tree: (PINE, 13.0, 0.42),
+            avenue: &[(BIRCH, 8.0, 0.55)],
         },
     }
 }
@@ -642,7 +643,7 @@ fn village(geo: &RouteGeo, land: usize, k: usize, name: &str, st: &Style, out: &
             // (The last places in the smaller villages are left open.)
             let empty = row == 1 && k > 0 && s * b > 0.0 && b > 0.0;
             let mut what = st.houses[(i * 3 + k) % st.houses.len()];
-            if row == 0 && what.1 < 5.0 && land != 5 {
+            if row == 0 && what.1 < 5.0 {
                 what = st.houses[0];
             }
             if !empty {
@@ -733,7 +734,6 @@ fn tree_tint(land: usize, kind: usize, a: f64) -> [f32; 3] {
     match land {
         0 if kind == t::MAPLE => [1.1 * s, s, 0.8 * s],
         1 => super::super::lakeside::autumn(kind, a as f32, 1.0 - a as f32).unwrap_or([s; 3]),
-        5 => super::super::otherworld::grove_tint(a as f32),
         _ => [s, s, 0.94 * s],
     }
 }

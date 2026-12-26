@@ -160,7 +160,7 @@ impl From<(u32, u32, [f32; 3], [f32; 3])> for Tile {
 pub const INSTANCE_STRIDE: usize = 9;
 
 /// Kinds of scattered object, indexing [`TerrainData::instances`].
-pub const KINDS: usize = 84;
+pub const KINDS: usize = 81;
 pub const PINE: usize = 0;
 pub const BROADLEAF: usize = 1;
 pub const ROCK: usize = 2;
@@ -243,9 +243,6 @@ pub const CRATES: usize = 77;
 pub const CART: usize = 78;
 pub const RAIL: usize = 79;
 pub const NOTICE: usize = 80;
-pub const POD: usize = 81;
-pub const POD_TALL: usize = 82;
-pub const STALK_LAMP: usize = 83;
 
 /// The farmland's houses.
 const FARM_HOUSES: [usize; 3] = [COTTAGE, BRICK_HOUSE, INN];
@@ -482,9 +479,6 @@ pub const OBJECTS: [ObjectKind; KINDS] = {
         small(2.6, crafts::cart),
         small(2.2, crafts::rail),
         small(1.8, crafts::notice),
-        kind(Group::Building, Reach::Scaled(8.0), crafts::pod),
-        kind(Group::Building, Reach::Scaled(10.0), crafts::pod_tall),
-        kind(Group::Building, Reach::Scaled(3.6), crafts::stalk_lamp),
     ]
 };
 
