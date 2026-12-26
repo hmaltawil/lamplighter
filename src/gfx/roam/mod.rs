@@ -5,7 +5,11 @@
 pub mod bones;
 pub mod bridge;
 pub mod character;
+pub mod courses;
 pub mod crafts;
+pub mod finds;
+pub mod gloom;
+pub mod hoard;
 pub mod horse;
 pub mod props;
 pub mod survey;

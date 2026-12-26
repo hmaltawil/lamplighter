@@ -1,6 +1,7 @@
 //! Where a land's beacons stand: worked out from the land itself, by the
 //! worker that builds it, so each is somewhere worth going.
 
+use super::hoard::{self, Hoard};
 use super::terrain::RouteGeo;
 use super::ways::{Lane, Sign, Village};
 use crate::route::Route;
@@ -61,6 +62,10 @@ pub struct Plan {
     pub wisps: Vec<Place>,
     #[serde(default)]
     pub places: Places,
+    #[serde(default)]
+    pub dares: super::courses::Dares,
+    #[serde(default)]
+    pub hoard: Hoard,
     /// The branch roads (the first three are the villages' streets), the
     /// villages, the signposts, and where lamps stand (east and north).
     #[serde(default)]
@@ -73,23 +78,23 @@ pub struct Plan {
     pub lamps: Vec<[f64; 2]>,
 }
 
-struct Land {
-    geo: RouteGeo,
+pub(super) struct Land {
+    pub(super) geo: RouteGeo,
 }
 
 impl Land {
-    fn h(&self, x: f64, z: f64) -> f64 {
+    pub(super) fn h(&self, x: f64, z: f64) -> f64 {
         self.geo.sample(x, z).h
     }
     /// How far under water (x, z) is; below nought on dry land.
-    fn depth(&self, x: f64, z: f64) -> f64 {
+    pub(super) fn depth(&self, x: f64, z: f64) -> f64 {
         self.geo.water_level.map_or(-1e3, |w| w - self.h(x, z))
     }
-    fn dry(&self, x: f64, z: f64) -> bool {
+    pub(super) fn dry(&self, x: f64, z: f64) -> bool {
         self.depth(x, z) < -0.7
     }
     /// The steepest the ground is round (x, z), metres per metre.
-    fn steep(&self, x: f64, z: f64, r: f64) -> f64 {
+    pub(super) fn steep(&self, x: f64, z: f64, r: f64) -> f64 {
         let h = self.h(x, z);
         (0..8)
             .map(|k| {
@@ -98,8 +103,17 @@ impl Land {
             })
             .fold(0.0, f64::max)
     }
-    fn on(&self, x: f64, z: f64) -> Place {
+    pub(super) fn on(&self, x: f64, z: f64) -> Place {
         [x, self.h(x, z), z]
+    }
+    /// The top of the land, or of the water over it.
+    pub(super) fn over(&self, x: f64, z: f64) -> f64 {
+        self.h(x, z).max(self.geo.water_level.unwrap_or(f64::MIN))
+    }
+    pub(super) fn wooded(&self, x: f64, z: f64) -> bool {
+        [(0.0, 0.0), (9.0, 0.0), (-9.0, 0.0), (0.0, 9.0), (0.0, -9.0)]
+            .iter()
+            .any(|d| self.geo.sample(x + d.0, z + d.1).forest > 0.15)
     }
 }
 
@@ -394,20 +408,26 @@ pub fn plan(route: &Route, from: f64) -> Plan {
         }
     }
 
-    Plan {
+    let dares = super::courses::lay(&land, route, from, &beacons, afloat, &places);
+    let mut plan = Plan {
         start,
         heading: p.heading,
         beacons,
+        dares,
         afloat,
         rings,
         ember,
         wisps,
         places,
-        lanes: std::mem::take(&mut land.geo.ways.lanes),
+        lanes: geo.ways.lanes.clone(),
         villages: laid.villages,
         signs: laid.signs,
-        lamps: std::mem::take(&mut land.geo.ways.lamps),
-    }
+        lamps: geo.ways.lamps.clone(),
+        hoard: Hoard::default(),
+    };
+    // (Last, so what is hidden keeps clear of all the rest.)
+    plan.hoard = hoard::hoard(geo, route, from, &plan);
+    plan
 }
 
 /// Across the map, and how many squares a side.

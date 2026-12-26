@@ -1,7 +1,7 @@
 // The sounds of the place come from the game's own mixer (a worker makes
 // them); footsteps, hooves, chimes and music are made here.
 const Sound = (() => {
-  let ctx, place, music, fx, noise, worker, next = 0, due = false, voices = 0, root = 0, bar = 0, beat = 0;
+  let ctx, place, music, fx, noise, worker, next = 0, due = false, voices = 0, dread = 0, root = 0, bar = 0, beat = 0;
   let levels = { sound: 0.7, music: 0.5 };
   const SCALE = [0, 2, 4, 7, 9];
   const hz = n => 220 * 2 ** (n / 12);
@@ -72,7 +72,35 @@ const Sound = (() => {
       tone(hz(root - 24), t, 2.6, 0.32, { rise: 0.1 });
     },
     note: t => { hush(t, 0.22, 0.13, 3200, 4600, 1.2, 0.05); bell(hz(note(9)), t + 0.12, 0.08); },
+    // Things found: what is common, what is not, and what seldom is.
+    pick0: t => { hush(t, 0.12, 0.12, 2200, 3600, 0.8, 0.03); bell(hz(note(9)), t + 0.05, 0.05); },
+    pick1: t => { hush(t, 0.12, 0.12, 2200, 3600, 0.8, 0.03); bell(hz(note(9)), t + 0.05, 0.06); bell(hz(note(11)), t + 0.14, 0.06); },
+    pick2: t => [7, 9, 11, 14].forEach((k, i) => bell(hz(note(k)), t + i * 0.08, 0.08)),
+    chest: t => { tone(150, t, 0.5, 0.1, { type: "triangle", slide: 270, rise: 0.12 }); hush(t, 0.12, 0.3, 420, 260); hush(t + 0.45, 0.16, 0.25, 500, 240); [2, 4, 7, 9].forEach((k, i) => bell(hz(note(k + 3)), t + 0.5 + i * 0.1, 0.11)); },
+    dig: t => { [0, 0.24, 0.5].forEach(d => { hush(t + d, 0.2, 0.3, 900, 280, 0.7, 0.03); tone(85, t + d + 0.03, 0.1, 0.2, { slide: 50 }); }); kinds.chest(t + 0.55); },
+    treasure: t => { tone(hz(note(2) - 12), t, 2.8, 0.16, { rise: 0.3 }); [4, 6, 8, 9, 11, 14].forEach((k, i) => bell(hz(note(k)), t + i * 0.15, 0.13)); },
+    made: t => { [0, 0.17, 0.31].forEach(d => hush(t + d, 0.06, 0.2, 1300, 700, 1.4)); bell(hz(note(7)), t + 0.45, 0.1); },
     out: t => { hush(t, 0.7, 0.25, 2400, 500, 0.8); tone(hz(note(2)), t, 0.8, 0.1, { slide: hz(note(-1)) }); },
+    // The dark, and the trials (src/dares).
+    beam: t => { hush(t, 0.5, 0.16, 500, 2600, 0.8, 0.08); tone(hz(note(5)), t, 0.9, 0.06, { rise: 0.1 }); },
+    flare: t => { hush(t, 0.6, 0.5, 300, 3200, 0.6, 0.02); [5, 7, 9].forEach((k, i) => bell(hz(note(k)), t + i * 0.03, 0.07)); tone(110, t, 0.4, 0.3, { slide: 55 }); },
+    dull: t => tone(140, t, 0.16, 0.14, { type: "triangle", slide: 95 }),
+    hurt: t => { hush(t, 0.35, 0.34, 900, 180); tone(hz(root - 12), t, 0.5, 0.2, { type: "triangle", slide: hz(root - 19) }); },
+    hiss: t => hush(t, 0.85, 0.16, 5200, 2400, 1.6, 0.5),
+    flit: t => { for (let i = 0; i < 6; i++) hush(t + i * 0.055, 0.04, 0.09, 2300, 1700, 1.4); },
+    groan: t => { tone(r(66, 76), t, 1.3, 0.26, { type: "sawtooth", rise: 0.5, slide: 48 }); hush(t, 1.2, 0.12, 260, 130, 1.5, 0.5); },
+    toll: t => { tone(82, t, 1.6, 0.34, { slide: 62 }); tone(82 * 2.76, t, 0.7, 0.07); hush(t, 0.5, 0.3, 300, 90); },
+    grasp: t => { hush(t, 0.5, 0.4, 180, 900, 0.8, 0.03); tone(70, t, 0.4, 0.3, { slide: 120 }); },
+    throw: t => hush(t, 0.6, 0.36, 1200, 260, 1, 0.05),
+    burst: t => { hush(t, 0.4, 0.3, 1500, 4000, 0.8); bell(hz(note(8)), t, 0.08); },
+    release: t => [4, 6, 8, 10].forEach((k, i) => bell(hz(note(k)), t + i * 0.06, 0.075)),
+    thief: t => [9, 8, 9, 6].forEach((k, i) => tone(hz(note(k)), t + i * 0.08, 0.09, 0.09, { type: "triangle" })),
+    count: t => bell(hz(note(4)), t, 0.13),
+    go: t => { bell(hz(note(9)), t, 0.18); hush(t, 0.3, 0.2, 700, 2000); },
+    medal: t => [2, 4, 5, 7, 9, 12].forEach((k, i) => bell(hz(note(k)), t + i * 0.1, 0.13)),
+    great: t => { tone(hz(root - 31), t, 4.5, 0.4, { type: "sawtooth", rise: 1.4 }); tone(hz(root - 24.9), t + 0.4, 4, 0.18, { type: "sawtooth", rise: 1.6 }); hush(t, 3.6, 0.4, 120, 420, 0.7, 1.6); },
+    torn: t => { hush(t, 1.1, 0.45, 3600, 500, 0.7, 0.02); [3, 5, 7].forEach((k, i) => bell(hz(note(k)), t + 0.1 + i * 0.09, 0.13)); },
+    ended: t => { hush(t, 3.5, 0.34, 240, 2600, 0.6, 1.2); [0, 2, 4, 5, 7, 9, 10, 12].forEach((k, i) => bell(hz(note(k)), t + 0.6 + i * 0.28, 0.13)); tone(hz(root - 24), t + 0.4, 5, 0.3, { rise: 1.5 }); },
   };
   // Leather.
   function creak(t, vol) {
@@ -107,7 +135,11 @@ const Sound = (() => {
     if (!ctx || ctx.state !== "running") return;
     const t = ctx.currentTime + 0.01, m = /^(ring|wisp)(\d+)$/.exec(name);
     if (m) bell(hz(note(+m[2] + (m[1] === "ring" ? 4 : 2))), t, 0.16);
-    else if (name.startsWith("hoof-")) {
+    else if (/^hum\d$/.test(name)) {
+      // Something hidden, a long way off (0) or close by (4).
+      const n = +name[3];
+      tone(hz(note(5 + n)), t, 1.5, 0.018 + 0.012 * n, { rise: 0.35 }); tone(hz(note(5 + n)) * 1.003, t, 1.5, 0.016 + 0.01 * n, { rise: 0.4 });
+    } else if (name.startsWith("hoof-")) {
       const [, on, v] = name.split("-");
       // (Those of one frame are spread over it.)
       trod = Math.max(t, trod + r(0.03, 0.05));
@@ -122,6 +154,11 @@ const Sound = (() => {
     if (bar < now) { bar = now + 0.1; }
     while (bar < now + 1.5) {
       const c = CHORDS[Math.floor(beat / 8) % 4], b = beat % 8;
+      if (dread) {
+        // A low pulse under it while the dark is near; quicker for the great.
+        for (let i = 0; i < dread; i++) tone(hz(root - 24 + (b === 6 ? 1 : 0)), bar + i * 0.41, 0.38, 0.17, { type: "triangle", to: music, slide: hz(root - 26) });
+        if (dread > 1 && b % 4 === 0) tone(hz(root - 17 + (b ? 1 : 0)), bar, 3.2, 0.035, { type: "sawtooth", to: music, rise: 0.9 });
+      }
       if (b === 0) {
         c.slice(0, voices >= 2 ? 3 : 2).forEach(k => {
           for (const d of [-0.05, 0.06]) tone(hz(note(k) - 12 + d), bar, 7.6, 0.045, { type: "triangle", to: music, rise: 2.2 });
@@ -158,6 +195,6 @@ const Sound = (() => {
     start, volume, play, tick, got,
     hush: () => ctx?.suspend?.().catch(() => {}),
     wake: () => ctx?.resume?.().catch(() => {}),
-    set worker(w) { worker = w; }, set voices(v) { voices = v; }, set land(k) { root = [0, -2, 3, -4, 1, -5][k]; beat = 0; },
+    set worker(w) { worker = w; }, set voices(v) { voices = v; }, set dread(v) { dread = v; }, set land(k) { root = [0, -2, 3, -4, 1, -5][k]; beat = 0; },
   };
 })();

@@ -58,6 +58,24 @@ const fn supply(id: &'static str, name: &'static str, says: &'static str, worth:
     }
 }
 
+/// Kept for its own sake: never sold.
+const fn curio(
+    id: &'static str,
+    name: &'static str,
+    says: &'static str,
+    land: Option<usize>,
+) -> Item {
+    Item {
+        id,
+        name,
+        says,
+        sort: Sort::Curio,
+        worth: 0,
+        land,
+        rare: 2,
+    }
+}
+
 /// What every part may count on: three things to a land, and supplies. A
 /// part's own items go in its own list below.
 pub const COMMON: &[Item] = &[
@@ -147,15 +165,15 @@ pub const COMMON: &[Item] = &[
         (4, 2, 22),
     ),
     stuff(
-        "bellseed",
-        "Bell seed",
-        "Rings if you forget it is in your pocket.",
+        "birchbark",
+        "Birch bark",
+        "Takes a flame wet, and a letter dry.",
         (5, 0, 4),
     ),
     stuff(
-        "splinter",
-        "Singing splinter",
-        "Holds one note, and means it.",
+        "antler",
+        "Shed antler",
+        "Put down on purpose. There will be another next year.",
         (5, 1, 9),
     ),
     stuff(
@@ -181,8 +199,366 @@ pub const COMMON: &[Item] = &[
 /// Items that belong to one part, each list kept by its own thread of work.
 pub const SHOPS: &[Item] = &[];
 pub const QUESTS: &[Item] = &[];
-pub const FINDS: &[Item] = &[];
-pub const DARES: &[Item] = &[];
+pub const FINDS: &[Item] = &[
+    supply(
+        "gust",
+        "Bottled gust",
+        "Pull the cork and hold on to your hat. It throws you up as high as a steeple.",
+        6,
+    ),
+    supply(
+        "needle",
+        "Straw needle",
+        "Hang it from its thread and it leans towards whatever is hidden nearest.",
+        6,
+    ),
+    supply(
+        "cake",
+        "Linden cake",
+        "Honey and patience. For a while you gather two of everything.",
+        8,
+    ),
+    curio(
+        "spoon",
+        "Miller's spoon",
+        "Worn thin on one side. He was left-handed.",
+        Some(0),
+    ),
+    curio(
+        "weathercock",
+        "Weathercock",
+        "Came down in the great gale and has pointed at the ground ever since.",
+        Some(0),
+    ),
+    curio(
+        "handbell",
+        "Harvest bell",
+        "Rung once a year, for supper. People came from four fields away.",
+        Some(0),
+    ),
+    curio(
+        "owljug",
+        "Owl jug",
+        "Pours well. Watches you do it.",
+        Some(0),
+    ),
+    curio(
+        "millstone",
+        "Small millstone",
+        "The apprentice's first. It has never ground anything but time.",
+        Some(0),
+    ),
+    curio(
+        "goldear",
+        "Golden ear",
+        "The last ear of the last good harvest. It turned, as they do, and then kept going.",
+        Some(0),
+    ),
+    curio(
+        "goblet",
+        "Hall goblet",
+        "There is a tide mark inside it.",
+        Some(1),
+    ),
+    curio(
+        "oldkey",
+        "Drowned key",
+        "The door it opens is forty feet down, and open.",
+        Some(1),
+    ),
+    curio(
+        "swan",
+        "Pewter swan",
+        "One of a pair. The other is still looking.",
+        Some(1),
+    ),
+    curio(
+        "signet",
+        "Signet ring",
+        "It seals letters with a small wave.",
+        Some(1),
+    ),
+    curio(
+        "mirror",
+        "Hand mirror",
+        "Shows you as you were a moment ago.",
+        Some(1),
+    ),
+    curio(
+        "lakecrown",
+        "Lake king's crown",
+        "He took it off to swim.",
+        Some(1),
+    ),
+    curio(
+        "cowbell",
+        "Lead cow's bell",
+        "A low C. The whole herd would follow it over the pass.",
+        Some(2),
+    ),
+    curio(
+        "marmot",
+        "Whittled marmot",
+        "One winter, one knife, one marmot.",
+        Some(2),
+    ),
+    curio("alphorn", "Short alphorn", "For short valleys.", Some(2)),
+    curio(
+        "frostflask",
+        "Flask of first frost",
+        "Do not open it near the washing.",
+        Some(2),
+    ),
+    curio(
+        "cuckoo",
+        "Cuckoo clock",
+        "The cuckoo has gone over the border. The clock is still right.",
+        Some(2),
+    ),
+    curio(
+        "summitstar",
+        "Summit star",
+        "It was on top. Somebody had to put it there, and nobody says who.",
+        Some(2),
+    ),
+    curio(
+        "bottleship",
+        "Ship in a bottle",
+        "She was built there, and has never minded.",
+        Some(3),
+    ),
+    curio(
+        "spyglass",
+        "Keeper's spyglass",
+        "Set to the distance of one particular window.",
+        Some(3),
+    ),
+    curio(
+        "spiral",
+        "Spiral shell",
+        "Hold it to your ear. It is asking who is there.",
+        Some(3),
+    ),
+    curio(
+        "compass",
+        "Stubborn compass",
+        "Points home. Not yours.",
+        Some(3),
+    ),
+    curio(
+        "anchor",
+        "Little anchor",
+        "Kept a rowing boat in its place for thirty years.",
+        Some(3),
+    ),
+    curio(
+        "firstlens",
+        "First lens",
+        "The lighthouse saw by this before it had its big one.",
+        Some(3),
+    ),
+    curio(
+        "teabowl",
+        "Mended bowl",
+        "Broken once, and better for it.",
+        Some(4),
+    ),
+    curio(
+        "fan",
+        "Folding fan",
+        "Opens like a hand of cards that has already won.",
+        Some(4),
+    ),
+    curio(
+        "papercrane",
+        "Paper crane",
+        "Number nine hundred and ninety-nine.",
+        Some(4),
+    ),
+    curio(
+        "spintop",
+        "Spinning top",
+        "Still going when it was put away.",
+        Some(4),
+    ),
+    curio(
+        "foxmask",
+        "Fox mask",
+        "For the festival. The fox wore one of a person.",
+        Some(4),
+    ),
+    curio(
+        "goldkoi",
+        "Golden koi",
+        "Swam up the falls, as in the story. This is what the story leaves out.",
+        Some(4),
+    ),
+    curio(
+        "horncup",
+        "Horn cup",
+        "It cannot be put down until it is empty. That was the idea.",
+        Some(5),
+    ),
+    curio(
+        "boneskate",
+        "Bone skate",
+        "One of two. The other got across.",
+        Some(5),
+    ),
+    curio(
+        "runestick",
+        "Rune stick",
+        "It says: gone for firewood, back soon.",
+        Some(5),
+    ),
+    curio(
+        "brooch",
+        "Silver brooch",
+        "Held a cloak shut through a hundred winters, and one wedding.",
+        Some(5),
+    ),
+    curio(
+        "sledgebell",
+        "Sledge bell",
+        "Rung so that you would know who was coming, and put the pot on.",
+        Some(5),
+    ),
+    curio(
+        "northjar",
+        "Jar of northern light",
+        "Somebody held it up at the right moment and was quick with the lid.",
+        Some(5),
+    ),
+    curio(
+        "keep_vale",
+        "Miller's thumb",
+        "A miller could tell good corn by touch. Now and then your hands come back with two.",
+        Some(0),
+    ),
+    curio(
+        "keep_lake",
+        "Swan feather pennant",
+        "Your boat goes quicker, and holds its neck up.",
+        Some(1),
+    ),
+    curio(
+        "keep_pass",
+        "Herder's staff",
+        "Slopes argue less with someone who carries one.",
+        Some(2),
+    ),
+    curio(
+        "keep_coast",
+        "Keeper's wick",
+        "Trimmed the way the lighthouse has it. Your lantern shines further.",
+        Some(3),
+    ),
+    curio(
+        "keep_sakura",
+        "Silk streamer",
+        "Tied to the glider, it finds the wind. You hold one gust more.",
+        Some(4),
+    ),
+    curio(
+        "keep_winter",
+        "Reindeer bell",
+        "It hears hidden things before you do.",
+        Some(5),
+    ),
+    curio(
+        "pin",
+        "Feather pin",
+        "Your sail comes down more slowly for it.",
+        None,
+    ),
+    curio(
+        "whistle",
+        "Acorn whistle",
+        "Two notes. The horse knows the second one means oats.",
+        None,
+    ),
+    curio(
+        "cord",
+        "Frost cord",
+        "Round a carried flame it burns slow and even.",
+        None,
+    ),
+    curio(
+        "glasseye",
+        "Glass eye",
+        "Look through it and hidden things hum a little louder.",
+        None,
+    ),
+    curio(
+        "button",
+        "Amber button",
+        "It has some light of its own to lend the lantern.",
+        None,
+    ),
+    curio(
+        "hook",
+        "Jade hook",
+        "What you reach for comes the last inch by itself.",
+        None,
+    ),
+    curio(
+        "clasp",
+        "Star clasp",
+        "The wind comes back to you sooner.",
+        None,
+    ),
+];
+pub const DARES: &[Item] = &[
+    keepsake(
+        "murkstraw",
+        "Straw from Old Murk",
+        "It went back to being a hat. This was left over.",
+        0,
+    ),
+    keepsake(
+        "clapper",
+        "Clapper of the Drowned Bell",
+        "It says nothing now, and seems the happier for it.",
+        1,
+    ),
+    keepsake(
+        "hornring",
+        "Ring from the Lost Herder's horn",
+        "One for every winter it was out looking.",
+        2,
+    ),
+    keepsake(
+        "falselight",
+        "The Wrecker's glass",
+        "Green, and cold. Good for looking at the sun through.",
+        3,
+    ),
+    keepsake(
+        "mothwing",
+        "Scrap of the Paper Moth",
+        "Somebody had written on it, once: come home before dark.",
+        4,
+    ),
+    keepsake(
+        "nightthread",
+        "Thread of the Long Night",
+        "Black, until you hold it up. Then there are stars in it.",
+        5,
+    ),
+];
+
+/// Left by the great ones: not for selling.
+const fn keepsake(id: &'static str, name: &'static str, says: &'static str, land: usize) -> Item {
+    Item {
+        id,
+        name,
+        says,
+        sort: Sort::Curio,
+        worth: 0,
+        land: Some(land),
+        rare: 2,
+    }
+}
 
 pub fn all() -> impl Iterator<Item = &'static Item> {
     COMMON

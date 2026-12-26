@@ -53,7 +53,6 @@ impl Game {
 
     /// Something at `from` frightens the horse: under a rider it shies away
     /// and runs a few lengths, unless it is turned.
-    #[allow(dead_code)]
     pub(super) fn spook(&mut self, from: [f64; 3]) {
         if self.riding() && self.steed.fright <= 0.0 {
             self.steed.fright = 1.6;

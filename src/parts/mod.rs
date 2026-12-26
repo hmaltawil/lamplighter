@@ -8,7 +8,7 @@ use crate::gfx::roam::survey::Place;
 use crate::gfx::roam::{Mesh, Someone};
 use serde_json::Value;
 
-mod dares;
+pub mod dares;
 mod finds;
 mod quests;
 mod shops;

@@ -162,6 +162,27 @@ and `game.ranks` what there is, `game.lacks(work)` why not yet,
 `.shelf`, `.do` and `.meter` from `style.css` where they fit. The world stands
 still while a leaf is open.
 
+## Dares and the dark
+
+- **Trials** (`courses.rs` lays them out, `trials.rs` times them): in each
+  land one by glider, one on horseback along a lane, and one by boat, or on
+  foot where there is no water. Gold is a clean run with nothing made better.
+- **Shades** keep every beacon but the first dark after nightfall until the
+  lantern's light lets them go, and find you on the way at dusk and by night.
+  None come within 75 m of a village's middle or 55 m of a lit beacon.
+- **[Q]**: a tap bursts the light round you, holding it throws a beam. Both
+  spend light. What the lantern is made better with (`Stat::Light`, `Shine`)
+  makes both stronger.
+- **The great ones**: once six beacons burn, one stands on its own ground
+  (`Dares::arena`). It never puts the light out for good: near nothing, it lets
+  you be. The first three can be seen off with nothing bought; the later ones
+  want a better lantern.
+- `Here` has for this: `using`, `keep_dark`, `throw_light`, `benight`,
+  `stand_back`, `press`, `set_off`, `havens`.
+- `node tools/play/dares.js 0 3` runs the trials, drives off shades and meets
+  the great one by itself, and says how each went (`WORKS='{"lantern":2}'`
+  with what is made better, `ONLY=trials` for a part of it).
+
 ## Whose files
 
 One owner each, so branches merge cleanly. Others may add a line or two where

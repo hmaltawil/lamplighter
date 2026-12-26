@@ -7,11 +7,15 @@ await P.evaluate(()=>{const c=stage.canvas;stage.play.blind(true);
  window.dir=b=>{const t=stage.told;return Math.atan2(b[0]-t.at[0],b[2]-t.at[1])};
  window.walk=async(b,near,max,o={})=>{let t0=0,stuck=0,last=dist(b),jumps=0,side=0;for(;t0<max&&dist(b)>near;t0+=D){let a=dir(b)+(side>0?1.2*(jumps%2?1:-1):0);side-=D;const v=wrap(a-stage.told.view);let j=0;stuck+=D;if(stuck>2){if(last-dist(b)<1.5){j=1;jumps++;side=jumps>1?1.5:0}stuck=0;last=dist(b)}
    await step([Math.sin(v),Math.cos(v),0,0,j,1,0,0])}return {s:Math.round(t0),left:Math.round(dist(b)),jumps,way:stage.told.way}};
- window.act=async()=>{await step([0,0,0,0,0,0,0,0]);const p=stage.told.prompt;await step([0,0,0,0,0,0,1,0]);await step([0,0,0,0,0,0,0,0]);const e=evs.splice(0);return p+' -> '+[...new Set(e)].join(' ')};
+ // Shades keep a beacon dark: throw light at them until they go.
+ window.drive=async b=>{let t=0;const still=()=>step([0,0,0,0,0,0,0,0,0]);if(b&&stage.told.way==='glide'){await step([0,0,0,0,1,0,0,0,0]);for(let i=0;i<60&&stage.told.way==='glide'||i<20;i++)await still()}
+  for(;t<60;t+=D){await still();const n=stage.told.parts.dares?.near,far=!n||dist([n[0],0,n[1]])>24;if(far){if(!b||!stage.told.prompt?.startsWith('Too dark')&&dist(b)<4)break;t+=(await walk(b,3,20)).s+D;if(!stage.told.prompt?.startsWith('Too dark'))break;continue}
+   const a=[n[0],0,n[1]],v=dir(a)-stage.told.view,w=[0,0,lk(v),0,0,0,0,0,0];if(dist(a)<12)w[8]=1;else{w[0]=Math.sin(v);w[1]=Math.cos(v);w[2]=0}for(let i=0;i<3;i++){await step(w);w[2]=0}}return t};
+ window.act=async(b)=>{await step([0,0,0,0,0,0,0,0]);if(await drive(b)&&b)await walk(b,3.5,60);await step([0,0,0,0,0,0,0,0]);const p=stage.told.prompt;await step([0,0,0,0,0,0,1,0]);await step([0,0,0,0,0,0,0,0]);const e=evs.splice(0);return p+' -> '+[...new Set(e)].join(' ')};
  window.lk=wrap;
 });
 const E=(f,...a)=>P.evaluate(f,...a);const plan=await E(()=>stage.plan);
-const go=async(k,near=4,max=240)=>console.log(' beacon',k,JSON.stringify(await E(([b,n,m])=>walk(b,n,m),[plan.beacons[k],near,max])),await E(()=>act()));
+const go=async(k,near=4,max=240)=>{await E(async([b,m])=>{if(stage.told.way!=='glide'){await walk(b,16,m);await drive()}},[plan.beacons[k],max]);console.log(' beacon',k,JSON.stringify(await E(([b,n,m])=>walk(b,n,m),[plan.beacons[k],near,max])),await E(b=>act(b),plan.beacons[k]))};
 await go(0);await go(1);
 // the rings
 if(plan.rings.length){const r=await E(async()=>{const R=stage.plan.rings,B=stage.plan.beacons;const log=[];
