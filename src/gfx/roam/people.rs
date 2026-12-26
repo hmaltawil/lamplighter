@@ -162,9 +162,9 @@ pub fn dress(m: &mut Mesh, j: &Joints, d: &Dress, held: Held, time: f32, afar: b
         (0.30, 0.178, 0.162),
         (0.38, 0.184, 0.168),
         (0.44, 0.190, 0.164),
-        (0.49, 0.192, 0.150),
-        (0.525, 0.174, 0.126),
-        (0.555, 0.128, 0.098),
+        (0.49, 0.192, 0.162),
+        (0.525, 0.174, 0.146),
+        (0.555, 0.128, 0.114),
         (0.59, 0.078, 0.076),
     ];
     let coat = |i: usize, k: usize| -> V3 {
@@ -261,7 +261,7 @@ pub fn dress(m: &mut Mesh, j: &Joints, d: &Dress, held: Held, time: f32, afar: b
         let hang = v * v * (0.7 + 0.3 * c.max(0.0));
         let fold = 1.0 + 0.05 * v * (a * 6.0).sin();
         let wide = (0.066 + (0.215 * (reach / 0.27) + 0.02) * (v * PI * 0.5).sin()) * fold;
-        let deep = (0.064 + (0.125 * (reach / 0.27) + 0.012) * (v * PI * 0.5).sin()) * fold;
+        let deep = (0.078 + (0.125 * (reach / 0.27) + 0.012) * (v * PI * 0.5).sin()) * fold;
         add(
             add(
                 j.shoulders,
