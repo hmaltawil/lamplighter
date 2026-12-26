@@ -44,7 +44,7 @@ const PLACES: [[&[(Likes, f64)]; MATERIALS]; 6] = [
         &[(Woods, 0.05), (Crags, 0.05), (Anywhere, 0.006)],
     ],
     [
-        &[(Shore, 0.50), (Open, 0.12), (Anywhere, 0.05)],
+        &[(Shore, 0.50), (Open, 0.26), (Anywhere, 0.14)],
         &[(
             By(&[
                 t::LINDEN,
@@ -59,12 +59,12 @@ const PLACES: [[&[(Likes, f64)]; MATERIALS]; 6] = [
         &[(Shallows, 0.14), (Anywhere, 0.004)],
     ],
     [
-        &[(By(&[t::LARCH, t::PINE]), 0.30), (Anywhere, 0.05)],
+        &[(By(&[t::LARCH, t::PINE]), 0.30), (Anywhere, 0.12)],
         &[(By(&[t::ROCK]), 0.30), (Crags, 0.10)],
         &[(Crags, 0.10), (Anywhere, 0.006)],
     ],
     [
-        &[(Shore, 0.35), (Open, 0.14), (Anywhere, 0.05)],
+        &[(Shore, 0.40), (Open, 0.28), (Anywhere, 0.14)],
         &[(Shore, 0.25), (Shallows, 0.20), (Anywhere, 0.03)],
         &[
             (By(&[t::UMBRELLA, t::CYPRESS]), 0.05),
@@ -73,12 +73,16 @@ const PLACES: [[&[(Likes, f64)]; MATERIALS]; 6] = [
         ],
     ],
     [
-        &[(By(&[t::SAKURA]), 0.50), (Open, 0.10), (Anywhere, 0.05)],
-        &[(By(&[t::BAMBOO, t::SUGI]), 0.26), (Woods, 0.12)],
+        &[(By(&[t::SAKURA]), 0.50), (Open, 0.24), (Anywhere, 0.12)],
+        &[
+            (By(&[t::BAMBOO, t::SUGI]), 0.26),
+            (Woods, 0.12),
+            (Anywhere, 0.03),
+        ],
         &[(Shore, 0.10), (Shallows, 0.08), (Anywhere, 0.004)],
     ],
     [
-        &[(By(&[t::BIRCH]), 0.40), (Woods, 0.10), (Anywhere, 0.06)],
+        &[(By(&[t::BIRCH]), 0.40), (Woods, 0.18), (Anywhere, 0.16)],
         &[(Open, 0.09), (Woods, 0.09), (Anywhere, 0.03)],
         &[(Crags, 0.05), (Open, 0.014), (Anywhere, 0.006)],
     ],

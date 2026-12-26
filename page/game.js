@@ -307,6 +307,9 @@
     Parts.each("tell", id => [t.parts[id], t]);
     put("most", Math.round(t.holds_gusts), v => $("gusts").replaceChildren(...Array.from({ length: v }, () => { shown.gusts = null; return el("i"); })));
     put("gusts", Math.round(t.gusts * 20), v => [...$("gusts").children].forEach((s, i) => s.style.setProperty("--f", Math.max(0, Math.min(1, v / 20 - i)) * 100 + "%")));
+    put("wind", t.wind ? Math.round(t.wind[0] * 50) : null, v => { if (v != null) $("wind").firstElementChild.style.width = v * 2 + "%"; });
+    put("winded", !!t.wind?.[1], v => $("wind").classList.toggle("low", v));
+    put("blows", !!t.wind && t.wind[0] < 0.99, v => $("wind").classList.toggle("on", v));
     put("aloft", t.way === "glide" || (t.gusts < t.holds_gusts - 0.02 && t.way === "foot"), v => $("gusts").classList.toggle("on", v));
   }
   function say(text, ms = 5200) {
@@ -375,7 +378,9 @@
     else if (what === "out") say("The flame has gone out. The brazier has another.");
     else if (what === "note") { const n = LANDS[land].notes[a]; say(`${n[0]}. ${n[1]}`, 9000); }
     else if (what === "glide") tip("glide", touching ? "Push forward to dive, pull back to slow, Fast for a gust of wind. Jump lets go." : "[W] dives, [S] slows, [Shift] spends a gust of wind to climb. [Space] lets go.");
-    else if (what === "ride") tip("ride", touching ? "Hold forward to pedal; Fast to sprint. Roads are quickest, but anywhere will do." : "[W] pedals, [Shift] sprints, [Space] hops, [F] gets off. Roads are quickest, but anywhere will do.");
+    else if (what === "ride") tip("ride", touching ? "Forward canters, Fast gallops while its breath lasts, Jump leaps. It keeps to a road by itself." : "[W] canters, [Shift] gallops while its breath lasts, [Space] leaps, [F] gets down. It keeps to a road by itself.");
+    else if (what === "down") tip("down", touching ? "The horse waits here. The horseshoe whistles for it from anywhere." : "The horse waits here. [F] whistles for it from anywhere.");
+    else if (what === "nohorse") say("There is nowhere near here for the horse to stand", 3500);
     else if (what === "boat") tip("boat", "Steer for any shallow shore to step out.");
   }
 
