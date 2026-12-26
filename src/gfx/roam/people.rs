@@ -157,12 +157,12 @@ pub fn dress(m: &mut Mesh, j: &Joints, d: &Dress, held: Held, time: f32, afar: b
     let across = scale(sub(j.shoulder[0], j.shoulder[1]), 0.5);
     let across_n = norm(across);
     const BODY: [(f32, f32, f32); 9] = [
-        (0.10, 0.174, 0.146),
-        (0.20, 0.172, 0.150),
-        (0.30, 0.178, 0.162),
-        (0.38, 0.184, 0.168),
-        (0.44, 0.190, 0.164),
-        (0.49, 0.192, 0.162),
+        (0.10, 0.174, 0.150),
+        (0.20, 0.174, 0.164),
+        (0.30, 0.180, 0.180),
+        (0.38, 0.186, 0.184),
+        (0.44, 0.190, 0.176),
+        (0.49, 0.192, 0.166),
         (0.525, 0.174, 0.146),
         (0.555, 0.128, 0.114),
         (0.59, 0.078, 0.076),
@@ -200,7 +200,7 @@ pub fn dress(m: &mut Mesh, j: &Joints, d: &Dress, held: Held, time: f32, afar: b
             let v = k as f32 / 10.0 * 1.25 - 0.32;
             let half = if v < 0.0 { 0.095 } else { 0.135 + 0.05 * v };
             let (wide, deep, y) = if v < 0.0 {
-                (0.172, 0.146, 0.13 - v * 0.75)
+                (0.174, 0.150 - 0.125 * v, 0.13 - v * 0.75)
             } else {
                 let g = v.powf(0.8);
                 let wide = 0.172 + (0.07 + 0.085 * d.long) * g;
@@ -430,25 +430,42 @@ fn hat(m: &mut Mesh, j: &Joints, d: &Dress, round: usize) {
                     m.ellipsoid_in(top, [r, u, f], [0.036; 3], 6, 10, d.trim);
                 }
                 Hat::Cap => {
-                    // Its peak.
-                    let p = |a: f32, k: f32| {
+                    // Its peak: out of the foot of the band, as thick as
+                    // leather is, longest in front.
+                    const HALF: f32 = 1.15;
+                    let p = |i: usize, k: usize| {
+                        let a = HALF * (i as f32 / 6.0 - 1.0);
                         let (s, co) = a.sin_cos();
+                        let far = 0.075 * (a / HALF * PI / 2.0).cos().max(0.0).powf(0.7);
+                        // Over its top, round the edge and back beneath.
+                        let (out, up) = [(0.0, 0.004), (0.55, 0.0), (1.0, -0.014)]
+                            [if k < 3 { k } else { 5 - k }];
+                        let under = if k < 3 { 0.0 } else { 0.007 };
+                        let wide = 0.119 + far * out;
                         add(
                             j.head,
                             add(
-                                scale(u, low + 0.045 - 0.03 * k),
-                                add(
-                                    scale(f, -0.016 + co * (0.158 + 0.085 * k * co)),
-                                    scale(r, s * 0.15),
-                                ),
+                                scale(u, low + 0.013 + tilt * co + up - under),
+                                add(scale(f, -0.022 + co * wide * 1.06), scale(r, s * wide)),
                             ),
                         )
                     };
-                    for i in 0..8 {
-                        let (a, b) = (-1.0 + i as f32 * 0.25, -0.75 + i as f32 * 0.25);
-                        let q = [p(a, 0.0), p(b, 0.0), p(b, 1.0), p(a, 1.0)];
-                        m.quad(q[0], q[1], q[2], q[3], dark);
-                        m.quad(q[3], q[2], q[1], q[0], dark);
+                    for i in 0..12 {
+                        for k in 0..5 {
+                            let q = [p(i, k), p(i, k + 1), p(i + 1, k + 1), p(i + 1, k)];
+                            // (Quads face one way: up on top, down beneath.)
+                            let n = cross(sub(q[2], q[0]), sub(q[3], q[1]));
+                            let out = match k {
+                                0 | 1 => u,
+                                2 => f,
+                                _ => scale(u, -1.0),
+                            };
+                            if dot(n, out) > 0.0 {
+                                m.quad(q[0], q[1], q[2], q[3], dark);
+                            } else {
+                                m.quad(q[3], q[2], q[1], q[0], dark);
+                            }
+                        }
                     }
                     // The post's badge: a small brass flame.
                     let at = add(j.head, add(scale(u, 0.105), scale(f, 0.095)));
