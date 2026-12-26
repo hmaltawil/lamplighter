@@ -19,6 +19,7 @@ compiled to WebAssembly and drawn with WebGL 2.
 | Light, take, write down | E | Act | X |
 | Bike, on and off | F | the bike button | Y |
 | Map, notebook, travel | M, N, T | top right | Back, Start |
+| Full screen | G | top right | |
 
 A boat comes by itself in deep water. Progress is kept in the browser.
 

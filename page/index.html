@@ -31,7 +31,9 @@
   <div id="gusts" aria-label="Gusts of wind left"><i></i><i></i><i></i></div>
   <div id="says" aria-live="polite"></div>
   <div id="banner" hidden><b></b><span></span></div>
+  <div id="fps" hidden></div>
   <div id="corner">
+    <button id="full" aria-label="Full screen"><svg viewBox="0 0 24 24"><path class="out" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="in" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button>
     <button data-open="map" aria-label="Map"><svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg></button>
     <button data-open="notes" aria-label="Notebook"><svg viewBox="0 0 24 24"><path d="M6 3h12v18H6zM6 3v18M9.5 8h5M9.5 12h5"/></svg></button>
     <button data-open="menu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
@@ -64,6 +66,9 @@
       <label>Sound <input id="s-sound" type="range" min="0" max="100"></label>
       <label>Music <input id="s-music" type="range" min="0" max="100"></label>
       <label>Turning speed <input id="s-look" type="range" min="20" max="250"></label>
+      <label class="tick"><input id="s-full" type="checkbox"> Full screen</label>
+      <p class="quiet" id="nofull" hidden>Full screen is not available here. In most browsers F11 does the same.</p>
+      <label class="tick"><input id="s-fps" type="checkbox"> Show frames a second</label>
       <label class="tick"><input id="s-invert" type="checkbox"> Turn up and down the other way</label>
       <h2>Controls</h2>
       <dl id="controls"></dl>

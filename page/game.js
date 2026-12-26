@@ -12,7 +12,7 @@
   const KEPT = "lamplighter.1";
   let kept = { land: 0, lands: {}, set: {} };
   try { kept = { ...kept, ...JSON.parse(localStorage.getItem(KEPT) || "{}") }; } catch {}
-  const set = kept.set = { quality: "auto", sound: 70, music: 50, look: 100, invert: false, ...kept.set };
+  const set = kept.set = { quality: "auto", sound: 70, music: 50, look: 100, invert: false, fps: false, ...kept.set };
   const keep = () => { try { localStorage.setItem(KEPT, JSON.stringify(kept)); } catch {} };
   const progress = k => ({ lit: [], notes: [], ...kept.lands[k] });
   const count = a => (a || []).filter(Boolean).length;
@@ -107,6 +107,7 @@
     if (e.code === "Escape" && view === "sheet") { shut(); e.preventDefault(); return; }
     if (view === "title" && (e.code === "Enter" || e.code === "Space") && !begin.disabled) { e.preventDefault(); begin.click(); return; }
     if (e.repeat) { if (playing() && KEYS[e.code]) e.preventDefault(); return; }
+    if (e.code === "KeyG") { fill(); e.preventDefault(); return; }
     const sheet = { KeyM: "map", KeyN: "notes", KeyT: "travel", Escape: "menu", KeyP: "menu" }[e.code];
     if (sheet && view !== "title") { view === "sheet" && $("sheet").dataset.leaf === sheet ? shut() : open(sheet); e.preventDefault(); return; }
     const k = KEYS[e.code];
@@ -207,6 +208,38 @@
     play.quality(s[0], s[1]);
     times = [];
   }
+  // --- filling the screen, and the count of frames ---
+  const page = document.documentElement;
+  const canFill = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+  const filled = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const noFill = () => { $("nofull").hidden = false; $("s-full").checked = filled(); if (playing()) say("Full screen is not available here. In most browsers F11 does the same."); };
+  // (Asked for with a key or a press each time: browsers allow it no other way.)
+  function fill() {
+    if (!canFill) return noFill();
+    try {
+      const f = filled() ? document.exitFullscreen || document.webkitExitFullscreen : page.requestFullscreen || page.webkitRequestFullscreen;
+      f.call(filled() ? document : page)?.catch?.(noFill);
+    } catch { noFill(); }
+  }
+  for (const e of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(e, () => {
+    const on = filled();
+    body.classList.toggle("filled", on); $("s-full").checked = on;
+    $("full").setAttribute("aria-label", on ? "Leave full screen" : "Full screen");
+  });
+  $("full").addEventListener("click", () => { fill(); canvas.focus(); });
+  $("s-full").addEventListener("change", fill);
+  if (!canFill) { $("full").hidden = true; $("s-full").disabled = true; $("nofull").hidden = false; }
+
+  let counted = 0, since = 0;
+  function count_frame(now) {
+    // (Afresh after a pause, which is no slow frame.)
+    if (!since || now - since > 2000) { since = now; counted = 0; return; }
+    counted++;
+    if (now - since < 500) return;
+    $("fps").textContent = Math.round(counted * 1000 / (now - since)) + " fps";
+    since = now; counted = 0;
+  }
+  const show_fps = () => { $("fps").hidden = !set.fps; since = 0; };
   addEventListener("resize", () => { sized(); if (view === "sheet") { once = true; if ($("sheet").dataset.leaf === "map") map(); } });
   function pace(ms) {
     if (document.hidden || ms > 400) return;
@@ -408,7 +441,7 @@
     });
     $("travel").replaceChildren(el("h2", "Where to?"), el("p", "Each land keeps its own beacons just as you left them."), list);
   }
-  const HOW = [["Walk", "[W] [A] [S] [D] or the arrows"], ["Look", "The mouse: click the view, or drag"], ["Jump", "[Space], and again in the air to open the glider"], ["Run, sprint, gust", "[Shift]"], ["Light, take, note", "[E]"], ["Bike", "[F] on and off"], ["Boat", "Wade into deep water"], ["Map, notebook, travel", "[M] [N] [T]"]];
+  const HOW = [["Walk", "[W] [A] [S] [D] or the arrows"], ["Look", "The mouse: click the view, or drag"], ["Jump", "[Space], and again in the air to open the glider"], ["Run, sprint, gust", "[Shift]"], ["Light, take, note", "[E]"], ["Bike", "[F] on and off"], ["Boat", "Wade into deep water"], ["Map, notebook, travel", "[M] [N] [T]"], ["Full screen", "[G]"]];
   const HOW_FINGERS = [["Walk", "Left thumb"], ["Look", "Drag on the right"], ["Jump", "Jump, and again in the air to open the glider"], ["Run, sprint, gust", "Fast"], ["Light, take, note", "Act"], ["Boat", "Wade into deep water"]];
   function menu() {
     $("controls").replaceChildren(...(touching ? HOW_FINGERS : HOW).flatMap(([a, b]) => { const d = el("dd"); lettered(d, b); return [el("dt", a), d]; }));
@@ -421,7 +454,7 @@
     i.addEventListener("input", () => { set[key] = tick ? i.checked : i.type === "range" ? +i.value : i.value; keep(); after?.(); });
   };
   bind("s-quality", "quality", () => { step = 1; sized(); once = true; });
-  bind("s-sound", "sound", heard); bind("s-music", "music", heard); bind("s-look", "look"); bind("s-invert", "invert");
+  bind("s-sound", "sound", heard); bind("s-music", "music", heard); bind("s-look", "look"); bind("s-invert", "invert"); bind("s-fps", "fps", show_fps); show_fps();
   heard();
   $("again").addEventListener("click", e => {
     const b = e.currentTarget;
@@ -458,7 +491,7 @@
     const w = idle ? [0, 0, view === "title" && there && !still ? 0.00007 * Math.min(ms, 60) : 0, 0, 0, 0, 0, 0] : wish(Math.min(ms, 60) / 1000);
     frame(view === "sheet" ? 0 : Math.min(ms, 100) / 1000, w);
     once = false;
-    if (there) { for (const e of told.events) happened(e); if (view === "play") { write(told); pace(ms); } }
+    if (there) { for (const e of told.events) happened(e); if (view === "play") { write(told); pace(ms); if (set.fps) count_frame(now); } }
     Sound.tick(() => play.heard(), visit);
   }
   begin.addEventListener("click", () => {
