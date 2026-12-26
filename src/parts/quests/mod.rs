@@ -220,6 +220,39 @@ impl Quests {
         }
     }
 
+    /// Beacons lit in another land, perhaps before there was anyone to ask
+    /// for them, are not asked for again from here.
+    fn catch_up(&mut self, here: &mut Here) {
+        let mut moved = false;
+        for k in 0..self.log.on.len() {
+            loop {
+                let on = &self.log.on[k];
+                let land = self.land_of(on);
+                let Some(q) = story::quest(&on.id).filter(|_| land != here.land()) else {
+                    break;
+                };
+                let steps = QUESTS[q].steps;
+                let burns = |b: usize| here.pack().once.contains(&format!("lit:{land}:{b}"));
+                let done = match steps.get(on.step).map(|s| s.task) {
+                    Some(Task::Light(b)) => burns(b),
+                    Some(Task::Lit(n)) => (0..6).filter(|b| burns(*b)).count() >= n,
+                    _ => false,
+                };
+                // (The last step of a quest is seen where it happens.)
+                if !done || on.step + 1 >= steps.len() {
+                    break;
+                }
+                let on = &mut self.log.on[k];
+                on.step += 1;
+                on.got = 0;
+                moved = true;
+            }
+        }
+        if moved {
+            here.save();
+        }
+    }
+
     /// The quest that leads the way: the one chosen, or the story's.
     fn followed(&self) -> Option<&On> {
         let chosen = self.log.follow.as_ref().and_then(|id| self.log.on(id));
@@ -1174,6 +1207,10 @@ impl Part for Quests {
     }
 
     fn step(&mut self, here: &mut Here) {
+        if let Some(q) = self.next_chapter() {
+            self.begin(here, QUESTS[q].id);
+        }
+        self.catch_up(here);
         if self.lay.is_none() {
             if !here.drawn() {
                 return;
@@ -1190,9 +1227,6 @@ impl Part for Quests {
                 });
             }
             self.lay = Some(lay);
-        }
-        if let Some(q) = self.next_chapter() {
-            self.begin(here, QUESTS[q].id);
         }
         self.stage_all(here);
         if self.frames.is_multiple_of(15) {
