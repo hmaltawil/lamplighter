@@ -33,8 +33,7 @@ struct On {
 }
 
 /// What is kept of the quests between visits, for all the lands together.
-#[derive(Clone, Default, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Default, Serialize)]
 struct Log {
     on: Vec<On>,
     done: Vec<String>,
@@ -1137,7 +1136,18 @@ impl Part for Quests {
     }
 
     fn load(&mut self, kept: Value) {
-        let mut log: Log = serde_json::from_value(kept).unwrap_or_default();
+        // (Each by itself, so that one that cannot be read costs no other.)
+        fn read<T: serde::de::DeserializeOwned + Default>(kept: &Value, what: &str) -> T {
+            serde_json::from_value(kept[what].clone()).unwrap_or_default()
+        }
+        let mut log = Log {
+            on: read(&kept, "on"),
+            done: read(&kept, "done"),
+            follow: read(&kept, "follow"),
+            job: read(&kept, "job"),
+            jobs: read(&kept, "jobs"),
+            turn: read(&kept, "turn"),
+        };
         if log.job.is_some_and(|j| j.land >= 6) {
             log.job = None;
         }

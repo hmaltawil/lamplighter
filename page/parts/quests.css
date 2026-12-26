@@ -17,6 +17,10 @@
 /* What is followed */
 #goal .quests-line { display: block; font-size: .93rem; font-style: italic; color: #ffd9a6; margin-top: .15rem; }
 
+#goal { pointer-events: auto; cursor: pointer; }
+.title #goal { pointer-events: none; }
+@media (max-width: 1100px) { #corner .quests-open { display: none; } }
+
 /* The page of quests */
 #errands h2:not(:first-child) { margin-top: 1.5rem; }
 #errands .pieces { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(94px, 1fr)); gap: .4rem; margin: .9rem 0 0; border-block: 1px solid #1c214540; }

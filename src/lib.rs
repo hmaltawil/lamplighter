@@ -24,6 +24,7 @@ mod scenery;
 #[allow(dead_code)]
 mod fit;
 mod game;
+mod horse;
 mod lands;
 mod parts;
 mod solid;
@@ -89,7 +90,7 @@ pub fn catalogue() -> String {
     json!({ "items": items, "works": works, "ranks": ranks, "opens": opens }).to_string()
 }
 
-/// Unpack the figure (0) or the bike (1), a moment each.
+/// Unpack the figure (0) or the horse (1), a moment each.
 #[wasm_bindgen]
 pub fn unpack(which: u32) {
     roam::unpack(which);

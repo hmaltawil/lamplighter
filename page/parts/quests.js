@@ -154,7 +154,11 @@ Parts.add("quests", game => {
   const button = el("button"); button.setAttribute("aria-label", "Quests");
   button.append(drawn("M6 3h11a2 2 0 0 1 2 2v12M6 3a2 2 0 0 0-2 2v2h4M8 7v12a2 2 0 0 0 4 0v-1h9v1a2 2 0 0 1-2 2H10M11 8h5M11 12h5", ""));
   button.addEventListener("click", () => game.open("errands"));
+  button.className = "quests-open";
   document.querySelector('#corner [data-open="bag"]').before(button);
+  // (There is no room for that on a small screen: the goal itself does.)
+  const goal = document.getElementById("goal");
+  goal.addEventListener("click", () => game.open("errands"));
 
   const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   return {
@@ -174,7 +178,7 @@ Parts.add("quests", game => {
       if (did === "pick") choose(picked);
       else if (did === "found") game.say(`${a} of ${b}`, 1900);
       else if (did === "hurry") game.say(`${clock(+a)} on the clock`, 3200);
-      else if (did === "taken") game.tip("quests", game.touching() ? "What you have taken on is on the page of quests, top right." : "[J] opens the page of quests, where you choose which to follow.");
+      else if (did === "taken") game.tip("quests", game.touching() ? "Touch the words at the top left for the page of quests." : "[J] opens the page of quests, where you choose which to follow.");
     },
   };
 });
