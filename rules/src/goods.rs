@@ -58,6 +58,18 @@ const fn supply(id: &'static str, name: &'static str, says: &'static str, worth:
     }
 }
 
+const fn token(id: &'static str, name: &'static str, says: &'static str) -> Item {
+    Item {
+        id,
+        name,
+        says,
+        sort: Sort::Token,
+        worth: 0,
+        land: None,
+        rare: 0,
+    }
+}
+
 /// What every part may count on: three things to a land, and supplies. A
 /// part's own items go in its own list below.
 pub const COMMON: &[Item] = &[
@@ -180,7 +192,43 @@ pub const COMMON: &[Item] = &[
 
 /// Items that belong to one part, each list kept by its own thread of work.
 pub const SHOPS: &[Item] = &[];
-pub const QUESTS: &[Item] = &[];
+pub const QUESTS: &[Item] = &[
+    token(
+        "brassframe",
+        "Frame of the Great Lantern",
+        "Brass, six-sided. Smells of bread.",
+    ),
+    token(
+        "lakeglass",
+        "Glass of the Great Lantern",
+        "Four panes, with the far shore in them.",
+    ),
+    token(
+        "bellcap",
+        "Cap of the Great Lantern",
+        "A bell that keeps quiet.",
+    ),
+    token(
+        "greatlens",
+        "Lens of the Great Lantern",
+        "One join in it, so that it knows it was mended.",
+    ),
+    token(
+        "paperwick",
+        "Wick of the Great Lantern",
+        "Will not burn for anyone in a hurry.",
+    ),
+    token(
+        "loaf",
+        "Marta's first loaf",
+        "It is a rule. She has just made it.",
+    ),
+    token(
+        "wrenshat",
+        "Orsolya's hat",
+        "Keeps the rain off better than wisdom does.",
+    ),
+];
 pub const FINDS: &[Item] = &[];
 pub const DARES: &[Item] = &[];
 

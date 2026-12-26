@@ -4,6 +4,7 @@
 
 pub mod bridge;
 pub mod character;
+pub mod people;
 pub mod props;
 pub mod survey;
 
@@ -59,7 +60,14 @@ pub struct Someone {
     pub joints: Joints,
     pub shirt: V3,
     pub worn: kit::Worn,
+    /// How tall, 1 being the player.
+    pub tall: f32,
+    /// Without helmet and glasses.
+    pub bare: bool,
 }
+
+/// Slot 8 of a figure without helmet and glasses (`FIGURE_VS`).
+const BARE: V3 = [-1.0; 3];
 
 /// What a frame's figures are added to.
 pub struct Drawn<'a> {
@@ -123,10 +131,21 @@ impl Roam {
             let at = rp(s.at[0], s.at[1], s.at[2]);
             let off = sub(at, rp(self.eye[0], self.eye[1], self.eye[2]));
             let mut bones = body::skinning(rest, &s.joints).to_vec();
+            for m in &mut bones {
+                for (k, v) in m.iter_mut().enumerate() {
+                    if k % 4 < 3 {
+                        *v *= s.tall;
+                    }
+                }
+            }
             shift(&mut bones, at);
+            let mut slots = figure::rider_slots(&figure::Kit::new(s.shirt, &s.worn));
+            if s.bare {
+                slots[8] = BARE;
+            }
             to.riders.push(Posed {
                 bones,
-                slots: figure::rider_slots(&figure::Kit::new(s.shirt, &s.worn)),
+                slots,
                 lod: super::figure_lod(dot(off, off).sqrt()),
             });
             to.shadow

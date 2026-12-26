@@ -2219,6 +2219,10 @@ void main() {
     gl_Position = u_vp * p;
     // Gloves (kind 6) not worn: folded away.
     if (a_kind.y > 5.5 && u_slots[4].x < 0.0) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
+    // Nor a helmet, its straps (both on the head's bone) and glasses.
+    if (u_slots[8].x < 0.0 && (a_kind.x > 1.5
+        || (a_bones.x == 4.0 && (a_kind.y < 0.5 || abs(a_kind.y - 2.0) < 0.5))))
+        gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
 }
 "#;
 

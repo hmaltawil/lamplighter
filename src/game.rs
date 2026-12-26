@@ -190,6 +190,12 @@ pub struct Game {
     slowed: f64,
     shoved: [f64; 2],
     shown_time: Option<f64>,
+    /// Where a part would have them see from, and at what; and where the
+    /// view was from last.
+    watched: Option<[Place; 2]>,
+    eye: Place,
+    /// How much of that is left once it is over, as the view goes back.
+    parting: f64,
     /// Whether the parts know of the land they are in.
     arrived: bool,
     world: GpuWorld,
@@ -352,6 +358,9 @@ impl Game {
             slowed: 1.0,
             shoved: [0.0; 2],
             shown_time: None,
+            watched: None,
+            eye: [p.x, p.ele + 1.6, p.z],
+            parting: 0.0,
             arrived: false,
         }
     }
@@ -688,19 +697,14 @@ impl Game {
         }
     }
 
-    /// The nearest thing of each note: how far off the spot it is looked at
-    /// from, and where it is.
-    pub fn nearest_of(&self, n: usize) -> Option<(f64, [f64; 2])> {
-        let land = self.world.land()?;
-        let great = self.world.great_things();
-        let p = self.you.at;
-        let mut best: Option<(f64, [f64; 2])> = None;
-        let mut see = |x: f64, z: f64, within: f64| {
-            let away = (x - p[0]).hypot(z - p[2]) - within;
-            if best.is_none_or(|b| away < b.0) {
-                best = Some((away, [x, z]));
-            }
+    /// The things of note `n` (see [`LANDS`]) as far as the land drawn now
+    /// reaches, and how near each is looked at from.
+    fn things_of(&self, n: usize) -> Vec<(Place, f64)> {
+        let mut all = Vec::new();
+        let Some(land) = self.world.land() else {
+            return all;
         };
+        let great = self.world.great_things();
         for kind in LANDS[self.land].notes[n].kinds {
             match *kind {
                 Kind::Thing(k) => {
@@ -709,17 +713,27 @@ impl Game {
                         _ => 5.0,
                     };
                     for i in land.instances[k].chunks_exact(INSTANCE_STRIDE) {
-                        see(land.ox + i[0] as f64, land.oz - i[2] as f64, within);
+                        let p = [land.ox + i[0] as f64, i[1] as f64, land.oz - i[2] as f64];
+                        all.push((p, within));
                     }
                 }
                 Kind::Great(k) => {
                     for w in great.iter().filter(|w| w.model == k) {
-                        see(w.at[0], w.at[2], f64::from(w.reach).min(60.0) + 9.0);
+                        all.push((w.at, f64::from(w.reach).min(60.0) + 9.0));
                     }
                 }
             }
         }
-        best
+        all
+    }
+
+    /// The nearest thing of each note: how far off the spot it is looked at
+    /// from, and where it is.
+    pub fn nearest_of(&self, n: usize) -> Option<(f64, [f64; 2])> {
+        self.things_of(n)
+            .into_iter()
+            .map(|(p, within)| (far(self.you.at, p) - within, [p[0], p[2]]))
+            .min_by(|a, b| a.0.total_cmp(&b.0))
     }
 
     /// The nearest thing not yet written down, close enough to look at.
@@ -890,6 +904,7 @@ impl Game {
         self.offered = prompt;
         self.tool = None;
         (self.held, self.slowed, self.shown_time) = (false, 1.0, None);
+        self.watched = None;
         // (What the beacons take up is not also for a part.)
         let act = [
             wish.act && !was.act && self.offered.is_none(),
@@ -1000,7 +1015,8 @@ impl Game {
                 tool: wish.tool,
                 ..Wish::default()
             };
-            let go = if self.held { still } else { wish };
+            let held = self.held;
+            let go = if held { still } else { wish };
             for _ in 0..n {
                 self.step(&go, dt / n as f64);
                 self.was = Wish {
@@ -1010,14 +1026,28 @@ impl Game {
                 // (Presses count once; the rest see them held.)
             }
             self.was.act = false;
-            prompt = self.play(&wish, dt);
+            // (Nor do beacons take what is pressed to answer someone.)
+            let act = wish.act && !held;
+            prompt = self.play(&Wish { act, ..wish }, dt);
+            prompt = prompt.filter(|_| !held);
             if self.plan.is_some() {
                 self.run_parts(&wish, &was, prompt, dt);
-                prompt = self.offered.take();
+                prompt = self.offered.take().filter(|o| !o.is_empty());
             }
             self.was = wish;
         }
         let mut camera = self.look(&wish, dt);
+        if let Some([eye, target]) = self.watched {
+            camera = Camera { eye, target };
+            let d: [f64; 3] = std::array::from_fn(|k| target[k] - eye[k]);
+            self.view = [d[0].atan2(d[2]), (d[1] / d[0].hypot(d[2])).atan()];
+            self.parting = 1.0;
+            self.let_be = 0.0;
+        } else if self.parting > 0.0 {
+            let k = self.parting * self.parting * (3.0 - 2.0 * self.parting);
+            camera.eye = std::array::from_fn(|i| camera.eye[i] + (self.eye[i] - camera.eye[i]) * k);
+            self.parting -= dt / 0.7;
+        }
         if let Some([x, z, yaw, pitch, up]) = self.posed {
             let g = self.ground(x, z).unwrap_or(self.you.at[1]);
             self.you.at = [x, g, z];
@@ -1025,6 +1055,12 @@ impl Game {
             self.view = [yaw, pitch];
             camera.eye = [x, g.max(self.water().unwrap_or(-1e9)) + up, z];
         }
+        if self.watched.is_some() || self.parting <= 0.0 {
+            self.eye = camera.eye;
+        }
+        // (Never the back of their own head.)
+        let seen =
+            self.posed.is_none() && (self.watched.is_none() || far(self.eye, self.you.at) > 1.1);
         self.pose(dt);
         let (near, walker, rider, light) = self.figures(from, dt);
         let (loose, people) = self.set_out(dt);
@@ -1064,16 +1100,12 @@ impl Game {
             pitch: self.view[1],
             fovy: (fovy * tall).min(92.0).to_radians(),
             velocity: [y.v[0] as f32, y.v[1] as f32, -y.v[2] as f32],
-            walker: walker.filter(|_| self.posed.is_none()),
-            rider: rider.filter(|_| self.posed.is_none()),
+            walker: walker.filter(|_| seen),
+            rider: rider.filter(|_| seen),
             jersey: self.dress.shirt,
             people,
             shine: self.shine(),
-            near: if self.posed.is_none() {
-                near
-            } else {
-                Vec::new()
-            },
+            near: if seen { near } else { Vec::new() },
             base: (base[0], base[2]),
             loose,
             lantern: light,
