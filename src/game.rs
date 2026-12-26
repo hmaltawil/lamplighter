@@ -227,7 +227,7 @@ pub struct Game {
     land: usize,
     route: Route,
     plan: Option<Rc<Plan>>,
-    ways: Ways,
+    ways: Rc<Ways>,
     pub saved: Saved,
     solids: Solids,
     you: You,
@@ -300,6 +300,7 @@ impl Game {
     }
 
     fn on(world: GpuWorld, land: usize, saved: Saved) -> Game {
+        roam::ways::show(land, None);
         let route = lands::route(land);
         let from = LANDS[land].from;
         let p = route.at(from);
@@ -314,7 +315,7 @@ impl Game {
             world,
             land,
             plan: None,
-            ways: Ways::default(),
+            ways: Rc::default(),
             solids: Solids::default(),
             you: You {
                 way: Way::Foot,
@@ -432,7 +433,8 @@ impl Game {
         places.extend(plan.dares.kept_clear().into_iter().map(|p| (p[0], p[2])));
         places.extend(plan.hoard.places().map(|p| (p[0], p[2])));
         roam::bridge::keep_clear(places);
-        self.ways = Ways::of(&plan);
+        self.ways = Rc::new(Ways::of(&plan));
+        roam::ways::show(self.land, Some(self.ways.clone()));
         self.plan = Some(Rc::new(plan));
     }
 

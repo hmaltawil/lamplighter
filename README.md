@@ -53,6 +53,11 @@ How the game fits together, its numbers and its look: [DESIGN.md](DESIGN.md).
 - `src/solid.rs`: what stands in the way, made from the models themselves
 - `src/lands.rs`: the six lands, their routes and notes
 - `src/lib.rs`: what the page calls
+- `src/gfx/roam/ways.rs`: the branch roads and villages. `ways_table.rs` says
+  where they run; `lay` levels the land for them and sets out houses, lamps
+  and signposts (`style` says what each land builds with, `crafts.rs` has the
+  small things), and the land's plan carries them to the rest of the game.
+  `src/gfx/way_shaders.rs` paints what every road is made of, land by land.
 - `src/gfx/roam/`: the game's part of the 3D world: `character.rs` (the
   lamplighter's poses, cape, hat, glider and boat), `props.rs` (beacons,
   flames, rings), `survey.rs` (where a land's beacons stand, worked out from

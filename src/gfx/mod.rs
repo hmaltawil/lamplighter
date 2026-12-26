@@ -39,6 +39,7 @@ pub mod roam;
 mod shaders;
 pub(crate) mod terrain;
 mod village;
+mod way_shaders;
 pub(crate) mod wonders;
 
 use crate::route::{Route, Scenery};
@@ -993,7 +994,6 @@ struct FrameData {
     horses: Vec<Posed>,
     mounted: bool,
     posts: Vec<f32>,
-    reflectors: Vec<f32>,
     planks: Vec<f32>,
     rider_shadow: Vec<f32>,
     /// Camera velocity, for rain streaks.
@@ -1569,7 +1569,6 @@ impl GpuWorld {
         if let Ok(mut g) = self.gl.lock() {
             g.same_each_time = true;
             g.tree_states.clear();
-            g.road_g0 = None;
             g.ground_min = None;
             g.ground_todo.clear();
         }
@@ -1982,170 +1981,26 @@ impl GpuWorld {
             (lamp_pos, lamp_dir) = scene.roam.lamp(&rp);
         }
 
-        // --- roadside posts and kilometre banners --------------------------
+        // --- the gates over the road ----------------------------------------
+        // (In Japan a shrine's, by the lake of timber.)
         let mut posts = Vec::new();
-        let mut reflectors = Vec::new();
         let mut planks = Vec::new();
-        let mut lettering = mesh::Mesh::default();
-        let mut k = ((d - 20.0 - back) / 50.0).ceil() as i64;
-        // (Otherworld's road is marked by the light in its edges.)
         let spec = route.scenery.spec();
-        while !spec.otherworld && (k as f64) * 50.0 < d + 700.0 {
-            let ps = k as f64 * 50.0;
-            let p = route.at(ps);
-            // (None among a Japanese road's gates, lanterns and bamboo.)
-            let on = ps.rem_euclid(route.length);
-            if self
-                .stretches
-                .iter()
-                .any(|s| on > s.from - 5.0 && on < s.to + 5.0)
-            {
-                k += 1;
-                continue;
-            }
-            for side in [-1.0, 1.0] {
-                let pos = rp(
-                    p.x + side * 4.9 * p.heading.cos(),
-                    p.ele,
-                    p.z - side * 4.9 * p.heading.sin(),
-                );
-                posts.extend_from_slice(&[
-                    pos[0], pos[1], pos[2], 0.0, 0.11, 1.05, 0.75, 0.75, 0.72,
-                ]);
-                // A red reflector on the right, white on the left.
-                let c = if side > 0.0 {
-                    [0.7, 0.03, 0.02]
-                } else {
-                    [0.7, 0.7, 0.66]
-                };
-                reflectors.extend_from_slice(&[
-                    pos[0],
-                    pos[1] + 0.8,
-                    pos[2],
-                    0.0,
-                    0.118,
-                    0.15,
-                    c[0],
-                    c[1],
-                    c[2],
-                ]);
-            }
-            k += 1;
-        }
-        // The banners' frames, boards and stripes, and their lettering: in the
-        // farmland, oak beams, a dark green board and cream letters; on
-        // the coast, whitewashed posts and a board of blue enamel.
-        let farm = spec.planting == Planting::Farmland;
-        let sea = spec.water == crate::scenery::Water::Sea;
-        let (beam, board, stripe, letters) = if farm {
-            (
-                [0.2, 0.125, 0.07],
-                [0.02, 0.07, 0.045],
-                [0.62, 0.42, 0.12],
-                [0.85, 0.78, 0.6],
-            )
-        } else if sea {
-            (
-                [0.7, 0.68, 0.62],
-                [0.012, 0.085, 0.24],
-                [0.74, 0.72, 0.67],
-                [0.82, 0.82, 0.8],
-            )
-        } else {
-            (
-                [0.03, 0.03, 0.035],
-                [0.02, 0.022, 0.028],
-                [0.72, 0.16, 0.03],
-                [0.82, 0.82, 0.8],
-            )
-        };
-        // (In Japan a shrine's gate carries the kilometres, by the lake one
-        // of timber.)
-        let gate = World::of(route.scenery).road_gate();
         let mut road_gates: Vec<f32> = Vec::new();
-        let far_banners = if gate.is_some() { 900.0 } else { 500.0 };
-        for (ks, text) in route.banners(d - 10.0 - back, d + far_banners) {
-            let p = route.at(ks);
-            let frame: &[f64] = if spec.otherworld || gate.is_some() {
-                &[]
-            } else {
-                &[-1.0, 1.0]
-            };
-            if gate.is_some() {
+        if World::of(route.scenery).road_gate().is_some() {
+            for (ks, _) in route.banners(d - 10.0 - back, d + 900.0) {
+                let p = route.at(ks);
                 let at = rp(p.x, p.ele, p.z);
                 let rot = -p.heading as f32;
                 road_gates.extend([at[0], at[1], at[2], rot, 1.0, 1.0, 1.0, 1.0, 1.0]);
             }
-            for &side in frame {
-                // Reaching well into the ground, wherever it lies.
-                let pos = rp(
-                    p.x + side * 5.4 * p.heading.cos(),
-                    p.ele - 3.0,
-                    p.z - side * 5.4 * p.heading.sin(),
-                );
-                posts.extend_from_slice(&[
-                    pos[0], pos[1], pos[2], 0.0, 0.3, 8.3, beam[0], beam[1], beam[2],
-                ]);
-            }
-            let centre = rp(p.x, p.ele + 3.9, p.z);
-            if !spec.otherworld && gate.is_none() {
-                planks.extend_from_slice(&[
-                    centre[0],
-                    centre[1],
-                    centre[2],
-                    -p.heading as f32,
-                    11.1,
-                    1.2,
-                    board[0],
-                    board[1],
-                    board[2],
-                ]);
-                // An accent stripe along the banner's lower edge.
-                planks.extend_from_slice(&[
-                    centre[0],
-                    centre[1] - 0.09,
-                    centre[2],
-                    -p.heading as f32,
-                    11.3,
-                    0.1,
-                    stripe[0],
-                    stripe[1],
-                    stripe[2],
-                ]);
-            }
-            // The lettering on the banner's face, towards the riders coming.
-            let right = [p.heading.cos() as f32, 0.0, p.heading.sin() as f32];
-            let face = [-(p.heading.sin() as f32), 0.0, p.heading.cos() as f32];
-            // (The banner's plank is 0.03 thick before its width scales it.)
-            let at = if gate.is_some() {
-                add(
-                    rp(p.x, p.ele + landmarks::BOARD_Y, p.z),
-                    scale(face, landmarks::BOARD_Z),
-                )
-            } else {
-                add(
-                    add(centre, [0.0, 0.6, 0.0]),
-                    scale(face, 0.03 * 11.1 + 0.02),
-                )
-            };
-            let room = if gate.is_some() { 9.8 } else { 10.4 };
-            let height = if lettering::width(&text, 0.62) > room {
-                0.5
-            } else {
-                0.62
-            };
-            // Otherworld's stand in the air on their own, of light.
-            let (size, col) = if spec.otherworld {
-                lettering.mat = mesh::MAT_LAMP;
-                (1.3 * height, [0.3, 0.95, 0.88])
-            } else if let Some((_, col)) = gate {
-                (height, col)
-            } else {
-                (height, letters)
-            };
-            lettering::paint(&mut lettering, &text, at, right, [0.0, 1.0, 0.0], size, col);
         }
-        loose.extend(lettering.v);
+        // The signposts' boards.
+        #[cfg(target_arch = "wasm32")]
+        if let (Some(ways), Some(land)) = (roam::ways::shown(), &self.land) {
+            let eye = (scene.roam.eye[0], scene.roam.eye[2]);
+            ways.boards(eye, |x, z| land.ground(x, z), &rp, &mut loose);
+        }
 
         // --- fences along the fields -----------------------------------------
         let fence_sides: &[f64] = if spec.fences {
@@ -2154,6 +2009,8 @@ impl GpuWorld {
             &[]
         };
         let wood = [0.17, 0.125, 0.085];
+        #[cfg(target_arch = "wasm32")]
+        let ways = roam::ways::shown();
         for &side in fence_sides {
             let spacing = 3.2;
             let mut prev: Option<V3> = None;
@@ -2181,6 +2038,12 @@ impl GpuWorld {
                     .and_then(|l| l.ground(wx, wz))
                     .unwrap_or(p.ele - 0.3);
                 if (ground - p.ele).abs() > 1.2 {
+                    prev = None;
+                    continue;
+                }
+                // (Nor across a lane, or through a village.)
+                #[cfg(target_arch = "wasm32")]
+                if ways.as_ref().is_some_and(|w| w.clears(wx, wz, 1.2)) {
                     prev = None;
                     continue;
                 }
@@ -2316,7 +2179,7 @@ impl GpuWorld {
             let dark = scene.sky.time != TimeOfDay::Day;
             self.wonders_seen(&vp, eye, fwd, (dark, look.night > 0.5), &rp)
         };
-        if let Some((model, _)) = gate {
+        if let Some((model, _)) = World::of(route.scenery).road_gate() {
             wonders[model].extend(road_gates);
         }
         let (petals, avenue) = self.under_cherries(route, d);
@@ -2376,7 +2239,6 @@ impl GpuWorld {
             horses,
             mounted: scene.roam.mounted,
             posts,
-            reflectors,
             planks,
             rider_shadow,
             cam_vel,
@@ -2725,16 +2587,16 @@ struct Tufts {
 /// blade colour.
 const TUFT_FLOATS: usize = 12;
 
-/// A texture that can be drawn into.
-/// The road map (`ROAD_MAP`): two textures filled together.
-struct RoadMap {
-    fbo: glow::Framebuffer,
-    /// Grain, patches, the patches' finest octaves and wear.
-    a: glow::Texture,
-    /// The noise the cracks follow.
-    b: glow::Texture,
+/// The map of the lanes and villages (`WAYS` in the shaders).
+#[derive(Default)]
+struct WaysMap {
+    stamp: u64,
+    land: i32,
+    tex: Option<glow::Texture>,
+    corner: [f64; 2],
 }
 
+/// A texture that can be drawn into.
 struct Target {
     fbo: glow::Framebuffer,
     tex: glow::Texture,
@@ -3275,13 +3137,7 @@ struct GlState {
     /// Cloud shadows for the deck above the view, made once per frame.
     cloud_map: Option<Target>,
     cloud_map_failed: bool,
-    /// The road's slowly changing noise near the rider (`road_pass`), the
-    /// first row its window holds (rows counted from the route's start,
-    /// `ROAD_MAP_PER_M` a metre), and where along the road it can be read.
-    road_map: Option<RoadMap>,
-    road_map_failed: bool,
-    road_g0: Option<i64>,
-    road_win: [f32; 2],
+    ways: WaysMap,
     /// The haze's colour each way, worked out once a frame (`haze_pass`).
     haze_map: Option<Target>,
     /// What stands round Japan's lake, seen from under its water (see
@@ -3647,18 +3503,17 @@ const OBJ_PLANK: usize = KINDS + 1;
 const OBJ_LOOSE: usize = KINDS + 2;
 const OBJ_PINE_FAR: usize = KINDS + 3;
 const OBJ_BROAD_FAR: usize = KINDS + 4;
-const OBJ_REFLECTOR: usize = KINDS + 5;
 /// Each kind of tree, in the order of its cards, its meshes for trees
 /// dissolving between levels and its meshes casting shadows only.
 const TREES: [usize; TREE_COUNT] = terrain::kinds_in(&[Group::Tree]);
 const TREE_COUNT: usize = terrain::count_in(&[Group::Tree]);
 /// The trees' meshes again, for trees dissolving into or out of cards.
-const TREE_FADES: [usize; TREE_COUNT] = run(KINDS + 6);
+const TREE_FADES: [usize; TREE_COUNT] = run(KINDS + 5);
 /// Trees out of view whose shadow falls into it: drawn only into the shadows.
-const TREE_SHADOWS: [usize; TREE_COUNT] = run(KINDS + 6 + TREE_COUNT);
+const TREE_SHADOWS: [usize; TREE_COUNT] = run(KINDS + 5 + TREE_COUNT);
 /// Objects far off, as their far models (in the order of
 /// `terrain::FAR_MODELS`).
-const OBJ_FARS: [usize; terrain::FAR_MODELS.len()] = run(KINDS + 6 + 2 * TREE_COUNT);
+const OBJ_FARS: [usize; terrain::FAR_MODELS.len()] = run(KINDS + 5 + 2 * TREE_COUNT);
 /// Those of `OBJ_FARS` that sway in the wind (bushes), or those that do not.
 fn far_objects(sway: bool) -> Vec<usize> {
     let bush = |m: usize| terrain::is(terrain::FAR_MODELS[m].kind, Group::Bush);
@@ -4058,19 +3913,14 @@ const CLOUD_MAP_HALF: f32 = 1500.0;
 /// straight up. A texel spans 0.7 degrees round and less than 1 near the
 /// horizon, where the haze's colour changes slowly enough that reading
 /// between texels matches working it out to within a few thousandths.
-/// The road map (`ROAD_MAP` in the shaders): texels across (32 a metre,
-/// 12 m) and along (8 a metre, 256 m).
-const ROAD_MAP_COLS: i32 = 384;
-const ROAD_MAP_ROWS: i64 = 2048;
-const ROAD_MAP_PER_M: f64 = 8.0;
 /// Units the road reads its map from while it is drawn (the finishing
 /// pass binds its own textures there later).
 /// (Only while the water is drawn: the road's is bound afresh every frame.)
 const UNIT_MIRROR: u32 = 2;
 /// (Past the 16 one stage may read: any unit will do.)
 const UNIT_SPRAY: u32 = 16;
-const UNIT_ROAD_A: u32 = 2;
-const UNIT_ROAD_B: u32 = 3;
+/// The map of the lanes.
+const UNIT_WAYS: u32 = 3;
 const HAZE_MAP_W: i32 = 512;
 const HAZE_MAP_H: i32 = 128;
 
@@ -4112,6 +3962,7 @@ fn programs(world: World) -> Vec<Source> {
     use japan_shaders::*;
     use other_shaders::*;
     use shaders::*;
+    use way_shaders::*;
     const LAND: &[&str] = &["a_pos", "a_nrm", "a_dist", "a_forest"];
     const OBJECT: &[&str] = &[
         "a_pos",
@@ -4222,12 +4073,6 @@ fn programs(world: World) -> Vec<Source> {
         &[],
     );
     add("ground_map", &[SCREEN_VS], &[NOISE, GROUND_MAP_FS], &[]);
-    add(
-        "road_map",
-        &[SCREEN_VS],
-        &[nt, NOISE, GROUND_MAP, ROAD_MAP, ROAD_MAP_FS],
-        &[],
-    );
     add("haze_map", &[SCREEN_VS], &[NOISE, LIGHT, HAZE_MAP_FS], &[]);
     if world == World::Lakeside {
         add("steady", &[SCREEN_VS], &[DEPTH, STEADY_FS], &[]);
@@ -4241,7 +4086,20 @@ fn programs(world: World) -> Vec<Source> {
             name,
             &[&haze, TERRAIN_VS],
             &[
-                its, far, nt, NOISE, LIGHT, shine, GROUND_MAP, FARM, ribs, blooms, volcano, dapple,
+                its,
+                far,
+                nt,
+                NOISE,
+                LIGHT,
+                shine,
+                GROUND_MAP,
+                WAYS,
+                WAY_SURFACE,
+                FARM,
+                ribs,
+                blooms,
+                volcano,
+                dapple,
                 terrain_fs,
             ],
             LAND,
@@ -4258,7 +4116,8 @@ fn programs(world: World) -> Vec<Source> {
             LIGHT,
             shine,
             GROUND_MAP,
-            when(!other, ROAD_MAP),
+            WAYS,
+            WAY_SURFACE,
             when(other, OTHER_BLOOM),
             dapple,
             road_fs,
@@ -4318,7 +4177,16 @@ fn programs(world: World) -> Vec<Source> {
     );
     add(
         "grass_tufts",
-        &[its, NOISE, WIND, GROUND_MAP, FARM, blooms, GRASS_TUFT_VS],
+        &[
+            its,
+            NOISE,
+            WIND,
+            GROUND_MAP,
+            WAYS,
+            FARM,
+            blooms,
+            GRASS_TUFT_VS,
+        ],
         &[GRASS_TUFT_FS],
         &["i_seed"],
     );
@@ -4492,7 +4360,6 @@ impl GlState {
                 mesh::Mesh::default(),
                 mesh::pine_far(),
                 mesh::broadleaf_far(),
-                mesh::reflector(),
             ]);
             meshes.extend((0..TREE_COUNT).map(tree_mesh));
             meshes.extend((0..TREE_COUNT).map(tree_mesh));
@@ -6211,6 +6078,18 @@ impl GlState {
             p.f1(gl, "u_haze_on", if haze { 1.0 } else { 0.0 });
             p.i1(gl, "u_ground", UNIT_GROUND as i32);
             p.i1(gl, "u_noise", UNIT_NOISE as i32);
+            p.i1(gl, "u_ways", UNIT_WAYS as i32);
+            p.i1(gl, "u_way", self.ways.land);
+            p.v4(
+                gl,
+                "u_ways_at",
+                [
+                    self.ways.corner[0] as f32,
+                    self.ways.corner[1] as f32,
+                    1.0 / 2048.0,
+                    self.ways.tex.is_some() as i32 as f32,
+                ],
+            );
             if f.world.still_lake() {
                 p.i1(gl, "u_spray", UNIT_SPRAY as i32);
             }
@@ -7438,120 +7317,50 @@ impl GlState {
         }
     }
 
-    /// Work out the road's slowly changing noise once (`ROAD_MAP_FS`) for
-    /// the 256 m of road around the rider, instead of in every pixel of it,
-    /// every frame. The map wraps round along the road, so as the rider
-    /// moves on only the rows newly ahead are worked out. Past the map, or
-    /// without it, each pixel works the noise out itself.
-    unsafe fn road_pass(&mut self, gl: &glow::Context, f: &FrameData) {
+    /// Take the map of the lanes once the land's plan has come (`WAYS`).
+    #[cfg(target_arch = "wasm32")]
+    unsafe fn ways_pass(&mut self, gl: &glow::Context) {
+        let Some(new) = roam::ways::newer(self.ways.stamp) else {
+            return;
+        };
         unsafe {
-            self.road_win = [1.0, 0.0];
-            // `VELOFORGE_ROAD_MAP=off` works it out in every pixel, as
-            // before, to compare.
-            if std::env::var("VELOFORGE_ROAD_MAP").is_ok_and(|v| v == "off") {
-                self.road_map_failed = true;
+            if let Some(t) = self.ways.tex.take() {
+                gl.delete_texture(t);
             }
-            if self.road_map.is_none() && !self.road_map_failed {
-                self.road_map = Self::make_road_map(gl).ok();
-                self.road_map_failed = self.road_map.is_none();
-            }
-            let Some(fbo) = self.road_map.as_ref().map(|m| m.fbo) else {
-                return;
+            self.ways = WaysMap {
+                stamp: new.stamp,
+                land: new.land,
+                ..Default::default()
             };
-            // From just behind where the road drawn this frame begins.
-            let start = f
-                .road
-                .iter()
-                .skip(4)
-                .step_by(5)
-                .fold(f32::INFINITY, |a, &v| a.min(v));
-            if !start.is_finite() {
-                return;
-            }
-            let g0 = (start as f64 * ROAD_MAP_PER_M).floor() as i64 - 16;
-            let (from, to) = match self.road_g0 {
-                Some(old) if g0 >= old && g0 - old < ROAD_MAP_ROWS => {
-                    (old + ROAD_MAP_ROWS, g0 + ROAD_MAP_ROWS)
-                }
-                _ => (g0, g0 + ROAD_MAP_ROWS),
-            };
-            self.road_g0 = Some(g0);
-            self.road_win = [
-                ((g0 + 1) as f64 / ROAD_MAP_PER_M) as f32,
-                ((g0 + ROAD_MAP_ROWS - 1) as f64 / ROAD_MAP_PER_M) as f32,
-            ];
-            if from >= to {
-                return;
-            }
-            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
-            gl.viewport(0, 0, ROAD_MAP_COLS, ROAD_MAP_ROWS as i32);
-            let mut egui_box = [0i32; 4];
-            gl.get_parameter_i32_slice(glow::SCISSOR_BOX, &mut egui_box);
-            gl.enable(glow::SCISSOR_TEST);
-            gl.disable(glow::DEPTH_TEST);
-            self.common(gl, "road_map", f);
-            let p = self.programs.get_mut("road_map").unwrap();
-            p.f1(gl, "u_g0", g0 as f32);
-            gl.active_texture(glow::TEXTURE0 + UNIT_NOISE);
-            gl.bind_texture(glow::TEXTURE_2D, self.noise_tex);
-            gl.active_texture(glow::TEXTURE0);
-            gl.bind_vertex_array(self.sky_vao);
-            // The rows wrap round: one stretch, or two either side of the end.
-            let mut g = from;
-            while g < to {
-                let r = g.rem_euclid(ROAD_MAP_ROWS);
-                let n = (to - g).min(ROAD_MAP_ROWS - r);
-                gl.scissor(0, r as i32, ROAD_MAP_COLS, n as i32);
-                gl.draw_arrays(glow::TRIANGLES, 0, 3);
-                g += n;
-            }
-            gl.disable(glow::SCISSOR_TEST);
-            let [bx, by, bw, bh] = egui_box;
-            gl.scissor(bx, by, bw, bh);
-        }
-    }
-
-    unsafe fn make_road_map(gl: &glow::Context) -> Result<RoadMap, String> {
-        unsafe {
-            Self::drain_errors(gl);
-            let rows = ROAD_MAP_ROWS as i32;
-            let a = Self::texture(
-                gl,
-                ROAD_MAP_COLS,
-                rows,
-                glow::RGBA16F,
+            let Some((corner, map)) = new.map else { return };
+            let Ok(tex) = gl.create_texture() else { return };
+            let n = roam::ways::MAP as i32;
+            gl.active_texture(glow::TEXTURE0 + UNIT_WAYS);
+            gl.bind_texture(glow::TEXTURE_2D, Some(tex));
+            gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 4);
+            gl.tex_image_2d(
+                glow::TEXTURE_2D,
+                0,
+                glow::RGBA8 as i32,
+                n,
+                n,
+                0,
                 glow::RGBA,
-                glow::HALF_FLOAT,
-                glow::LINEAR,
-            )?;
-            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_T, glow::REPEAT as i32);
-            let b = Self::texture(
-                gl,
-                ROAD_MAP_COLS,
-                rows,
-                glow::R16F,
-                glow::RED,
-                glow::HALF_FLOAT,
-                glow::LINEAR,
-            )?;
-            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_T, glow::REPEAT as i32);
-            gl.bind_texture(glow::TEXTURE_2D, None);
-            let fbo = gl.create_framebuffer()?;
-            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
-            for (k, t) in [(glow::COLOR_ATTACHMENT0, a), (glow::COLOR_ATTACHMENT1, b)] {
-                gl.framebuffer_texture_2d(glow::FRAMEBUFFER, k, glow::TEXTURE_2D, Some(t), 0);
+                glow::UNSIGNED_BYTE,
+                glow::PixelUnpackData::Slice(Some(&map)),
+            );
+            gl.generate_mipmap(glow::TEXTURE_2D);
+            for (k, v) in [
+                (glow::TEXTURE_MIN_FILTER, glow::LINEAR_MIPMAP_LINEAR),
+                (glow::TEXTURE_MAG_FILTER, glow::LINEAR),
+                (glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE),
+                (glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE),
+            ] {
+                gl.tex_parameter_i32(glow::TEXTURE_2D, k, v as i32);
             }
-            gl.draw_buffers(&[glow::COLOR_ATTACHMENT0, glow::COLOR_ATTACHMENT1]);
-            let complete =
-                gl.check_framebuffer_status(glow::FRAMEBUFFER) == glow::FRAMEBUFFER_COMPLETE;
-            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
-            if !complete || gl.get_error() != glow::NO_ERROR {
-                gl.delete_framebuffer(fbo);
-                gl.delete_texture(a);
-                gl.delete_texture(b);
-                return Err("road map not supported".into());
-            }
-            Ok(RoadMap { fbo, a, b })
+            gl.active_texture(glow::TEXTURE0);
+            self.ways.tex = Some(tex);
+            self.ways.corner = corner;
         }
     }
 
@@ -7860,12 +7669,6 @@ impl GlState {
                 }
             }
             Self::set_instances(gl, &mut self.objects[OBJ_POST], &f.posts, INSTANCE_STRIDE);
-            Self::set_instances(
-                gl,
-                &mut self.objects[OBJ_REFLECTOR],
-                &f.reflectors,
-                INSTANCE_STRIDE,
-            );
             Self::set_instances(gl, &mut self.objects[OBJ_PLANK], &f.planks, INSTANCE_STRIDE);
             Self::set_instances(gl, self.rider_blob.as_mut().unwrap(), &f.rider_shadow, 6);
 
@@ -7876,7 +7679,8 @@ impl GlState {
             self.time_stage(gl, 0);
             self.cloud_pass(gl, f);
             self.haze_pass(gl, f);
-            self.road_pass(gl, f);
+            #[cfg(target_arch = "wasm32")]
+            self.ways_pass(gl);
             self.ground_pass(gl, f);
             let shadows = f.graphics.shadows != Graphics::OFF && f.look.shadow > 0.0;
             if shadows {
@@ -7918,6 +7722,8 @@ impl GlState {
             gl.bind_texture(glow::TEXTURE_2D, self.ground_map.as_ref().map(|m| m.tex));
             gl.active_texture(glow::TEXTURE0 + UNIT_NOISE);
             gl.bind_texture(glow::TEXTURE_2D, self.noise_tex);
+            gl.active_texture(glow::TEXTURE0 + UNIT_WAYS);
+            gl.bind_texture(glow::TEXTURE_2D, self.ways.tex);
             gl.active_texture(glow::TEXTURE0 + UNIT_SPRAY);
             gl.bind_texture(glow::TEXTURE_2D, self.spray_tex);
             gl.active_texture(glow::TEXTURE0);
@@ -7981,7 +7787,7 @@ impl GlState {
             p.f1(gl, "u_wind", 0.0);
             self.draw_instanced(gl, &STANDING);
             self.draw_instanced(gl, &far_objects(false));
-            self.draw_instanced(gl, &[OBJ_POST, OBJ_REFLECTOR, OBJ_PLANK, OBJ_LOOSE]);
+            self.draw_instanced(gl, &[OBJ_POST, OBJ_PLANK, OBJ_LOOSE]);
             let p = self.programs.get_mut("object").unwrap();
             p.f1(gl, "u_wind", f.look.wind);
             self.draw_instanced(gl, &TREES);
@@ -8146,16 +7952,6 @@ impl GlState {
             let p = self.programs.get_mut("road").unwrap();
             p.v4(gl, "u_avenue", f.avenue);
             p.f1(gl, "u_snow", f.snow);
-            p.i1(gl, "u_road_a", UNIT_ROAD_A as i32);
-            p.i1(gl, "u_road_b", UNIT_ROAD_B as i32);
-            p.f2(gl, "u_road_win", self.road_win[0], self.road_win[1]);
-            if let Some(m) = &self.road_map {
-                for (unit, t) in [(UNIT_ROAD_A, m.a), (UNIT_ROAD_B, m.b)] {
-                    gl.active_texture(glow::TEXTURE0 + unit);
-                    gl.bind_texture(glow::TEXTURE_2D, Some(t));
-                }
-                gl.active_texture(glow::TEXTURE0);
-            }
             gl.bind_vertex_array(Some(rvao));
             gl.draw_arrays(glow::TRIANGLES, 0, rcount);
             gl.disable(glow::POLYGON_OFFSET_FILL);
