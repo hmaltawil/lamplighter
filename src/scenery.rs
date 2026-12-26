@@ -41,10 +41,6 @@ pub struct Spec {
     pub buildings: Buildings,
     pub planting: Planting,
     pub look: Look,
-    /// Another world altogether: its own sky, ground, road and light
-    /// (`gfx/other_shaders.rs`), and the great things that stand and hang
-    /// along its roads (`gfx/wonders.rs`).
-    pub otherworld: bool,
     /// What it sounds like as you ride (its water too, by `water`).
     pub sounds: Sounds,
     pub routes: RouteStyle,
@@ -149,9 +145,9 @@ pub enum Tree {
     JapaneseMaple,
     Cedar,
     BlackPine,
-    Bell,
-    Clock,
-    Plate,
+    Spruce,
+    SpireSpruce,
+    WinterBirch,
     UmbrellaPine,
     Cypress,
     Olive,
@@ -175,10 +171,11 @@ pub enum Planting {
     /// in copses, hedges with trees in them along the fields, poplar
     /// avenues, flocks and herds, windmills and villages.
     Farmland,
-    /// Otherworld's: bell trees in groves each of its own colour, plate
-    /// trees in the deep woods, dandelion clocks in the open, reeds and
-    /// curled fronds along the road and the shore, crystals on the banks.
-    Otherworld,
+    /// The far north's, in the dark of the year: spruce woods under snow,
+    /// birches at their edges and by the road, thickets drifted over, straw
+    /// along the shore; cairns and rune stones, and reindeer. It has its own
+    /// sky, ground, road and light too (`gfx/winter_shaders.rs`).
+    Winter,
     /// The Mediterranean coast's: umbrella pines, cypresses and olives,
     /// with rows of pines and hedges of flowering oleander along the road,
     /// palms in the villages and parasols on the beaches.
@@ -270,7 +267,7 @@ impl Scenery {
             Scenery::Alpine => &ALPINE,
             Scenery::Coast => &COAST,
             Scenery::Japan => &JAPAN,
-            Scenery::Otherworld => &OTHERWORLD,
+            Scenery::Midwinter => &MIDWINTER,
         }
     }
 }
@@ -311,11 +308,9 @@ const HILLS: Spec = Spec {
         fog: 0.0008,
         grass: [[0.05, 0.105, 0.02], [0.1, 0.165, 0.034], [0.2, 0.185, 0.06]],
     },
-    otherworld: false,
     sounds: Sounds {
         leaves: 0.8,
         brook: 0.0,
-        hum: false,
         callers: [
             &[
                 (Caller::Blackbird, 16.0),
@@ -417,11 +412,9 @@ const LAKE: Spec = Spec {
             [0.135, 0.16, 0.058],
         ],
     },
-    otherworld: false,
     sounds: Sounds {
         leaves: 0.6,
         brook: 0.0,
-        hum: false,
         callers: [
             &[
                 (Caller::Duck, 22.0),
@@ -518,11 +511,9 @@ const ALPINE: Spec = Spec {
             [0.16, 0.175, 0.05],
         ],
     },
-    otherworld: false,
     sounds: Sounds {
         leaves: 0.9,
         brook: 0.8,
-        hum: false,
         callers: [
             &[
                 (Caller::Cowbells, 13.0),
@@ -620,11 +611,9 @@ const COAST: Spec = Spec {
             [0.3, 0.225, 0.105],
         ],
     },
-    otherworld: false,
     sounds: Sounds {
         leaves: 0.35,
         brook: 0.0,
-        hum: false,
         callers: [
             &[
                 (Caller::Gull, 12.0),
@@ -718,11 +707,9 @@ const JAPAN: Spec = Spec {
         fog: 0.00058,
         grass: [[0.05, 0.1, 0.03], [0.105, 0.165, 0.048], [0.19, 0.19, 0.08]],
     },
-    otherworld: false,
     sounds: Sounds {
         leaves: 0.6,
         brook: 0.35,
-        hum: false,
         callers: [
             &[
                 (Caller::BushWarbler, 15.0),
@@ -783,69 +770,70 @@ const JAPAN: Spec = Spec {
     },
 };
 
-const OTHERWORLD: Spec = Spec {
-    label: "Otherworld",
+const MIDWINTER: Spec = Spec {
+    label: "Midwinter",
     water: Water::Lake,
     land: Land {
+        // Old shorelines, one above another.
         shape: LandShape::Terraced,
         height: 88.0,
         size: 520.0,
         near: 0.35,
         growth: 420.0,
     },
-    mountains: mountains::Kind::Otherworld,
+    mountains: mountains::Kind::North,
+    // (Snow lies on all of it: its own shaders see to that.)
     snow: false,
     fields: false,
     paddies: false,
     fences: false,
     walled: 0..0,
     plants: Plants {
-        trees: &[(Tree::Clock, 0.3), (Tree::Plate, 0.5), (Tree::Bell, 1.0)],
-        bushes: 0.0,
-        rocks: 0.0,
+        trees: &[
+            (Tree::WinterBirch, 0.2),
+            (Tree::SpireSpruce, 0.6),
+            (Tree::Spruce, 1.0),
+        ],
+        bushes: 0.03,
+        rocks: 0.012,
         bales: 0.0,
     },
     buildings: Buildings::None,
-    planting: Planting::Otherworld,
+    planting: Planting::Winter,
     look: Look {
-        // Deep blue overhead, down to pale gold and rose.
-        sky_top: [8, 58, 176],
-        sky_horizon: [255, 200, 172],
-        sun: [1.24, 1.02, 0.78],
-        fog: 0.00034,
-        // Blue-green moss, and mauve where it is dry.
-        grass: [
-            [0.008, 0.075, 0.08],
-            [0.028, 0.165, 0.145],
-            [0.27, 0.1, 0.2],
-        ],
+        // Pale blue overhead, down to rose where the sun ought to be.
+        sky_top: [52, 104, 178],
+        sky_horizon: [230, 194, 186],
+        sun: [1.42, 0.98, 0.7],
+        fog: 0.00032,
+        // Straw, dark at the foot, and frost on it.
+        grass: [[0.19, 0.145, 0.085], [0.33, 0.26, 0.16], [0.5, 0.47, 0.43]],
     },
-    otherworld: true,
     sounds: Sounds {
-        leaves: 0.15,
+        leaves: 0.12,
         brook: 0.0,
-        hum: true,
         callers: [
-            &[(Caller::BellTree, 13.0), (Caller::Leviathan, 42.0)],
-            &[(Caller::BellTree, 12.0), (Caller::Leviathan, 36.0)],
-            &[(Caller::BellTree, 9.0), (Caller::Leviathan, 32.0)],
+            &[(Caller::Raven, 26.0), (Caller::ReindeerBells, 34.0)],
+            &[
+                (Caller::ReindeerBells, 32.0),
+                (Caller::Raven, 44.0),
+                (Caller::Wolf, 95.0),
+            ],
+            &[
+                (Caller::Wolf, 62.0),
+                (Caller::Owl, 48.0),
+                (Caller::ReindeerBells, 40.0),
+            ],
         ],
     },
     routes: RouteStyle {
         names: (
             &[
-                "Halo", "Lumen", "Echo", "Astra", "Umbra", "Vesper", "Nimbus", "Cinder", "Aurora",
-                "Zephyr", "Solace", "Prism",
+                "Rime", "Frost", "Hoar", "Raven", "Birch", "Long", "Winter", "Fjord", "Rune",
+                "Candle", "Snow", "North",
             ],
             &[
-                " Reach",
-                " Drift",
-                " Rise",
-                " Shallows",
-                " Terraces",
-                " Arc",
-                " Expanse",
-                " Deep",
+                " Fell", " Shore", " Rise", " Sound", " Steps", " Holm", " Heath", " Reach",
             ],
         ),
         base_ele: 90.0,
@@ -855,25 +843,24 @@ const OTHERWORLD: Spec = Spec {
         side_hills: 34.0,
     },
     simple: Simple {
-        sky_top: [52, 60, 158],
-        sky_horizon: [255, 202, 176],
-        haze: [232, 186, 172],
-        grass_a: [38, 128, 122],
-        grass_b: [34, 116, 114],
-        road: [58, 58, 74],
-        shoulder: [168, 146, 142],
-        mtn_far: [178, 134, 150],
-        mtn_near: [96, 92, 122],
-        mtn_top: [222, 184, 170],
-        // Coral bells and violet plates.
-        tree_a: [214, 96, 84],
-        tree_b: [104, 84, 158],
-        trunk: [168, 150, 164],
-        water: [30, 132, 146],
-        rock: [176, 124, 108],
+        sky_top: [74, 116, 178],
+        sky_horizon: [243, 196, 176],
+        haze: [214, 196, 200],
+        grass_a: [201, 214, 234],
+        grass_b: [188, 203, 226],
+        road: [176, 178, 190],
+        shoulder: [214, 224, 238],
+        mtn_far: [168, 178, 204],
+        mtn_near: [96, 106, 134],
+        mtn_top: [232, 236, 244],
+        tree_a: [44, 66, 58],
+        tree_b: [150, 156, 162],
+        trunk: [84, 68, 58],
+        water: [30, 46, 66],
+        rock: [92, 94, 104],
         mountains: 1.7,
         rocky: true,
         trees: 38,
-        pines: (5, 0),
+        pines: (5, 4),
     },
 };

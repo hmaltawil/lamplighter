@@ -6,7 +6,7 @@
 //! where all of it goes along a route; and the colours its woods turn.
 //!
 //! It is drawn with Japan's shaders (`japan_shaders.rs`), with
-//! `#define LAKESIDE` where the two differ, and its things as Otherworld's
+//! `#define LAKESIDE` where the two differ, and its things as Midwinter's
 //! and Japan's are (`wonders.rs`, which numbers the models).
 
 use super::landmarks::{turned, Kind, Stretch};
@@ -417,7 +417,7 @@ impl Mesh {
 
     /// A wooden hull along x, `l` half its length, `w` half its beam, its
     /// sides from under the water up to `h`, rising to the bow (+x).
-    fn hull(&mut self, l: f32, w: f32, h: f32, col: V3, rim: V3, inside: V3) {
+    pub(super) fn hull(&mut self, l: f32, w: f32, h: f32, col: V3, rim: V3, inside: V3) {
         let n = 10;
         let st = |i: usize| {
             let t = -1.0 + 2.0 * i as f32 / n as f32;
@@ -575,7 +575,7 @@ impl Mesh {
 
     /// A deck of planks across x, from `x0` to `x1`, its top at `y`, on
     /// posts that go down into the lake bed.
-    fn deck(&mut self, x0: f32, x1: f32, half: f32, y: f32, z: f32) {
+    pub(super) fn deck(&mut self, x0: f32, x1: f32, half: f32, y: f32, z: f32) {
         let n = ((x1 - x0) / 0.42) as usize;
         let step = (x1 - x0) / n as f32;
         for k in 0..n {
@@ -1294,7 +1294,7 @@ pub fn place(geo: &RouteGeo, side: f64) -> Vec<Wonder> {
         (wonders::LILIES, 90.0, 0.55, 8.0, 6.0, 1.0),
     ] {
         for k in 0..(route.length / step) as i64 {
-            let mut rng = Rng::new(k, model as i64, seed + 653);
+            let mut rng = Rng::new(k, wonders::roll(model) as i64, seed + 653);
             // One of each soon after the start.
             if rng.next() > share && k > 0 {
                 continue;

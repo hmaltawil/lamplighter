@@ -160,7 +160,7 @@ impl From<(u32, u32, [f32; 3], [f32; 3])> for Tile {
 pub const INSTANCE_STRIDE: usize = 9;
 
 /// Kinds of scattered object, indexing [`TerrainData::instances`].
-pub const KINDS: usize = 81;
+pub const KINDS: usize = 87;
 pub const PINE: usize = 0;
 pub const BROADLEAF: usize = 1;
 pub const ROCK: usize = 2;
@@ -183,13 +183,13 @@ pub const TORII: usize = 18;
 pub const TORO: usize = 19;
 pub const PAGODA: usize = 20;
 pub const TEA: usize = 21;
-pub const BELL: usize = 22;
-pub const CLOCK: usize = 23;
-pub const PLATE: usize = 24;
-pub const CURL: usize = 25;
-pub const REEDS: usize = 26;
-pub const CRYSTAL: usize = 27;
-pub const MONOLITH: usize = 28;
+pub const SPRUCE: usize = 22;
+pub const SPIRE_SPRUCE: usize = 23;
+pub const WINTER_BIRCH: usize = 24;
+pub const THICKET: usize = 25;
+pub const STALKS: usize = 26;
+pub const RUNE_STONE: usize = 27;
+pub const CAIRN: usize = 28;
 pub const LARCH: usize = 29;
 pub const CHALET: usize = 30;
 pub const HAY_HUT: usize = 31;
@@ -243,6 +243,13 @@ pub const CRATES: usize = 77;
 pub const CART: usize = 78;
 pub const RAIL: usize = 79;
 pub const NOTICE: usize = 80;
+/// The sixth land's animals and houses.
+pub const REINDEER_GRAZING: usize = 81;
+pub const REINDEER_WATCHING: usize = 82;
+pub const RED_HOUSE: usize = 83;
+pub const TAR_HOUSE: usize = 84;
+pub const STOREHOUSE: usize = 85;
+pub const STAVE_CHURCH: usize = 86;
 
 /// The farmland's houses.
 const FARM_HOUSES: [usize; 3] = [COTTAGE, BRICK_HOUSE, INN];
@@ -292,7 +299,7 @@ pub struct ObjectKind {
 /// `RouteGeo::scatter` or alongside it); the renderer draws it from this.
 pub const OBJECTS: [ObjectKind; KINDS] = {
     use super::roam::crafts;
-    use super::{alpine, countryside, fields, japanese, mesh, otherworld, village};
+    use super::{alpine, countryside, fields, japanese, mesh, northern, village, winter};
     const fn kind(group: Group, reach: Reach, model: fn() -> mesh::Mesh) -> ObjectKind {
         ObjectKind {
             group,
@@ -344,23 +351,23 @@ pub const OBJECTS: [ObjectKind; KINDS] = {
             model: japanese::tea_row,
             draw_to: Some(300.0),
         },
-        kind(Group::Tree, Reach::Height, otherworld::bell_tree),
-        kind(Group::Tree, Reach::Height, otherworld::clock_tree),
-        kind(Group::Tree, Reach::Height, otherworld::plate_tree),
+        kind(Group::Tree, Reach::Height, winter::spruce),
+        kind(Group::Tree, Reach::Height, winter::spire_spruce),
+        kind(Group::Tree, Reach::Height, winter::winter_birch),
         ObjectKind {
             group: Group::Bush,
             reach: Reach::Height,
-            model: otherworld::curl,
+            model: winter::thicket,
             draw_to: Some(320.0),
         },
         ObjectKind {
             group: Group::Bush,
             reach: Reach::Height,
-            model: otherworld::reeds,
-            draw_to: Some(260.0),
+            model: winter::stalks,
+            draw_to: Some(200.0),
         },
-        kind(Group::Still, Reach::Height, otherworld::crystal),
-        kind(Group::Building, Reach::Scaled(9.0), otherworld::monolith),
+        kind(Group::Building, Reach::Scaled(3.0), winter::rune_stone),
+        kind(Group::Building, Reach::Scaled(2.2), winter::cairn),
         kind(Group::Tree, Reach::Height, alpine::larch),
         kind(Group::Building, BUILT, alpine::chalet),
         kind(Group::Building, Reach::Scaled(5.0), alpine::hay_hut),
@@ -479,6 +486,22 @@ pub const OBJECTS: [ObjectKind; KINDS] = {
         small(2.6, crafts::cart),
         small(2.2, crafts::rail),
         small(1.8, crafts::notice),
+        ObjectKind {
+            group: Group::Still,
+            reach: Reach::Scaled(2.0),
+            model: winter::reindeer_grazing,
+            draw_to: Some(420.0),
+        },
+        ObjectKind {
+            group: Group::Still,
+            reach: Reach::Scaled(2.4),
+            model: winter::reindeer_watching,
+            draw_to: Some(420.0),
+        },
+        kind(Group::Building, BUILT, northern::red_house),
+        kind(Group::Building, BUILT, northern::tar_house),
+        kind(Group::Building, Reach::Scaled(7.0), northern::storehouse),
+        kind(Group::Building, Reach::Scaled(20.0), northern::stave_church),
     ]
 };
 
@@ -915,7 +938,7 @@ pub struct RouteGeo {
     /// Where pagodas stand, each in a grove of its own: no paddies and no
     /// wild woods on its grounds, only the trees planted round it.
     groves: Vec<[f64; 2]>,
-    /// Otherworld's great things (`wonders.rs`) or Japan's landmarks
+    /// Midwinter's great things (`wonders.rs`) or Japan's landmarks
     /// (`landmarks.rs`), for the whole route.
     pub wonders: Arc<Vec<Wonder>>,
     /// The capes, islands and villages of a coast (`coast.rs`).
@@ -1041,7 +1064,7 @@ impl RouteGeo {
         if let Some(level) = sea {
             geo.coast = Coast::new(&geo, water_side, level);
         }
-        if spec.otherworld {
+        if spec.planting == Planting::Winter {
             geo.wonders = Arc::new(wonders::place(&geo, water_side));
         }
         if spec.planting == Planting::Japanese {
@@ -1481,6 +1504,10 @@ impl RouteGeo {
         if smp.water {
             return smp;
         }
+        let yards = matches!(
+            self.route.scenery.spec().planting,
+            Planting::Farmland | Planting::Winter
+        );
         let (h, wild, yard) = self.ways.shape(x, z, smp.dist, smp.h);
         smp.h = h;
         smp.forest *= wild;
@@ -1501,9 +1528,10 @@ impl RouteGeo {
         if total > 0.0 {
             let w = wmax * smoothstep(4.5, 7.0, smp.dist);
             smp.h += (sum / total - smp.h) * w;
-            // Farmland's yards are kept clear of crops and woods: less than
-            // no forest there says so to the shaders.
-            if self.route.scenery.spec().planting == Planting::Farmland {
+            // Farmland's yards are kept clear of crops and woods, and
+            // Midwinter's are trodden: less than no forest there says so to
+            // the shaders.
+            if yards {
                 smp.forest += (-1.0 - smp.forest) * wmax;
             }
         }
@@ -1516,7 +1544,7 @@ impl RouteGeo {
                     .max(0.45 * (1.0 - smoothstep(GROVE, GROVE + 10.0, d)));
             }
         }
-        if yard > 0.0 && self.route.scenery.spec().planting == Planting::Farmland {
+        if yard > 0.0 && yards {
             smp.forest += (-1.0 - smp.forest) * yard;
         }
         let (h, wild) = self.ways.bed(x, z, smp.dist, smp.h);
@@ -2324,6 +2352,7 @@ impl RouteGeo {
         shadows: &mut Vec<f32>,
     ) {
         let route = &self.route;
+        let winter = route.scenery.spec().planting == Planting::Winter;
         let spacing = 230.0;
         for k in 0..(route.span() / spacing) as i64 {
             let mut rng = Rng(hash2(k, 1, self.seed + 2311));
@@ -2335,8 +2364,11 @@ impl RouteGeo {
             let back = side * (17.0 + 26.0 * rng.next());
             let (cx, cz) = (p.x + back * p.heading.cos(), p.z - back * p.heading.sin());
             let way = rng.next() * std::f64::consts::TAU;
-            // A herd is of one kind: grey-brown, chestnut, or cream.
+            // A herd is of one kind: grey-brown, chestnut, or cream. (Reindeer
+            // are grey-brown, some pale.)
             let coat = match rng.next() {
+                r if winter && r < 0.8 => [0.21, 0.165, 0.13],
+                _ if winter => [0.42, 0.38, 0.34],
                 r if r < 0.35 => [0.19, 0.145, 0.11],
                 r if r < 0.8 => [0.22, 0.08, 0.032],
                 _ => [0.4, 0.29, 0.17],
@@ -2368,7 +2400,12 @@ impl RouteGeo {
                 }
                 stand.push((x, z));
                 let (rx, rz) = rel(x, z);
-                let kind = if up { COW_WATCHING } else { COW_GRAZING };
+                let kind = match (winter, up) {
+                    (true, true) => REINDEER_WATCHING,
+                    (true, false) => REINDEER_GRAZING,
+                    (false, true) => COW_WATCHING,
+                    (false, false) => COW_GRAZING,
+                };
                 let coat = coat.map(|c: f64| (c * tone) as f32);
                 out[kind].extend_from_slice(&[
                     rx,
@@ -3535,231 +3572,137 @@ impl RouteGeo {
         true
     }
 
-    /// The colour of the grove at (`x`, `z`): the same for some way round,
-    /// each tree a shade of it.
-    fn grove(&self, x: f64, z: f64, own: f64) -> [f32; 3] {
-        let v = 0.5 + 0.8 * fbm(x / 420.0 + 9.0, z / 420.0, 2, self.seed + 61);
-        super::otherworld::grove_tint(((v + 0.07 * (own - 0.5)).clamp(0.0, 0.999)) as f32)
-    }
-
-    /// Whether something `r` across at (`x`, `z`) would touch a ring or an
-    /// arch over the road or what stands beside it, or stand in the way of
-    /// seeing through a ring.
-    fn by_a_gate(&self, x: f64, z: f64, r: f64) -> bool {
-        self.wonders
-            .iter()
-            .take_while(|w| w.keep > 0.0)
-            .any(|w| (x - w.at[0]).hypot(z - w.at[2]) < w.keep as f64 + r)
-    }
-
-    /// What grows in one cell of Otherworld's land, at (`x`, `z`).
-    #[allow(clippy::too_many_arguments)]
-    fn other_cell(
-        &self,
-        palette: &Palette,
-        (x, z): (f64, f64),
-        spot: &Spot,
-        ground: &dyn Fn(f64, f64) -> f64,
-        rel: &dyn Fn(f64, f64) -> (f32, f32),
-        rng: &mut Rng,
-        out: &mut [Vec<f32>; KINDS],
-        shadows: &mut Vec<f32>,
-    ) {
-        let r = rng.next();
-        let e = 4.0;
-        let slope = slope(&ground, x, z, e);
-        let trees = 0.012 + 0.34 * spot.forest;
-        let shade = 0.82 + 0.34 * rng.next() as f32;
-        if r < trees && slope < 0.55 {
-            let t = palette.tree(spot, || rng.next());
-            let big = rng.next();
-            // By the road the great ones lean over it.
-            let height = t.height * (0.6 + 0.5 * rng.next() + 0.75 * big * big * big);
-            let width = height * t.width * (0.9 + 0.25 * rng.next());
-            if spot.dist < 7.5 + 0.12 * width || self.by_a_gate(x, z, 0.4 * width) {
-                return;
-            }
-            let tint = match t.kind {
-                BELL => self.grove(x, z, rng.next()),
-                // Plates from blue-green to violet.
-                PLATE => {
-                    let v = rng.next() as f32;
-                    [0.8 + 0.9 * v, 1.1 - 0.35 * v, 0.9 + 0.5 * v]
-                }
-                _ => [1.0; 3],
-            };
-            plant_tinted(
-                out,
-                shadows,
-                t.kind,
-                rel(x, z),
-                ground,
-                (x, z),
-                height,
-                width,
-                rng.next(),
-                tint.map(|c| c * shade),
-            );
-        } else if r < trees + 0.05 + 0.1 * spot.forest && slope < 0.5 && spot.dist > 10.0 {
-            // Fronds and reeds, in little companies.
-            let kind = if rng.next() < 0.6 { CURL } else { REEDS };
-            for _ in 0..1 + (rng.next() * 3.0) as usize {
-                let (px, pz) = (x + 5.0 * (rng.next() - 0.5), z + 5.0 * (rng.next() - 0.5));
-                let height = if kind == CURL {
-                    1.4 + 3.6 * rng.next().powi(2)
-                } else {
-                    1.2 + 1.3 * rng.next()
-                };
-                self.small(kind, (px, pz), height, 0.95, rng, ground, rel, out);
-            }
-        } else if slope > 0.42 && r > 0.72 {
-            // Crystals break out of the banks.
-            let height = 0.8 + 4.2 * rng.next().powi(3);
-            self.small(CRYSTAL, (x, z), height, 1.0, rng, ground, rel, out);
-        } else if r > 0.9992 && slope < 0.3 && spot.dist > 24.0 {
-            let (rx, rz) = rel(x, z);
-            let foot = lowest(ground, x, z, 1.6) as f32;
-            let size = (0.9 + 0.9 * rng.next()) as f32;
-            let rot = (rng.next() * std::f64::consts::TAU) as f32;
-            out[MONOLITH].extend_from_slice(&[rx, foot, rz, rot, size, size, 1.0, 1.0, 1.0]);
-            shadows.extend_from_slice(&[rx, ground(x, z) as f32 + 0.08, rz, 2.4]);
-        }
-    }
-
-    /// A small thing of `kind`, `height` tall and `wide` times as wide.
-    #[allow(clippy::too_many_arguments)]
-    fn small(
-        &self,
-        kind: usize,
-        (x, z): (f64, f64),
-        height: f64,
-        wide: f64,
-        rng: &mut Rng,
-        ground: &dyn Fn(f64, f64) -> f64,
-        rel: &dyn Fn(f64, f64) -> (f32, f32),
-        out: &mut [Vec<f32>; KINDS],
-    ) {
-        let width = height * wide * (0.85 + 0.4 * rng.next());
-        let rot = (rng.next() * std::f64::consts::TAU) as f32;
-        let tint = 0.8 + 0.4 * rng.next() as f32;
-        let warm = 1.0 + 1.6 * (rng.next() as f32).powi(4);
-        let near = self.nearest(x, z).dist;
-        if near < 6.2 + 0.4 * width || !self.room_to_stand(x, z, 0.4 * width, ground) {
-            return;
-        }
-        let (rx, rz) = rel(x, z);
-        let foot = lowest(ground, x, z, BUSH_FOOT * width) as f32;
-        out[kind].extend_from_slice(&[
-            rx,
-            foot - 0.05,
-            rz,
-            rot,
-            width as f32,
-            height as f32,
-            tint * warm,
-            tint,
-            tint,
-        ]);
-    }
-
-    /// Along Otherworld's road: companies of reeds and fronds close beside
-    /// it, monoliths in pairs before each ring, avenues of great bell trees
-    /// here and there, and reeds along the lake.
-    fn other_roadside(
+    /// Beside Midwinter's roads and shore: birches in small stands, straw
+    /// sticking out of the banks and along the ice, cairns that mark the
+    /// way, rune stones a little back from it.
+    fn winter_roadside(
         &self,
         (x0, z0, size): (f64, f64, f64),
         ground: &dyn Fn(f64, f64) -> f64,
         rel: &dyn Fn(f64, f64) -> (f32, f32),
+        farms: &[&Building],
         out: &mut [Vec<f32>; KINDS],
         shadows: &mut Vec<f32>,
     ) {
         let route = &self.route;
+        let s = self.seed;
         let inside = |x: f64, z: f64| x >= x0 && x < x0 + size && z >= z0 && z < z0 + size;
         let beside = |d, lateral| wonders::beside(route, d, 1.0, lateral);
         let piece = 40.0;
         for k in 0..(route.span() / piece) as i64 {
             let d = k as f64 * piece;
             let p = route.at(d);
-            if p.x < x0 - 80.0
-                || p.x > x0 + size + 80.0
-                || p.z < z0 - 80.0
-                || p.z > z0 + size + 80.0
+            if p.x < x0 - 90.0
+                || p.x > x0 + size + 90.0
+                || p.z < z0 - 90.0
+                || p.z > z0 + size + 90.0
             {
                 continue;
             }
             for side in [-1.0f64, 1.0] {
-                let mut rng = Rng(hash2(k, side as i64, self.seed + 313));
-                let company = 0.5 + 0.9 * fbm(d / 260.0, side * 3.0, 2, self.seed + 71);
-                let n = (company.max(0.0) * 5.0 * rng.next()) as usize;
+                let mut rng = Rng(hash2(k, side as i64, s + 313) | 1);
+                let company = 0.5 + 0.9 * fbm(d / 260.0, side * 3.0, 2, s + 71);
                 let shore = side == self.water_side && self.water_level.is_some();
-                let kind = if shore || rng.next() < 0.45 {
-                    REEDS
-                } else {
-                    CURL
-                };
+                let n = (company.max(0.0) * if shore { 9.0 } else { 6.0 } * rng.next()) as usize;
                 for _ in 0..n {
-                    let (at, off) = (d + piece * rng.next(), 6.9 + 7.0 * rng.next() * rng.next());
-                    let height = if kind == REEDS {
-                        0.8 + 1.1 * rng.next()
-                    } else {
-                        0.9 + 2.6 * rng.next().powi(2)
-                    };
-                    let (x, z) = beside(at, side * off);
-                    if inside(x, z) {
-                        self.small(kind, (x, z), height, 0.95, &mut rng, ground, rel, out);
+                    let (at, r) = (d + piece * rng.next(), rng.next() * rng.next());
+                    let (x, z) = beside(at, side * (6.6 + 9.0 * r));
+                    let (height, turn) = (0.5 + 0.8 * rng.next(), rng.next());
+                    let width = height * (0.8 + 0.5 * rng.next());
+                    let tint = 0.75 + 0.5 * rng.next() as f32;
+                    if !inside(x, z) || !self.room_to_stand(x, z, 0.4, ground) {
+                        continue;
                     }
+                    let (rx, rz) = rel(x, z);
+                    let foot = lowest(ground, x, z, BUSH_FOOT * width) as f32;
+                    out[STALKS].extend_from_slice(&[
+                        rx,
+                        foot - 0.05,
+                        rz,
+                        (turn * std::f64::consts::TAU) as f32,
+                        width as f32,
+                        height as f32,
+                        tint,
+                        tint,
+                        tint,
+                    ]);
                 }
-                // Avenues: some stretches of 240 m have great trees on both
-                // sides, close enough for their bells to meet overhead.
-                let avenue = hash2(k.div_euclid(6), 5, self.seed + 91) % 9 < 2;
-                if avenue && !shore {
-                    for half in 0..2 {
-                        let at = d + (half as f64 + 0.25 + 0.5 * rng.next()) * piece / 2.0;
-                        let height = 17.0 + 11.0 * rng.next();
-                        let width = height * (0.95 + 0.2 * rng.next());
-                        let (x, z) = beside(at, side * (9.2 + 3.0 * rng.next()));
-                        let (own, turn) = (rng.next(), rng.next());
-                        let shade = 0.85 + 0.3 * rng.next() as f32;
-                        if !inside(x, z)
-                            || self.nearest(x, z).dist < 8.6
-                            || self.by_a_gate(x, z, 0.45 * width)
-                            || !self.room_to_stand(x, z, 2.0, ground)
+                // Three or four birches together, now and then.
+                if rng.next() < 0.3 {
+                    let at = d + piece * rng.next();
+                    let off = 11.0 + 9.0 * rng.next();
+                    for _ in 0..2 + (3.0 * rng.next()) as usize {
+                        let (along, out_) = (7.0 * (rng.next() - 0.5), 7.0 * rng.next());
+                        let height = 8.0 + 5.0 * rng.next();
+                        let (width, turn) = (height * (0.8 + 0.3 * rng.next()), rng.next());
+                        let tint = 0.88 + 0.24 * rng.next() as f32;
+                        let spot = beside(at + along, side * (off + out_));
+                        if !inside(spot.0, spot.1)
+                            || !self.can_plant(spot.0, spot.1, 9.0, 1.5, ground, farms)
                         {
                             continue;
                         }
-                        let tint = self.grove(x, z, own).map(|c| c * shade);
+                        let at = rel(spot.0, spot.1);
                         plant_tinted(
                             out,
                             shadows,
-                            BELL,
-                            rel(x, z),
+                            WINTER_BIRCH,
+                            at,
                             ground,
-                            (x, z),
+                            spot,
                             height,
                             width,
                             turn,
-                            tint,
+                            [tint; 3],
                         );
                     }
                 }
             }
         }
-        for w in self.wonders.iter().filter(|w| w.model == wonders::GATE) {
-            let d = self.nearest(w.at[0], w.at[2]).d;
-            for (n, back) in [(0, 26.0), (1, 44.0)] {
-                for side in [-1.0, 1.0] {
-                    let (x, z) = beside(d - back, side * (10.5 + n as f64));
-                    if !inside(x, z) || !self.room_to_stand(x, z, 2.0, ground) {
-                        continue;
-                    }
-                    let (rx, rz) = rel(x, z);
-                    let foot = lowest(ground, x, z, 1.2) as f32;
-                    let size = 0.72 - 0.16 * n as f32;
-                    let rot = -route.at(d - back).heading as f32;
-                    out[MONOLITH]
-                        .extend_from_slice(&[rx, foot, rz, rot, size, size, 1.0, 1.0, 1.0]);
-                    shadows.extend_from_slice(&[rx, ground(x, z) as f32 + 0.08, rz, 1.4]);
-                }
+        // Cairns every furlong or so, first one side and then the other;
+        // rune stones further apart, and further back.
+        for (kind, step, near, spread, from) in [
+            (CAIRN, 210.0, 7.4, 1.2, 0.35),
+            (RUNE_STONE, 270.0, 12.0, 9.0, 0.7),
+        ] {
+            for k in 0..(route.span() / step) as i64 {
+                let mut rng = Rng(hash2(k, kind as i64, s + 331) | 1);
+                let d = (k as f64 + from + 0.2 * rng.next()) * step;
+                let land_side = if self.water_level.is_some() {
+                    -self.water_side
+                } else {
+                    1.0
+                };
+                // (On the land side more often: the shore has little room.)
+                let side = if k % 3 == 1 { -land_side } else { land_side };
+                let off = near + spread * rng.next();
+                let turn = 0.5 * (rng.next() - 0.5);
+                let big = (0.85 + 0.35 * rng.next()) as f32;
+                let spot = [side, -side]
+                    .into_iter()
+                    .map(|side| (side, beside(d, side * off)))
+                    .find(|&(_, (x, z))| {
+                        self.can_plant(x, z, near - 0.8, 2.0, ground, farms)
+                            && slope(&ground, x, z, 1.5) < 0.5
+                    });
+                let Some((side, (x, z))) = spot.filter(|&(_, (x, z))| inside(x, z)) else {
+                    continue;
+                };
+                let (rx, rz) = rel(x, z);
+                let foot = lowest(ground, x, z, 0.6 * big as f64) as f32;
+                let rot = facing_road(route.at(d).heading, side) + turn;
+                out[kind].extend_from_slice(&[
+                    rx,
+                    foot - 0.05,
+                    rz,
+                    rot as f32,
+                    big,
+                    big,
+                    1.0,
+                    1.0,
+                    1.0,
+                ]);
+                shadows.extend_from_slice(&[rx, ground(x, z) as f32 + 0.08, rz, 0.8 * big]);
             }
         }
     }
@@ -4275,7 +4218,7 @@ impl RouteGeo {
         let palette = Palette::of(self.route.scenery);
         let japan = self.route.scenery.spec().planting == Planting::Japanese;
         let farm = self.route.scenery.spec().planting == Planting::Farmland;
-        let other = self.route.scenery.spec().planting == Planting::Otherworld;
+        let winter = self.route.scenery.spec().planting == Planting::Winter;
         let riviera = self.route.scenery.spec().planting == Planting::Riviera;
         // Nothing grows on the beaches.
         let sand = self.water_level.filter(|_| riviera).map(|l| l + 2.8);
@@ -4328,19 +4271,6 @@ impl RouteGeo {
                             &mut shadows,
                         )
                     {
-                        continue;
-                    }
-                    if other {
-                        self.other_cell(
-                            &palette,
-                            (x, z),
-                            &spot,
-                            ground,
-                            &rel,
-                            &mut rng,
-                            &mut out,
-                            &mut shadows,
-                        );
                         continue;
                     }
                     // Bales lie in mown fields, open and away from the road; with
@@ -4429,7 +4359,8 @@ impl RouteGeo {
                             let tint = 0.8 + 0.4 * rng.next() as f32;
                             let rot = rng.next() * std::f64::consts::TAU;
                             let foot = lowest(ground, x, z, BUSH_FOOT * width) as f32;
-                            out[BUSH].extend_from_slice(&[
+                            let kind = if winter { THICKET } else { BUSH };
+                            out[kind].extend_from_slice(&[
                                 rx,
                                 foot - 0.15,
                                 rz,
@@ -4511,8 +4442,10 @@ impl RouteGeo {
         if self.route.scenery.spec().buildings == Buildings::Alpine {
             self.herds((x0, z0, size), ground, &rel, &mut out, &mut shadows);
         }
-        if other {
-            self.other_roadside((x0, z0, size), ground, &rel, &mut out, &mut shadows);
+        if winter {
+            let window = (x0, z0, size);
+            self.herds(window, ground, &rel, &mut out, &mut shadows);
+            self.winter_roadside(window, ground, &rel, &farms, &mut out, &mut shadows);
         }
         self.make_way((ox, oz), &mut out, &mut shadows);
         for b in farms {
@@ -5123,7 +5056,7 @@ mod tests {
     #[test]
     fn object_numbers_match_their_entries() {
         use super::super::{
-            alpine, countryside, fields, japanese, mesh, otherworld, riviera, village,
+            alpine, countryside, fields, japanese, mesh, northern, riviera, village, winter,
         };
         type Model = fn() -> mesh::Mesh;
         let kinds: [(usize, Model, Group); KINDS] = [
@@ -5149,13 +5082,13 @@ mod tests {
             (TORO, japanese::toro, Group::Building),
             (PAGODA, japanese::pagoda, Group::Building),
             (TEA, japanese::tea_row, Group::Still),
-            (BELL, otherworld::bell_tree, Group::Tree),
-            (CLOCK, otherworld::clock_tree, Group::Tree),
-            (PLATE, otherworld::plate_tree, Group::Tree),
-            (CURL, otherworld::curl, Group::Bush),
-            (REEDS, otherworld::reeds, Group::Bush),
-            (CRYSTAL, otherworld::crystal, Group::Still),
-            (MONOLITH, otherworld::monolith, Group::Building),
+            (SPRUCE, winter::spruce, Group::Tree),
+            (SPIRE_SPRUCE, winter::spire_spruce, Group::Tree),
+            (WINTER_BIRCH, winter::winter_birch, Group::Tree),
+            (THICKET, winter::thicket, Group::Bush),
+            (STALKS, winter::stalks, Group::Bush),
+            (RUNE_STONE, winter::rune_stone, Group::Building),
+            (CAIRN, winter::cairn, Group::Building),
             (LARCH, alpine::larch, Group::Tree),
             (CHALET, alpine::chalet, Group::Building),
             (HAY_HUT, alpine::hay_hut, Group::Building),
@@ -5427,7 +5360,7 @@ mod tests {
             .map(|k| {
                 let (sunk, foot): (f64, Foot) = match k {
                     _ if is(k, Group::Tree) => (0.2, |i| TREE_FOOT * i[4] as f64),
-                    BUSH => (0.15, |i| BUSH_FOOT * i[4] as f64),
+                    BUSH | THICKET => (0.15, |i| BUSH_FOOT * i[4] as f64),
                     ROCK => (0.0, |i| ROCK_FOOT * i[4] as f64),
                     BALE => (0.06, |_| BALE_FOOT),
                     WALL => (0.03, |_| 0.4),
@@ -5435,10 +5368,10 @@ mod tests {
                     HEDGE => (0.1, |_| HEDGE_FOOT),
                     SHEEP | COW => (0.0, |_| ANIMAL_FOOT),
                     // (Their legs reach below the ground they stand on.)
-                    COW_GRAZING | COW_WATCHING => (0.03, |_| 0.0),
-                    CURL | REEDS | CRYSTAL | OLEANDER | RUSHES => {
-                        (0.05, |i| BUSH_FOOT * i[4] as f64)
+                    COW_GRAZING | COW_WATCHING | REINDEER_GRAZING | REINDEER_WATCHING => {
+                        (0.03, |_| 0.0)
                     }
+                    STALKS | OLEANDER | RUSHES => (0.05, |i| BUSH_FOOT * i[4] as f64),
                     _ => panic!("kind {k}: say here how it stands on the ground"),
                 };
                 (k, sunk, foot)

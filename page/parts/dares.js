@@ -30,7 +30,7 @@ Parts.add("dares", game => {
     put("danger", danger, v => { document.body.classList.toggle("dares-danger", v); glow.classList.toggle("dares-on", v); });
     if (danger || beam) put("full", Math.round(full * 100), v => { glow.style.setProperty("--f", v / 100); glow.classList.toggle("dares-low", v < 30); });
     game.sound.dread = g ? 2 : near ? 1 : 0;
-    if (near) tip("dares-near", "Shades. They are drawn to light, and dim it. Turn yours on them.");
+    if (near) tip("dares-near", `Shades. They drink light, and keep beacons dark. Tap ${light()} to burst yours all round you, or hold it to throw a beam where you look. Enough of it lets them go.`);
     put("great", !!g, v => { great.hidden = !v; document.body.classList.toggle("dares-met", v); });
     if (g) {
       line = g.line;
@@ -53,10 +53,11 @@ Parts.add("dares", game => {
   const WORDS = {
     hurt() {
       dim.classList.remove("dares-hurt"); void dim.offsetWidth; dim.classList.add("dares-hurt");
-      tip("dares-hurt", `Tap ${light()} for a burst of light all round you. Hold it to throw a beam where you look.`);
+      tip("dares-hurt", "They hurt nothing but your light. It comes back by itself when they leave you be, and by a lit beacon at once.");
     },
     released() { tip("dares-released", "It was only holding on to light that was not its own. A lit beacon fills your lantern again."); },
-    low() { say("Too little light left to throw. Stand by a lit beacon.", 3000); },
+    low() { say("Too little light left to throw. Keep away from them a moment, or stand by a lit beacon.", 3600); },
+    fed() { setTimeout(() => say("One of them drank its fill and went to sleep. There is one fewer at that beacon.", 6000), 6500); },
     stolen(n) { say(+n ? `A thief has ${n} of your glims. Turn the light on it before it gets away.` : "A thief went through your pockets and was disappointed.", 4200); },
     regained(n) { say(`It let go of your ${n} glims.`, 3000); },
     escaped() { say("The thief got clean away.", 3000); },
@@ -113,7 +114,7 @@ Parts.add("dares", game => {
       el("h2", known ? g.name : "Something in the dark"),
       el("p", g.met ? `${g.line} It has gone to rest, and will come out again if you call.` : known ? `${g.line} It waits on its ground, marked on the map. Bring a full lantern.` : `It will not show itself until all six beacons burn. ${g.lit} of 6 do.`),
       el("h2", "Shades"),
-      el("p", "They gather by night, and round beacons that are out. Tap to burst your light round you, hold to throw a beam: light is all they want, and enough of it lets them go. None come near a lit beacon."),
+      el("p", "They gather by night, and round beacons that are out. Tap to burst your light round you, hold to throw a beam: light is all they want, and enough of it lets them go. None come near a lit beacon. If they put your light out, one of them has had enough and does not come back."),
     );
   }
 

@@ -99,6 +99,9 @@ pub struct Shades {
     /// Beacons whose keepers are out, and those they have been driven from.
     kept: [bool; 6],
     cleared: [bool; 6],
+    /// Of each beacon's keepers, those that are gone for good: let go, or
+    /// drunk their fill. Whoever comes back finds only the rest.
+    done: [Vec<Kind>; 6],
 }
 
 /// Those that keep beacon `k` of a land.
@@ -134,6 +137,33 @@ impl Shades {
     /// Whether any is near enough to matter.
     pub fn about(&self, p: Place) -> bool {
         self.all.iter().any(|s| flat(s.at, p) < 30.0)
+    }
+
+    /// The keepers of beacon `k` that have still to go.
+    fn left(&self, k: usize, land: usize) -> Vec<Kind> {
+        let mut left = keepers(land, k);
+        for kind in &self.done[k] {
+            if let Some(i) = left.iter().position(|l| l == kind) {
+                left.remove(i);
+            }
+        }
+        left
+    }
+
+    /// The light has gone out at `p`: if keepers of a beacon had a part in
+    /// it, the hardest of them has had its fill and goes. So each try is
+    /// easier than the last, and nobody is shut out for good.
+    pub fn fed(&mut self, p: Place, land: usize) -> bool {
+        let near = self.all.iter().filter(|s| flat(s.at, p) < 45.0);
+        let Some(k) = near.filter_map(|s| s.den).next() else {
+            return false;
+        };
+        let left = self.left(k, land);
+        let Some(most) = left.into_iter().max_by(|a, b| a.hp().total_cmp(&b.hp())) else {
+            return false;
+        };
+        self.done[k].push(most);
+        true
     }
 
     pub fn clear(&mut self) {
@@ -196,8 +226,9 @@ impl Shades {
                     }
                 }
             } else if d < 48.0 && !self.cleared[k] {
-                let who = keepers(here.land, k);
+                let who = self.left(k, here.land);
                 if who.is_empty() {
+                    self.cleared[k] = true;
                     continue;
                 }
                 self.kept[k] = true;
@@ -493,9 +524,12 @@ impl Shades {
             }
         }
         // Those that have none left let go of what they held.
-        let gone = &mut self.gone;
+        let (gone, done) = (&mut self.gone, &mut self.done);
         self.all.retain(|s| {
             if s.hp <= 0.0 {
+                if let Some(k) = s.den {
+                    done[k].push(s.kind);
+                }
                 gone.push(Gone {
                     at: s.at,
                     size: s.kind.size(),
@@ -524,6 +558,32 @@ impl Shades {
 mod tests {
     use super::super::dark::tests::here;
     use super::*;
+
+    #[test]
+    fn who_never_throws_light_gets_to_every_beacon_in_the_end() {
+        for land in 0..6 {
+            for k in 0..6 {
+                let b = [0.0, 0.0, 0.0];
+                let mut beacons = vec![([5000.0, 0.0, 5000.0], true); 6];
+                beacons[k] = (b, false);
+                let mut shades = Shades::default();
+                let mut h = here(b);
+                h.land = land;
+                h.at = b;
+                let mut tries = 0;
+                loop {
+                    shades.wake(&h, &beacons);
+                    if shades.keeping(k) == 0 {
+                        break;
+                    }
+                    assert!(shades.fed(h.at, land));
+                    shades.clear();
+                    tries += 1;
+                    assert!(tries <= 9, "land {land}, beacon {k}");
+                }
+            }
+        }
+    }
 
     fn run(shades: &mut Shades, lantern: &mut Lantern, h: &mut Now, light: bool, secs: f64) -> Out {
         let mut all = Out::default();

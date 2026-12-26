@@ -10,12 +10,9 @@ pub const VERTEX_STRIDE: usize = 10;
 pub const MAT_MATT: f32 = 0.0;
 /// Matt too, on a windmill's sails: turning (`OBJECT_VS`).
 pub const MAT_SAIL: f32 = 0.05;
-/// Otherworld's banded stone, coloured where it stands by its shader.
-pub const MAT_STONE: f32 = 0.25;
 /// What the mountain houses are built of, its pattern worked out where it
 /// is seen (`house_stuff` in `shaders.rs`): rough plaster, upright boards,
 /// logs laid one on another, wooden shingles, clay tiles, rubble stone.
-/// (Otherworld's shader takes these numbers for its stone.)
 pub const MAT_PLASTER: f32 = 0.11;
 pub const MAT_BOARDS: f32 = 0.17;
 pub const MAT_LOGS: f32 = 0.23;
@@ -44,13 +41,9 @@ pub const MAT_PAPER: f32 = 1.25;
 /// A hot-air balloon's cloth: glowing in its own colours after dark.
 pub const MAT_BALLOON: f32 = 1.4;
 pub const MAT_LAMP: f32 = 2.0;
-/// Otherworld's crystal: polished, and lit from inside.
-pub const MAT_CRYSTAL: f32 = 2.25;
 pub const MAT_GLOSS: f32 = 3.0;
 pub const MAT_REFLECTOR: f32 = 4.0;
 pub const MAT_LEAF: f32 = 5.0;
-/// Otherworld's hanging leaf, thin enough that light comes through all of it.
-pub const MAT_VEIL_LEAF: f32 = 5.5;
 /// Sprays (`japanese.rs`): leaf or blossom on a flat card, whose material
 /// runs from this in its middle to `SPRAY + SPRAY_EDGE` at its rim, so the
 /// shader can cut its outline ragged.
@@ -62,12 +55,6 @@ pub const SPRAY_CORNER: f32 = 0.1;
 pub const MAT_FABRIC: f32 = 7.0;
 /// Chimney smoke, which the object shader moves (see `OBJECT_VS`).
 pub const MAT_SMOKE: f32 = 8.0;
-/// Otherworld's see-through things (`VEIL_FS`): the film of light across a
-/// ring, and falling water.
-pub const MAT_FILM: f32 = 10.0;
-pub const MAT_FALL: f32 = 11.0;
-/// The jellies of its air, which swim (see `OBJECT_VS`).
-pub const MAT_JELLY: f32 = 12.0;
 
 /// A place and three unit directions: forward, up and right.
 #[derive(Debug, Clone, Copy)]
@@ -669,7 +656,82 @@ pub(super) fn hued(col: V3, h: f32, b: f32) -> V3 {
     ]
 }
 
-impl Mesh {}
+/// Smooth noise in space, about -1..1.
+pub(super) fn noise3(p: V3, seed: u32) -> f32 {
+    let i = [p[0].floor(), p[1].floor(), p[2].floor()];
+    let f = [p[0] - i[0], p[1] - i[1], p[2] - i[2]];
+    let u = f.map(|t| t * t * (3.0 - 2.0 * t));
+    let at = |dx: i32, dy: i32, dz: i32| {
+        rnd(
+            (i[0] as i32 + dx) as u32,
+            (i[1] as i32 + dy) as u32 ^ seed.wrapping_mul(0x9E37),
+            (i[2] as i32 + dz) as u32,
+        )
+    };
+    let l = |a: f32, b: f32, t: f32| a + (b - a) * t;
+    let y = |dz: i32| {
+        l(
+            l(at(0, 0, dz), at(1, 0, dz), u[0]),
+            l(at(0, 1, dz), at(1, 1, dz), u[0]),
+            u[1],
+        )
+    };
+    l(y(0), y(1), u[2]) * 2.0 - 1.0
+}
+
+/// A surface from `at(i, j)`, `nu` cells round and `nv` along, smoothly lit;
+/// `round` when the last column meets the first. Its colours come from
+/// `col(i, j, point, normal)`; `flip` turns it inside out.
+pub(super) fn sheet(
+    m: &mut Mesh,
+    (nu, nv): (usize, usize),
+    round: bool,
+    flip: bool,
+    at: impl Fn(usize, usize) -> V3,
+    col: impl Fn(usize, usize, V3, V3) -> V3,
+) {
+    let w = nu + 1;
+    let p: Vec<V3> = (0..=nv)
+        .flat_map(|j| (0..=nu).map(move |i| (i, j)))
+        .map(|(i, j)| at(if round && i == nu { 0 } else { i }, j))
+        .collect();
+    let get = |i: usize, j: usize| p[j * w + i];
+    let normal = |i: usize, j: usize| -> V3 {
+        // Where the sheet closes to a point (a pole), its neighbours along
+        // it stand in for the lost direction.
+        let around = |i: usize, j: usize| {
+            let (a, b) = if round {
+                ((i + nu - 1) % nu, (i + 1) % nu)
+            } else {
+                (i.saturating_sub(1), (i + 1).min(nu))
+            };
+            sub(get(b, j), get(a, j))
+        };
+        let mut du = around(i, j);
+        if len(du) < 1e-6 {
+            du = around(i, if j == 0 { 1 } else { j.saturating_sub(1) });
+        }
+        let dv = sub(get(i, (j + 1).min(nv)), get(i, j.saturating_sub(1)));
+        let n = cross(du, dv);
+        if len(n) < 1e-12 {
+            return [0.0, 1.0, 0.0];
+        }
+        norm(if flip { scale(n, -1.0) } else { n })
+    };
+    let n: Vec<V3> = (0..=nv)
+        .flat_map(|j| (0..=nu).map(move |i| (i, j)))
+        .map(|(i, j)| normal(if round && i == nu { 0 } else { i }, j))
+        .collect();
+    for j in 0..nv {
+        for i in 0..nu {
+            for (a, b) in [(0, 0), (1, 0), (1, 1), (0, 0), (1, 1), (0, 1)] {
+                let k = (j + b) * w + i + a;
+                let ci = if round && i + a == nu { 0 } else { i + a };
+                m.push(p[k], n[k], col(ci, j + b, p[k], n[k]));
+            }
+        }
+    }
+}
 
 /// Unit-height conifer: tiers of drooping branches, ragged at the tips and
 /// uneven from tier to tier, with paler new growth at the tips.

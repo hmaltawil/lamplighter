@@ -323,9 +323,9 @@ impl<'a> Here<'a> {
 
     // --- the dark; the first four last a frame ---
 
-    /// Beacon `k` will not light just now.
-    pub fn keep_dark(&mut self, k: usize) {
-        self.game.kept_dark[k] = true;
+    /// Beacon `k` will not light just now: `n` shades keep it.
+    pub fn keep_dark(&mut self, k: usize, n: usize) {
+        self.game.kept_dark[k] = n;
     }
     /// Light thrown over the land from `at`, as from a great fire.
     pub fn throw_light(&mut self, at: Place) {

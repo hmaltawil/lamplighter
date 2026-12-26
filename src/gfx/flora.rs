@@ -8,11 +8,11 @@
 //! its share in each palette and what land it likes; nothing else changes.
 
 use super::terrain::{
-    BELL, BIRCH, BROADLEAF, CLOCK, CYPRESS, KUROMATSU, LARCH, MAPLE, MOMIJI, OAK, OLIVE, PINE,
-    PLATE, SAKURA, SUGI, UMBRELLA,
+    BIRCH, BROADLEAF, CYPRESS, KUROMATSU, LARCH, MAPLE, MOMIJI, OAK, OLIVE, PINE, SAKURA,
+    SPIRE_SPRUCE, SPRUCE, SUGI, UMBRELLA, WINTER_BIRCH,
 };
 use crate::route::Scenery;
-use crate::scenery::{Buildings, Tree};
+use crate::scenery::{Buildings, Planting, Tree};
 
 /// What a spot of land is like. Kinds that care about more (height above
 /// the sea, slope, dryness) add it here.
@@ -185,38 +185,38 @@ const fn black_pine(share: f64) -> TreeKind {
     }
 }
 
-/// Bell trees, the common tree of Otherworld.
-const fn bell(share: f64) -> TreeKind {
+/// Snow-laden spruce, the common tree of Midwinter.
+const fn spruce(share: f64) -> TreeKind {
     TreeKind {
-        kind: BELL,
+        kind: SPRUCE,
         share,
         likes: anywhere,
-        height: 17.0,
-        width: 1.0,
+        height: 12.5,
+        width: 0.95,
         warm: 0.0,
     }
 }
 
-/// Dandelion clocks stand in the open.
-const fn clock(share: f64) -> TreeKind {
+/// The slender spruces of the deep woods, taller than the rest.
+const fn spire_spruce(share: f64) -> TreeKind {
     TreeKind {
-        kind: CLOCK,
-        share,
-        likes: open_land,
-        height: 9.0,
-        width: 1.0,
-        warm: 0.0,
-    }
-}
-
-/// Plate trees make the deep woods, taller than the rest.
-const fn plate(share: f64) -> TreeKind {
-    TreeKind {
-        kind: PLATE,
+        kind: SPIRE_SPRUCE,
         share,
         likes: deep_forest,
-        height: 27.0,
-        width: 0.85,
+        height: 18.0,
+        width: 0.95,
+        warm: 0.0,
+    }
+}
+
+/// Bare birches, white with frost, at the forest's edge.
+const fn winter_birch(share: f64) -> TreeKind {
+    TreeKind {
+        kind: WINTER_BIRCH,
+        share,
+        likes: forest_edge,
+        height: 10.5,
+        width: 0.9,
         warm: 0.0,
     }
 }
@@ -272,9 +272,9 @@ const fn tree(t: Tree, share: f64) -> TreeKind {
         Tree::JapaneseMaple => japanese_maple(share),
         Tree::Cedar => cedar(share),
         Tree::BlackPine => black_pine(share),
-        Tree::Bell => bell(share),
-        Tree::Clock => clock(share),
-        Tree::Plate => plate(share),
+        Tree::Spruce => spruce(share),
+        Tree::SpireSpruce => spire_spruce(share),
+        Tree::WinterBirch => winter_birch(share),
         Tree::UmbrellaPine => umbrella_pine(share),
         Tree::Cypress => cypress(share),
         Tree::Olive => olive(share),
@@ -294,8 +294,8 @@ impl Palette {
     pub fn of(scenery: Scenery) -> Palette {
         let p = &scenery.spec().plants;
         let mut trees: Vec<TreeKind> = p.trees.iter().map(|&(t, share)| tree(t, share)).collect();
-        // (Nothing of ours grows on Otherworld: the last of its own does.)
-        if !scenery.spec().otherworld {
+        // (No green leaf in Midwinter: the last of its own grows there.)
+        if scenery.spec().planting != Planting::Winter {
             trees.push(BROADLEAF_TREE);
         }
         Palette {
@@ -368,7 +368,7 @@ mod tests {
             assert!((got - pines).abs() < 0.015, "{scenery:?}: {got}");
         }
         assert!(Palette::of(Scenery::Alpine).farmhouses);
-        assert!(!Palette::of(Scenery::Otherworld).farmhouses);
+        assert!(!Palette::of(Scenery::Midwinter).farmhouses);
         assert!(Palette::of(Scenery::Hills).farmhouses);
     }
 

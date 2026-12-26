@@ -102,6 +102,8 @@ pub struct Dares {
     /// Seconds of the wind that eats at the light, where there is one: above
     /// nought it blows.
     wind: f64,
+    /// The beacon they are at that shades keep dark, and how many do.
+    keeping: Option<(usize, usize)>,
 }
 
 fn going(way: Way) -> Going {
@@ -263,9 +265,15 @@ impl Dares {
         if self.lantern.burst && self.lantern.white {
             here.take("flare", 1);
         }
-        for k in 0..6 {
-            if self.shades.keeping(k) > 0 {
-                here.keep_dark(k);
+        self.keeping = None;
+        for (k, b) in plan.beacons.iter().enumerate() {
+            let n = self.shades.keeping(k);
+            if n > 0 {
+                here.keep_dark(k, n);
+                if here.away(*b) < 34.0 {
+                    self.keeping = Some((k, n));
+                    here.press(ID);
+                }
             }
         }
         if out.knock != [0.0; 2] {
@@ -526,6 +534,9 @@ impl Part for Dares {
             if n > 0 {
                 self.mine().spilt = Some((n, fell));
             }
+            if self.shades.fed(fell, self.land) {
+                here.event(format!("{ID}:fed"));
+            }
             self.shades.clear();
             here.save();
         } else if event.starts_with("lit:") {
@@ -697,7 +708,7 @@ impl Part for Dares {
                 return goal("Let it go", "It is giving back what it took.".into(), None);
             }
             if f.shroud < 0.5 {
-                let how = "Its heart is bare. Hold [Q] and keep the beam on it.";
+                let how = "Its heart is bare. Throw your light, and keep the beam on it.";
                 return goal("Throw the light back", how.into(), None);
             }
             let out: Vec<Place> = f.lamps.iter().filter(|l| !l.1).map(|l| l.0).collect();
@@ -707,6 +718,17 @@ impl Part for Dares {
             let at = near.map(|q| ("lamp", [q[0], q[1] + 2.4, q[2]]));
             let hint = format!("{} to go. Jump the rings of dark.", out.len());
             return goal("Light the lamps round it", hint, at);
+        }
+        if let Some((k, n)) = self.keeping {
+            let [x, y, z] = here.plan().beacons[k];
+            let hint = match n {
+                1 => "One of them keeps this beacon dark. Turn your light on it until it goes."
+                    .into(),
+                _ => format!(
+                    "{n} of them keep this beacon dark. Turn your light on them until they go."
+                ),
+            };
+            return goal("See off the shades", hint, Some(("night", [x, y + 5.0, z])));
         }
         if self.due(here) {
             let [x, y, z] = self.arena;
