@@ -163,7 +163,7 @@ pub fn flame(m: &mut Mesh, p: V3, size: f32, t: f32) {
 }
 
 /// An eight-sided speck.
-fn speck(m: &mut Mesh, p: V3, r: f32, c: V3) {
+pub fn speck(m: &mut Mesh, p: V3, r: f32, c: V3) {
     let v = [[r, 0.0, 0.0], [0.0, 0.0, r], [-r, 0.0, 0.0], [0.0, 0.0, -r]];
     for k in 0..4 {
         let (a, b) = (add(p, v[k]), add(p, v[(k + 1) % 4]));

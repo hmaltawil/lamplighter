@@ -1,6 +1,7 @@
 //! Where a land's beacons stand: worked out from the land itself, by the
 //! worker that builds it, so each is somewhere worth going.
 
+use super::hoard::{self, Hoard};
 use super::terrain::RouteGeo;
 use super::ways::{Lane, Sign, Village};
 use crate::route::Route;
@@ -63,6 +64,8 @@ pub struct Plan {
     pub places: Places,
     #[serde(default)]
     pub dares: super::courses::Dares,
+    #[serde(default)]
+    pub hoard: Hoard,
     /// The branch roads (the first three are the villages' streets), the
     /// villages, the signposts, and where lamps stand (east and north).
     #[serde(default)]
@@ -406,7 +409,7 @@ pub fn plan(route: &Route, from: f64) -> Plan {
     }
 
     let dares = super::courses::lay(&land, route, from, &beacons, afloat, &places);
-    Plan {
+    let mut plan = Plan {
         start,
         heading: p.heading,
         beacons,
@@ -416,11 +419,15 @@ pub fn plan(route: &Route, from: f64) -> Plan {
         ember,
         wisps,
         places,
-        lanes: std::mem::take(&mut land.geo.ways.lanes),
+        lanes: geo.ways.lanes.clone(),
         villages: laid.villages,
         signs: laid.signs,
-        lamps: std::mem::take(&mut land.geo.ways.lamps),
-    }
+        lamps: geo.ways.lamps.clone(),
+        hoard: Hoard::default(),
+    };
+    // (Last, so what is hidden keeps clear of all the rest.)
+    plan.hoard = hoard::hoard(geo, route, from, &plan);
+    plan
 }
 
 /// Across the map, and how many squares a side.

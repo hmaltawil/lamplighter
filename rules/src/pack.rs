@@ -2,6 +2,7 @@
 //! what is carried, works owned, standing, and each part's own memory.
 
 use crate::goods::{item, Sort};
+use crate::making::CHARMS;
 use crate::works::{work, Stat, Stats};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -163,7 +164,11 @@ impl Pack {
     }
 
     pub fn stats(&self) -> Stats {
-        Stats::of(&self.works)
+        let mut s = Stats::of(&self.works);
+        for (_, stat, by) in CHARMS.iter().filter(|c| self.has(c.0) > 0) {
+            s.add(*stat, *by);
+        }
+        s
     }
 
     pub fn has(&self, id: &str) -> u32 {

@@ -3,7 +3,9 @@
 //! have parts reach into the game.
 
 use super::*;
+use crate::gfx::roam::terrain::TerrainData;
 use crate::parts::Speaker;
+use std::sync::Arc;
 
 pub struct Here<'a> {
     game: &'a mut Game,
@@ -99,6 +101,14 @@ impl<'a> Here<'a> {
     pub fn havens(&self) -> Vec<Place> {
         let plan = self.game.plan.as_deref();
         plan.map_or_else(Vec::new, |p| p.villages.iter().map(|v| v.at).collect())
+    }
+    /// The land drawn now, for a part that sets things out over it.
+    pub fn terrain(&self) -> Option<Arc<TerrainData>> {
+        self.game.world.land()
+    }
+    /// The land's lanes and villages.
+    pub fn ways(&self) -> &Ways {
+        &self.game.ways
     }
     /// Whether something stands at `p`: a tree, a wall, a house.
     pub fn blocked(&self, p: Place) -> bool {

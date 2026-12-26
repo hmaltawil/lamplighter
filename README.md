@@ -19,7 +19,7 @@ compiled to WebAssembly and drawn with WebGL 2.
 | Light, take, write down | E | Act | X |
 | Use what is in hand | Q | Use | either shoulder |
 | Horse, on and off | F | the horse button | Y |
-| Map, bag, notebook, travel | M, B, N, T | top right | Back, Start |
+| Map, bag, notebook, finds, travel | M, B, N, C, T | top right | Back, Start |
 | Full screen | G | top right | |
 
 A boat comes by itself in deep water. Progress is kept in the browser.
