@@ -76,7 +76,7 @@ vec3 way_surface(vec2 w, float a, float wide, float big, float mid, float dcam, 
     float fine = near > 0.0 ? mix(0.5, vnoise(w * 29.0), near) : 0.5;
     // Two ruts, and the crown between them; neither in a square.
     float lane = smoothstep(0.8, 1.6, wide);
-    float at = a + (mid - 0.5) * 0.7;
+    float at = a + (mid - 0.5) * 0.4;
     float rut = lane * smoothstep(0.34, 0.08, abs(at - 0.44 * wide));
     float crown = lane * smoothstep(0.3 * wide, 0.12 * wide, at);
     float edge = lane * smoothstep(0.62 * wide, wide, at);
