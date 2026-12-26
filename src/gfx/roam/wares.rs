@@ -167,8 +167,10 @@ fn ribbon(m: &mut Mesh, line: &[V3], wide: V3, col: impl Fn(f32) -> V3) {
     }
 }
 
-/// A streamer behind the glider from `from`, `back` along the wind.
-pub fn streamer(m: &mut Mesh, from: V3, back: V3, up: V3, right: V3, long: f32, t: f32, c: V3) {
+/// A streamer behind the glider from `from`: `axes` are the glider's right
+/// and up, and back along the wind.
+pub fn streamer(m: &mut Mesh, from: V3, axes: [V3; 3], long: f32, t: f32, c: V3) {
+    let [right, up, back] = axes;
     let line: [V3; 9] = std::array::from_fn(|k| {
         let s = k as f32 / 8.0;
         let wave = 0.22 * s * (t * 8.0 - s * 7.5 + from[0]).sin();

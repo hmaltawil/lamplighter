@@ -31,7 +31,7 @@ pub struct Lamps {
     all: Vec<Lamp>,
 }
 
-const LOW: f64 = 30.0;
+const LOW: f64 = 28.5;
 const HIGH: f64 = 52.0;
 const PAYS: [Reward; 3] = [
     Reward {
@@ -126,7 +126,7 @@ impl Lamps {
             let touched = match l.kind {
                 Kind::Moored(up) => {
                     let foot = here.grounded(l.at)[1] + up;
-                    away < 5.0 && (foot - 3.5..foot + 4.5).contains(&(you[1] + 0.8))
+                    away < 6.0 && (foot - 3.5..foot + 4.5).contains(&(you[1] + 0.8))
                 }
                 Kind::Current => {
                     if here.way() == Way::Boat && away < RUNS && !l.lit {

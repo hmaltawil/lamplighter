@@ -52,7 +52,7 @@ affordable within ten minutes, and about one more each quarter of an hour after.
 | 5 Keeper | 300 | The High Pass |
 | 6 Night warden | 520 | Saltmarsh Coast |
 | 7 Beacon master | 770 | Sakura Lake |
-| 8 Dawnbringer | 1,050 | The Otherworld |
+| 8 Dawnbringer | 1,050 | The sixth land |
 | 9 Light of the lands | 1,400 | |
 | 10 Morning star | 1,800 | |
 
@@ -70,7 +70,8 @@ New things must look and sound as if they had always been there.
 
 - **Mood**: a quiet, dark land that is glad to see you. Warm light against cold
   blue. Wonder before danger; the dark is lonely and restless, never gory.
-- **World**: before engines. Lanterns, cloth, straw, wood, brass, stone. No
+- **World**: this one, long ago; nothing from space or science fiction (the
+  Otherworld is being replaced for that). Before engines. Lanterns, cloth, straw, wood, brass, stone. No
   plastic, neon, asphalt, guns, coins with faces, or skulls.
 - **Colours**: night `#0b1029`, ink `#1c2145`, paper `#f2e5c6`, flame `#ff9d3f`,
   ember `#c8501a`, cold `#a8d8ef`, cream `#fbf1da` (as variables in
@@ -172,12 +173,13 @@ a list asks for it (a `Stat`, an item, a method in `here.rs`).
 | Core, balance, merging | `src/game.rs`, `src/game/here.rs`, `ways.rs`, `src/parts/mod.rs`, `rules/src/pack.rs`, `page/index.html`, `page/game.js`, `page/parts.js`, `page/style.css`, `DESIGN.md` |
 | Horse and clothes | `src/game/ride.rs`, `src/horse.rs`, `src/outfit.rs`, `src/gfx/figure.rs`, `src/gfx/roam/character.rs` (`Dress`), the riding parts of `step`, `pose`, `figures` and `heard` in `game.rs` |
 | Roads and villages | `src/game/ground.rs`, `src/gfx/roam/survey.rs`, `src/lands.rs`, `src/gfx/terrain*`, the road's shaders, the map in `game.js` |
+| The sixth land | its entries in `src/lands.rs` and `src/scenery.rs`, its route in `src/route.rs`, its own model and shader files in `src/gfx/`, its colour in `TINT` in `game.js`, its three things in `COMMON` (tell finds) |
 | Shops and upgrades | `src/parts/shops/`, `page/parts/shops.*`, `rules/src/works.rs`, `SHOPS` in `goods.rs` |
 | Quests and characters | `src/parts/quests/`, `page/parts/quests.*`, `QUESTS` in `goods.rs` |
 | Finds and crafting | `src/parts/finds/`, `page/parts/finds.*`, `src/gfx/roam/finds.rs`, `hoard.rs`, `COMMON` and `FINDS` in `goods.rs` |
 | Dares and the dark | `src/parts/dares/`, `page/parts/dares.*`, `DARES` in `goods.rs` |
 
-Merging goes horse, roads, finds, shops, quests, dares. Merge `main` into your
+Merging goes horse, roads, the sixth land, finds, shops, quests, dares. Merge `main` into your
 branch before handing it over, and never rewrite what is pushed.
 
 ## Trying it

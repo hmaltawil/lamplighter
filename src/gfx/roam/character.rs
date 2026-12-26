@@ -926,7 +926,7 @@ pub fn glider(m: &mut Mesh, moves: &Moves, dress: &Dress) {
         let back = scale(f.fwd, -1.0);
         for i in [0, N] {
             let long = open * (1.3 + 0.5 * (level - 2.0));
-            wares::streamer(m, sail(i, K), back, f.up, f.right, long, time, c);
+            wares::streamer(m, sail(i, K), [f.right, f.up, back], long, time, c);
         }
     }
     if looks.glider >= 3 {
