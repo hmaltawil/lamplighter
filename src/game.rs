@@ -408,6 +408,7 @@ impl Game {
             }
         }
         places.extend(plan.places.kept_clear().map(|p| (p[0], p[2])));
+        places.extend(plan.hoard.places().map(|p| (p[0], p[2])));
         roam::bridge::keep_clear(places);
         self.ways = Ways::of(&plan);
         self.plan = Some(Rc::new(plan));
@@ -661,14 +662,20 @@ impl Game {
             }
         }
         self.plan = Some(plan);
+        if act && prompt.is_some() {
+            self.you.reach = 1.0;
+        }
+        prompt
+    }
+
+    /// What there is to write down, when nothing else is offered.
+    fn jot(&mut self, act: bool, prompt: Option<String>) -> Option<String> {
+        let slow = self.you.way != Way::Glide;
         if self.frames.is_multiple_of(12) {
             self.near_note = self.find_note();
         }
         if let (None, Some((n, _)), true) = (&prompt, self.near_note, slow) {
-            prompt = Some(format!(
-                "[E] Write down: {}",
-                LANDS[self.land].notes[n].name
-            ));
+            let prompt = format!("[E] Write down: {}", LANDS[self.land].notes[n].name);
             if act {
                 self.saved.notes[n] = true;
                 self.near_note = None;
@@ -676,10 +683,9 @@ impl Game {
                 self.say("sound:note");
                 self.give_once(&format!("note:{}:{n}", self.land), &pack::NOTE, "");
                 self.say("save");
+                self.you.reach = 1.0;
             }
-        }
-        if act && prompt.is_some() {
-            self.you.reach = 1.0;
+            return Some(prompt);
         }
         prompt
     }
@@ -1046,6 +1052,7 @@ impl Game {
             if self.plan.is_some() {
                 self.run_parts(&wish, &was, prompt, dt);
                 prompt = self.offered.take().filter(|o| !o.is_empty());
+                prompt = self.jot(wish.act && !was.act && !held, prompt);
             }
             if prompt.is_none() && !self.held && self.beside() {
                 prompt = Some("[F] Ride".into());
