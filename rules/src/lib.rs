@@ -3,6 +3,7 @@
 //! See DESIGN.md.
 
 pub mod goods;
+pub mod making;
 pub mod pack;
 pub mod works;
 

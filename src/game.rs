@@ -390,6 +390,7 @@ impl Game {
             }
         }
         places.extend(plan.places.kept_clear().map(|p| (p[0], p[2])));
+        places.extend(plan.hoard.places().map(|p| (p[0], p[2])));
         roam::bridge::keep_clear(places);
         self.plan = Some(Rc::new(plan));
     }

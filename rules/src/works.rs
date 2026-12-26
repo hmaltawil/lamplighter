@@ -296,6 +296,10 @@ impl Stats {
         s
     }
 
+    pub fn add(&mut self, stat: Stat, by: f64) {
+        self.0[stat as usize] += by;
+    }
+
     pub fn get(&self, stat: Stat) -> f64 {
         self.0[stat as usize]
     }

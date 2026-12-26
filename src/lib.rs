@@ -85,8 +85,17 @@ pub fn catalogue() -> String {
             json!({ "id": w.id, "name": w.name, "says": w.says, "steps": steps })
         })
         .collect();
+    let makings: Vec<_> = rules::making::MAKINGS
+        .iter()
+        .map(|m| json!({ "id": m.id, "needs": m.needs, "makes": m.makes, "once": m.once(), "rank": m.rank() }))
+        .collect();
+    let finds = json!({
+        "makings": makings, "materials": rules::making::MATERIAL,
+        "treasures": rules::making::TREASURE, "keepsakes": rules::making::KEEPSAKES,
+    });
     let (ranks, opens) = (rules::pack::RANKS, rules::pack::OPENS);
-    json!({ "items": items, "works": works, "ranks": ranks, "opens": opens }).to_string()
+    json!({ "items": items, "works": works, "ranks": ranks, "opens": opens, "finds": finds })
+        .to_string()
 }
 
 /// Unpack the figure (0) or the bike (1), a moment each.

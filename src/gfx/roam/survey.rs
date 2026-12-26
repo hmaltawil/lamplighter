@@ -1,6 +1,7 @@
 //! Where a land's beacons stand: worked out from the land itself, by the
 //! worker that builds it, so each is somewhere worth going.
 
+use super::hoard::{self, Hoard};
 use super::terrain::RouteGeo;
 use crate::route::Route;
 use serde::{Deserialize, Serialize};
@@ -60,6 +61,8 @@ pub struct Plan {
     pub wisps: Vec<Place>,
     #[serde(default)]
     pub places: Places,
+    #[serde(default)]
+    pub hoard: Hoard,
 }
 
 struct Land {
@@ -363,7 +366,7 @@ pub fn plan(route: &Route, from: f64) -> Plan {
         }
     }
 
-    Plan {
+    let mut plan = Plan {
         start,
         heading: p.heading,
         beacons: vec![hearth, hill, third, sky, courier, sixth],
@@ -372,7 +375,11 @@ pub fn plan(route: &Route, from: f64) -> Plan {
         ember,
         wisps,
         places,
-    }
+        hoard: Hoard::default(),
+    };
+    // (Last, so what is hidden keeps clear of all the rest.)
+    plan.hoard = hoard::hoard(geo, route, from, &plan);
+    plan
 }
 
 /// Across the map, and how many squares a side.

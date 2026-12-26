@@ -68,13 +68,25 @@ const Sound = (() => {
       tone(hz(root - 24), t, 2.6, 0.32, { rise: 0.1 });
     },
     note: t => { hush(t, 0.22, 0.13, 3200, 4600, 1.2, 0.05); bell(hz(note(9)), t + 0.12, 0.08); },
+    // Things found: what is common, what is not, and what seldom is.
+    pick0: t => { hush(t, 0.12, 0.12, 2200, 3600, 0.8, 0.03); bell(hz(note(9)), t + 0.05, 0.05); },
+    pick1: t => { hush(t, 0.12, 0.12, 2200, 3600, 0.8, 0.03); bell(hz(note(9)), t + 0.05, 0.06); bell(hz(note(11)), t + 0.14, 0.06); },
+    pick2: t => [7, 9, 11, 14].forEach((k, i) => bell(hz(note(k)), t + i * 0.08, 0.08)),
+    chest: t => { tone(150, t, 0.5, 0.1, { type: "triangle", slide: 270, rise: 0.12 }); hush(t, 0.12, 0.3, 420, 260); hush(t + 0.45, 0.16, 0.25, 500, 240); [2, 4, 7, 9].forEach((k, i) => bell(hz(note(k + 3)), t + 0.5 + i * 0.1, 0.11)); },
+    dig: t => { [0, 0.24, 0.5].forEach(d => { hush(t + d, 0.2, 0.3, 900, 280, 0.7, 0.03); tone(85, t + d + 0.03, 0.1, 0.2, { slide: 50 }); }); kinds.chest(t + 0.55); },
+    treasure: t => { tone(hz(note(2) - 12), t, 2.8, 0.16, { rise: 0.3 }); [4, 6, 8, 9, 11, 14].forEach((k, i) => bell(hz(note(k)), t + i * 0.15, 0.13)); },
+    made: t => { [0, 0.17, 0.31].forEach(d => hush(t + d, 0.06, 0.2, 1300, 700, 1.4)); bell(hz(note(7)), t + 0.45, 0.1); },
     out: t => { hush(t, 0.7, 0.25, 2400, 500, 0.8); tone(hz(note(2)), t, 0.8, 0.1, { slide: hz(note(-1)) }); },
   };
   function play(name) {
     if (!ctx || ctx.state !== "running") return;
     const t = ctx.currentTime + 0.01, m = /^(ring|wisp)(\d+)$/.exec(name);
     if (m) bell(hz(note(+m[2] + (m[1] === "ring" ? 4 : 2))), t, 0.16);
-    else kinds[name]?.(t);
+    else if (/^hum\d$/.test(name)) {
+      // Something hidden, a long way off (0) or close by (4).
+      const n = +name[3];
+      tone(hz(note(5 + n)), t, 1.5, 0.018 + 0.012 * n, { rise: 0.35 }); tone(hz(note(5 + n)) * 1.003, t, 1.5, 0.016 + 0.01 * n, { rise: 0.4 });
+    } else kinds[name]?.(t);
   }
   // Music: a slow chord that gains a voice for each beacon lit.
   const CHORDS = [[0, 2, 4], [-2, 1, 3], [-1, 1, 4], [-3, 0, 2]];

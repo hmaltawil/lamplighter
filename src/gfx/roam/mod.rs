@@ -4,6 +4,8 @@
 
 pub mod bridge;
 pub mod character;
+pub mod finds;
+pub mod hoard;
 pub mod props;
 pub mod survey;
 
