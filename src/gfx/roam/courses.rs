@@ -266,20 +266,48 @@ fn regatta(land: &Land, raft: Place) -> Option<Course> {
                 .all(|w| (w.at[0] - x).hypot(w.at[2] - z) > w.reach as f64 + 9.0)
     };
     let level = raft[1];
-    let mut places: Vec<Place> = Vec::new();
-    for k in 0..N {
+    let at = |k: usize, r: f64| -> Place {
         let a = k as f64 / N as f64 * TAU;
-        let mut out = 0.0;
-        let mut r = 22.0;
-        while r <= 165.0 && clear(raft[0] + r * a.sin(), raft[2] + r * a.cos()) {
-            out = r;
-            r += 6.0;
+        [raft[0] + r * a.sin(), level, raft[2] + r * a.cos()]
+    };
+    let mut out: Vec<f64> = (0..N)
+        .map(|k| {
+            let mut far = 0.0;
+            let mut r = 22.0;
+            while r <= 165.0 {
+                let [x, _, z] = at(k, r);
+                if !clear(x, z) {
+                    break;
+                }
+                far = r;
+                r += 6.0;
+            }
+            // In and out by turns.
+            (far * if k % 2 == 0 { 0.92 } else { 0.6 }).clamp(18.0, 150.0)
+        })
+        .collect();
+    // Water all the way from each to the next, with room to turn: drawn in
+    // until there is.
+    for _ in 0..60 {
+        let mut dry = false;
+        for k in 0..N {
+            let next = (k + 1) % N;
+            let (a, b) = (at(k, out[k]), at(next, out[next]));
+            let ok = (0..=20).all(|i| {
+                let u = -0.12 + 1.24 * i as f64 / 20.0;
+                clear(a[0] + (b[0] - a[0]) * u, a[2] + (b[2] - a[2]) * u)
+            });
+            if !ok {
+                dry = true;
+                let far = if out[k] > out[next] { k } else { next };
+                out[far] = (out[far] * 0.93).max(16.0);
+            }
         }
-        // In and out by turns.
-        let k = if k % 2 == 0 { 0.92 } else { 0.6 };
-        let r = (out * k).clamp(18.0, 150.0);
-        places.push([raft[0] + r * a.sin(), level, raft[2] + r * a.cos()]);
+        if !dry {
+            break;
+        }
     }
+    let mut places: Vec<Place> = (0..N).map(|k| at(k, out[k])).collect();
     let start = places.remove(0);
     places.push(start);
     let far_enough = (0..places.len()).all(|k| {
