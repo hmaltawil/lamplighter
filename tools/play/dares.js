@@ -23,9 +23,16 @@ if(!last&&only.includes('trials'))for(let k=0;k<3;k++)out.push(await P.evaluate(
   await step(w);top=Math.max(top,S.told.speed);if(S.told.way==='foot'&&c.by!=='foot'&&r.ready<=0&&t>5)break}
  const e=evs.splice(0),done=e.find(x=>x.startsWith('dares:done'));
  return `${c.by} ${done||'not finished at '+S.told.parts.dares?.run?.gate+' of '+c.gates.length+' as '+S.told.way+' after '+t.toFixed(0)+' s, '+Math.round(dist(c.gates[0].at))+' m from the first: '+e.join(' ')} missed ${e.filter(x=>x==='dares:missed').length}, top speed ${top.toFixed(1)}, ${e.filter(x=>x.startsWith('given')).join(' ')}`},k));
-if(!last&&only.includes('keepers'))out.push('keepers: '+await P.evaluate(async()=>{const S=stage;S.ask('dares',{leave:1});let k=S.told.lit.findIndex(l=>!l),b=S.plan.beacons[k];await go(b[0]+20,b[2]);evs.splice(0);const l0=S.told.light;let t=0,seen=0,held=0,low=1e9;
- for(;t<90;t+=1/30){const n=S.told.parts.dares?.near,w=N();if(n){seen=1;const a=[n[0],0,n[1]];w[2]=wrap(dir(a)-S.told.view)*.3;if(dist(a)<13)w[8]=1;else{const v=dir(a)-S.told.view;w[0]=Math.sin(v);w[1]=Math.cos(v)}}else{if(dist(b)<3)break;const v=dir(b)-S.told.view;w[0]=Math.sin(v);w[1]=Math.cos(v)}await step(w);low=Math.min(low,S.told.light)}
- return `beacon ${k}, ${t.toFixed(0)} s, light from ${l0} at lowest ${low.toFixed(0)}, now ${S.told.light.toFixed(0)}: ${evs.splice(0).filter(e=>e.startsWith('dares')).join(' ')} prompt ${S.told.prompt}`}));
+// Every beacon that shades keep, coming back as often as the light goes out.
+// MEEK=1 never throws any: that has to get there in the end as well.
+if(!last&&only.includes('keepers'))for(const k of [1,2,3,5]){if(k===2&&await P.evaluate('stage.plan.afloat'))continue;out.push('keepers: '+await P.evaluate(async([k,meek])=>{const S=stage;S.ask('dares',{leave:1});const b=S.plan.beacons[k];evs.splice(0);let t=0,low=1e9,tries=0,hint='',said='';
+ for(;tries<12;){tries++;await go(b[0]+20,b[2]);let out=false;const t0=t;
+  for(;t-t0<120;t+=1/30){const n=S.told.parts.dares?.near,w=N(),kept=S.told.goal==='See off the shades';if(kept)hint=S.told.hint;
+   if(n&&!meek&&(kept||dist([n[0],0,n[1]])<13)){const a=[n[0],0,n[1]];w[2]=wrap(dir(a)-S.told.view)*.3;if(dist(a)<13)w[8]=1;else{const v=dir(a)-S.told.view;w[0]=Math.sin(v);w[1]=Math.cos(v)}}
+   else{if(dist(b)<3&&!kept)break;const v=dir(b)-S.told.view;if(dist(b)>=3){w[0]=Math.sin(v);w[1]=Math.cos(v)}}
+   await step(w);if(S.told.prompt?.startsWith('Too dark'))said=S.told.prompt;low=Math.min(low,S.told.light);if(evs.some(e=>e.startsWith('snuffed'))){out=true;evs.splice(0);break}}
+  if(!out)break}
+ await step();return `beacon ${k}, ${tries} tries, ${t.toFixed(0)} s, light at lowest ${low.toFixed(0)}: prompt ${S.told.prompt}; was told "${said}", "${hint}"`},[k,!!process.env.MEEK]))}
 if(last)out.push('great: '+await P.evaluate(async()=>{const S=stage,A=S.plan.dares.arena;await go(A[0],A[2]);evs.splice(0);await press(6);let t=0,low=1e9;const hurts=()=>evs.filter(e=>e==='dares:hurt').length;
  for(;t<300;t+=1/30){const g=S.told.parts.dares?.great;if(!g)break;const w=N();
   if(g.torn){const a=[g.at[0],0,g.at[1]];w[2]=wrap(dir(a)-S.told.view)*.4;w[8]=1;if(dist(a)>9){w[1]=1}}

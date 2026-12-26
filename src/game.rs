@@ -207,7 +207,7 @@ pub struct Game {
     /// The same, for the dares: beacons that will not light yet, whether the
     /// dark is back over a lit land, light thrown somewhere, a view from
     /// further off, and the part whose goal comes before the others'.
-    kept_dark: [bool; 6],
+    kept_dark: [usize; 6],
     benighted: bool,
     thrown: Option<Place>,
     far_view: bool,
@@ -381,7 +381,7 @@ impl Game {
             slowed: 1.0,
             shoved: [0.0; 2],
             shown_time: None,
-            kept_dark: [false; 6],
+            kept_dark: [0; 6],
             benighted: false,
             thrown: None,
             far_view: false,
@@ -610,8 +610,11 @@ impl Game {
                 5.0
             };
             let here = far(p, b) < reach && (p[1] - b[1]).abs() < 7.0;
-            if here && self.kept_dark[k] && *trial != Trial::Courier {
-                prompt = Some("Too dark to light: there are shades about".into());
+            if here && self.kept_dark[k] > 0 && *trial != Trial::Courier {
+                prompt = Some(match self.kept_dark[k] {
+                    1 => "Too dark to light: a shade keeps it. Turn your light on it".into(),
+                    n => format!("Too dark to light: {n} shades keep it. Turn your light on them"),
+                });
                 continue;
             }
             match trial {
@@ -974,7 +977,7 @@ impl Game {
         self.offered = prompt;
         self.tool = None;
         (self.held, self.slowed, self.shown_time) = (false, 1.0, None);
-        (self.kept_dark, self.thrown, self.far_view) = ([false; 6], None, false);
+        (self.kept_dark, self.thrown, self.far_view) = ([0; 6], None, false);
         (self.pressing, self.using) = (None, wish.tool);
         self.watched = None;
         // (What the beacons take up is not also for a part.)
