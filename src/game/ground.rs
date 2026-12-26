@@ -18,10 +18,46 @@ impl Game {
             d += (x - p.x) * p.heading.sin() + (z - p.z) * p.heading.cos();
         }
         let p = self.route.at(d);
-        Road {
+        let main = Road {
             d,
             off: (x - p.x) * p.heading.cos() - (z - p.z) * p.heading.sin(),
+            half: 4.6,
             heading: p.heading,
+            lane: None,
+        };
+        // A lane, if its edge is nearer than the main road's.
+        match self.ways.near(x, z) {
+            Some(n) if n.dist - n.half < (main.off.abs() - main.half).max(0.0) => Road {
+                d,
+                off: n.dist.copysign(n.off),
+                half: n.half,
+                heading: n.heading,
+                lane: Some((n.lane, n.point)),
+            },
+            _ => main,
+        }
+    }
+
+    pub(super) fn on_road(&self) -> bool {
+        self.road.off.abs() < self.road.half + 0.3
+    }
+
+    /// Which way the road heads `along` metres on (back, if below nought).
+    pub(super) fn road_ahead(&self, along: f64) -> f64 {
+        match self.road.lane {
+            Some((lane, point)) => self.ways.heading_on(lane, point, along),
+            None => self.route.at(self.road.d + along).heading,
+        }
+    }
+
+    /// What is underfoot, for steps and hooves: "stone", "earth", "sand",
+    /// "snow" or "grass".
+    pub fn surface(&self) -> &'static str {
+        let [x, _, z] = self.you.at;
+        if self.on_road() || self.ways.on(x, z) {
+            crate::lands::LANDS[self.land].surface
+        } else {
+            "grass"
         }
     }
 

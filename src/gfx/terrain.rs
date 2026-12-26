@@ -160,7 +160,7 @@ impl From<(u32, u32, [f32; 3], [f32; 3])> for Tile {
 pub const INSTANCE_STRIDE: usize = 9;
 
 /// Kinds of scattered object, indexing [`TerrainData::instances`].
-pub const KINDS: usize = 73;
+pub const KINDS: usize = 84;
 pub const PINE: usize = 0;
 pub const BROADLEAF: usize = 1;
 pub const ROCK: usize = 2;
@@ -234,6 +234,18 @@ pub const COW: usize = 69;
 pub const WINDMILL: usize = 70;
 pub const OLD_POPLAR: usize = 71;
 pub const INN: usize = 72;
+// (The web game's own, for its villages and lanes: `roam/crafts.rs`.)
+pub const WELL: usize = 73;
+pub const LAMP_POST: usize = 74;
+pub const SIGNPOST: usize = 75;
+pub const BENCH: usize = 76;
+pub const CRATES: usize = 77;
+pub const CART: usize = 78;
+pub const RAIL: usize = 79;
+pub const NOTICE: usize = 80;
+pub const POD: usize = 81;
+pub const POD_TALL: usize = 82;
+pub const STALK_LAMP: usize = 83;
 
 /// The farmland's houses.
 const FARM_HOUSES: [usize; 3] = [COTTAGE, BRICK_HOUSE, INN];
@@ -282,6 +294,7 @@ pub struct ObjectKind {
 /// new kind is a number, an entry here, and where it is placed (in
 /// `RouteGeo::scatter` or alongside it); the renderer draws it from this.
 pub const OBJECTS: [ObjectKind; KINDS] = {
+    use super::roam::crafts;
     use super::{alpine, countryside, fields, japanese, mesh, otherworld, village};
     const fn kind(group: Group, reach: Reach, model: fn() -> mesh::Mesh) -> ObjectKind {
         ObjectKind {
@@ -289,6 +302,14 @@ pub const OBJECTS: [ObjectKind; KINDS] = {
             reach,
             model,
             draw_to: None,
+        }
+    }
+    const fn small(reach: f32, model: fn() -> mesh::Mesh) -> ObjectKind {
+        ObjectKind {
+            group: Group::Still,
+            reach: Reach::Fixed(reach),
+            model,
+            draw_to: Some(300.0),
         }
     }
     // Buildings reach up to about 12 m from their middle.
@@ -453,6 +474,17 @@ pub const OBJECTS: [ObjectKind; KINDS] = {
         kind(Group::Building, Reach::Scaled(24.0), countryside::windmill),
         kind(Group::Tree, Reach::Height, countryside::old_poplar),
         kind(Group::Building, BUILT, village::inn),
+        kind(Group::Building, Reach::Scaled(3.2), crafts::well),
+        kind(Group::Building, Reach::Scaled(3.2), crafts::lamp_post),
+        kind(Group::Building, Reach::Scaled(3.4), crafts::signpost),
+        small(1.2, crafts::bench),
+        small(1.4, crafts::crates),
+        small(2.6, crafts::cart),
+        small(2.2, crafts::rail),
+        small(1.8, crafts::notice),
+        kind(Group::Building, Reach::Scaled(8.0), crafts::pod),
+        kind(Group::Building, Reach::Scaled(10.0), crafts::pod_tall),
+        kind(Group::Building, Reach::Scaled(3.6), crafts::stalk_lamp),
     ]
 };
 
@@ -897,6 +929,8 @@ pub struct RouteGeo {
     /// Where a Japanese road runs under cherries, through gates or bamboo,
     /// or one by the lake between lindens.
     pub stretches: Vec<Stretch>,
+    /// The web game's branch roads and villages.
+    pub ways: super::roam::ways::Ways,
 }
 
 /// The turn that faces a building's front (+z) to the road, which heads
@@ -917,7 +951,47 @@ fn slope(ground: &(impl Fn(f64, f64) -> f64 + ?Sized), x: f64, z: f64, e: f64) -
 }
 
 impl RouteGeo {
+    /// The land with the web game's roads and villages, if it has any there.
     pub fn new(route: &Route) -> RouteGeo {
+        let mut geo = RouteGeo::bare(route);
+        geo.settle();
+        geo
+    }
+
+    /// Lay the web game's branch roads and villages on the land; what else
+    /// was laid with them, for its plan.
+    pub fn settle(&mut self) -> super::roam::ways::Laid {
+        let lands = &crate::lands::LANDS;
+        let Some(land) = lands.iter().position(|l| l.route == self.route.id) else {
+            return Default::default();
+        };
+        let mut laid = super::roam::ways::lay(self, land);
+        self.ways = std::mem::take(&mut laid.ways);
+        let ways = &self.ways;
+        self.farms.retain(|b| !ways.clears(b.x, b.z, 2.0));
+        self.pads.retain(|p| !ways.clears(p.0, p.1, 2.0));
+        self.views.retain(|v| !ways.clears(v.at[0], v.at[1], 2.0));
+        for (k, s) in laid.sets.iter().enumerate() {
+            if let Some(level) = s.level {
+                self.pads.push((s.x, s.z, level, 0.75 * s.reach));
+            }
+            self.farms.push(Building {
+                kind: s.kind,
+                farm: -1 - k as i64,
+                x: s.x,
+                z: s.z,
+                h: s.level.map_or(0.0, |l| l - 0.05),
+                rot: s.rot as f32,
+                scale: (s.scale.0 as f32, s.scale.1 as f32),
+                tint: s.tint,
+                reach: s.reach,
+            });
+        }
+        laid
+    }
+
+    /// The land as the app has it.
+    pub fn bare(route: &Route) -> RouteGeo {
         let pts: Vec<(f64, f64)> = route.points().iter().map(|p| (p.x, p.z)).collect();
         let looped = route.is_loop();
         let (min_ele, max_ele) = route.min_max_ele();
@@ -967,6 +1041,7 @@ impl RouteGeo {
             wonders: Default::default(),
             coast: Default::default(),
             stretches: Vec::new(),
+            ways: Default::default(),
         };
         let sea = water_level.filter(|_| spec.water == Water::Sea);
         if let Some(level) = sea {
@@ -1412,6 +1487,9 @@ impl RouteGeo {
         if smp.water {
             return smp;
         }
+        let (h, wild, yard) = self.ways.shape(x, z, smp.dist, smp.h);
+        smp.h = h;
+        smp.forest *= wild;
         // Level under each building, blending back into the slope around
         // it, never near the road. Where pads meet, the one a point is
         // well inside wins (weights raised to a high power).
@@ -1443,6 +1521,14 @@ impl RouteGeo {
                     .forest
                     .max(0.45 * (1.0 - smoothstep(GROVE, GROVE + 10.0, d)));
             }
+        }
+        if yard > 0.0 && self.route.scenery.spec().planting == Planting::Farmland {
+            smp.forest += (-1.0 - smp.forest) * yard;
+        }
+        let (h, wild) = self.ways.bed(x, z, smp.dist, smp.h);
+        smp.h = h;
+        if smp.forest > 0.0 {
+            smp.forest *= wild;
         }
         smp
     }
@@ -4434,12 +4520,15 @@ impl RouteGeo {
         if other {
             self.other_roadside((x0, z0, size), ground, &rel, &mut out, &mut shadows);
         }
+        self.make_way((ox, oz), &mut out, &mut shadows);
         for b in farms {
             let (rx, rz) = rel(b.x, b.z);
             let gh = ground(b.x, b.z) as f32;
             // Garden trees stand on the ground as drawn, like the rest.
             let h = if is(b.kind, Group::Tree) {
                 lowest(ground, b.x, b.z, TREE_FOOT * b.scale.0 as f64) as f32 - 0.2
+            } else if b.farm < 0 && b.h == 0.0 {
+                lowest(ground, b.x, b.z, 0.5 * b.reach) as f32
             } else {
                 b.h as f32
             };
@@ -4449,6 +4538,39 @@ impl RouteGeo {
             shadows.extend_from_slice(&[rx, gh + 0.08, rz, b.reach as f32 * 0.8]);
         }
         (out, shadows)
+    }
+}
+
+impl RouteGeo {
+    /// Take away what the app grows and puts where the web game's lanes and
+    /// villages are.
+    fn make_way(&self, (ox, oz): (f64, f64), out: &mut [Vec<f32>; KINDS], shadows: &mut Vec<f32>) {
+        if self.ways.lanes.is_empty() {
+            return;
+        }
+        let keep = |list: &mut Vec<f32>, stride: usize, room: &dyn Fn(&[f32]) -> f64| {
+            let all = std::mem::take(list);
+            for i in all.chunks_exact(stride) {
+                if !self
+                    .ways
+                    .clears(ox + i[0] as f64, oz - i[2] as f64, room(i))
+                {
+                    list.extend_from_slice(i);
+                }
+            }
+        };
+        for (k, list) in out.iter_mut().enumerate() {
+            let room = move |i: &[f32]| match OBJECTS[k].group {
+                Group::Tree => 1.0 + (0.16 * i[4] as f64).min(2.4),
+                _ if k == WALL || k == PARAPET => 0.4 + 0.5 * super::fields::WALL_PIECE as f64,
+                _ if k == HEDGE => 3.4,
+                Group::Bush => 0.6 + 0.4 * i[4] as f64,
+                _ if k == ROCK => 0.6 + 0.5 * i[4] as f64,
+                _ => 2.0,
+            };
+            keep(list, INSTANCE_STRIDE, &room);
+        }
+        keep(shadows, 4, &|i| 1.0 + (0.32 * i[3] as f64).min(2.4));
     }
 }
 

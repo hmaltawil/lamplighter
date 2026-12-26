@@ -5,7 +5,7 @@ use super::*;
 impl Game {
     pub(super) fn pedal(&mut self, wish: &Wish, jump: bool, ride: bool, dt: f64) {
         let [gx, gy] = wish.go;
-        let on_road = self.road.off.abs() < 4.9;
+        let on_road = self.on_road();
         let p = self.you.at;
         let h = self.you.heading;
         let (s, c) = h.sin_cos();
@@ -17,6 +17,7 @@ impl Game {
             .stats
             .get(if on_road { Stat::Road } else { Stat::Rough });
         let top = gallop * if wish.fast { 1.0 } else { 0.72 };
+        let ahead = [1.0, -1.0].map(|way| self.road_ahead(way * self.you.speed * 0.5));
         let y = &mut self.you;
         if y.grounded {
             if gy > 0.05 {
@@ -41,10 +42,9 @@ impl Game {
             } else {
                 (along, 1.0)
             };
-            let ahead = self.route.at(self.road.d + way * y.speed * 0.5).heading;
-            let bend = wrap(ahead - self.road.heading);
+            let bend = wrap(ahead[(way < 0.0) as usize] - self.road.heading);
             if along.abs() < 0.6 {
-                let in_lane = (self.road.off * way - 1.4).clamp(-1.5, 1.5);
+                let in_lane = (self.road.off * way - 0.3 * self.road.half).clamp(-1.5, 1.5);
                 turn = (along + bend) * 2.4 - in_lane * 0.10;
             }
         }

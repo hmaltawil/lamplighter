@@ -4,8 +4,12 @@
 
 pub mod bridge;
 pub mod character;
+pub mod crafts;
 pub mod props;
 pub mod survey;
+pub mod ways;
+#[allow(clippy::approx_constant)]
+mod ways_table;
 
 pub(crate) use super::math;
 pub use super::mesh::{Frame, Joints, Mesh, RiderPose, MAT_GLOSS, MAT_LAMP, MAT_MATT};

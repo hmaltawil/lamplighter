@@ -1,0 +1,894 @@
+//! Branch roads and villages: read from the table (`ways_table.rs`), laid on
+//! the land as it lies, and what the ground, the game and the shaders ask of
+//! them. The worker lays them (`lay`) and sends them on in the land's plan;
+//! the page makes its own [`Ways`] from that.
+
+use super::super::terrain::{self as t, RouteGeo};
+use super::survey::Place;
+use super::ways_table::{Net, NETS};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::f64::consts::{FRAC_PI_2, PI};
+
+/// A branch road: points about 3.5 m apart along its middle.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Lane {
+    pub points: Vec<Place>,
+    /// Half its width (m).
+    pub half: f64,
+}
+
+/// A place to stand, and which way to face there (radians from north).
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+pub struct Stand {
+    pub at: Place,
+    pub heading: f64,
+}
+
+/// A village, about a street 112 m long with a square in its middle. The
+/// order of everything in it never changes: saved games count by it.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Village {
+    pub name: String,
+    /// The middle of its square, and which way its street runs.
+    pub at: Place,
+    pub heading: f64,
+    /// Clear places about the square, off the street, 4 m apart or more;
+    /// the first is by the well.
+    pub stands: Vec<Stand>,
+    /// Before the houses' doors, facing them.
+    pub doors: Vec<Stand>,
+    /// Where a trader's wagon stands, facing the way its counter does, on
+    /// 8 m by 6 m kept clear.
+    pub shop: Stand,
+}
+
+/// A signpost: its fingers' headings and words.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Sign {
+    pub at: Place,
+    pub fingers: Vec<(f64, String)>,
+}
+
+/// Something that stands in a village or by a lane.
+pub struct Set {
+    pub kind: usize,
+    pub x: f64,
+    pub z: f64,
+    /// The level ground it stands on, for a house.
+    pub level: Option<f64>,
+    pub rot: f64,
+    pub scale: (f64, f64),
+    pub tint: [f32; 3],
+    pub reach: f64,
+}
+
+/// The nearest lane to a place.
+#[derive(Debug, Clone, Copy)]
+pub struct Near {
+    pub lane: usize,
+    pub dist: f64,
+    /// Metres right of its middle, the way it runs.
+    pub off: f64,
+    pub heading: f64,
+    /// Its height there, and half its width.
+    pub h: f64,
+    pub half: f64,
+    /// Which of its points comes before.
+    pub point: usize,
+}
+
+/// The ground a village stands on: nearly level, leaning as the land does.
+#[derive(Clone, Copy)]
+struct Yard {
+    at: [f64; 2],
+    heading: f64,
+    level: f64,
+    lean: [f64; 2],
+}
+
+/// Half a street's length, and how far a village reaches to either side.
+const STREET: f64 = 56.0;
+const DEEP: f64 = 27.0;
+/// Across a square, from its middle: along the street, and away from it.
+const SQUARE: [f64; 2] = [14.0, 13.5];
+/// How far from a lane it is known of, and across the grid's cells.
+const KNOWN: f64 = 18.0;
+const CELL: f64 = 16.0;
+
+impl Yard {
+    /// Along the street and right of it.
+    fn local(&self, x: f64, z: f64) -> (f64, f64) {
+        let (dx, dz) = (x - self.at[0], z - self.at[1]);
+        let (s, c) = self.heading.sin_cos();
+        (dx * s + dz * c, dx * c - dz * s)
+    }
+    fn world(&self, a: f64, b: f64) -> (f64, f64) {
+        let (s, c) = self.heading.sin_cos();
+        (self.at[0] + a * s + b * c, self.at[1] + a * c - b * s)
+    }
+    /// How far outside the village (x, z) is.
+    fn outside(&self, x: f64, z: f64) -> f64 {
+        let (a, b) = self.local(x, z);
+        (a.abs() - STREET).max(0.0).hypot((b.abs() - DEEP).max(0.0))
+    }
+    fn h(&self, x: f64, z: f64) -> f64 {
+        let (a, b) = self.local(x, z);
+        self.level
+            + self.lean[0] * a.clamp(-STREET - 9.0, STREET + 9.0)
+            + self.lean[1] * b.clamp(-DEEP - 9.0, DEEP + 9.0)
+    }
+}
+
+#[derive(Default)]
+pub struct Ways {
+    pub lanes: Vec<Lane>,
+    /// The villages' lamps and signs: east and north.
+    pub lamps: Vec<[f64; 2]>,
+    yards: Vec<Yard>,
+    grid: HashMap<(i32, i32), Vec<(u32, u32)>>,
+}
+
+fn cell(v: f64) -> i32 {
+    (v / CELL).floor() as i32
+}
+
+fn wrap(a: f64) -> f64 {
+    (a + PI).rem_euclid(2.0 * PI) - PI
+}
+
+fn smooth(a: f64, b: f64, x: f64) -> f64 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+impl Ways {
+    /// Ways from a plan, on the page's side.
+    pub fn of(plan: &super::survey::Plan) -> Ways {
+        let mut w = Ways {
+            lamps: plan.lamps.clone(),
+            yards: plan
+                .villages
+                .iter()
+                .map(|v| Yard {
+                    at: [v.at[0], v.at[2]],
+                    heading: v.heading,
+                    level: v.at[1],
+                    lean: [0.0; 2],
+                })
+                .collect(),
+            ..Default::default()
+        };
+        for l in &plan.lanes {
+            w.add(l.clone());
+        }
+        w
+    }
+
+    fn add(&mut self, lane: Lane) {
+        let k = self.lanes.len() as u32;
+        for (i, p) in lane.points.windows(2).enumerate() {
+            let span = |a: f64, b: f64| cell(a.min(b) - KNOWN)..=cell(a.max(b) + KNOWN);
+            for cx in span(p[0][0], p[1][0]) {
+                for cz in span(p[0][2], p[1][2]) {
+                    self.grid.entry((cx, cz)).or_default().push((k, i as u32));
+                }
+            }
+        }
+        self.lanes.push(lane);
+    }
+
+    /// The lane whose edge is nearest (x, z), if one is within `KNOWN` of
+    /// its middle.
+    pub fn near(&self, x: f64, z: f64) -> Option<Near> {
+        let mut best: Option<(f64, Near)> = None;
+        for &(k, i) in self.grid.get(&(cell(x), cell(z)))? {
+            let lane = &self.lanes[k as usize];
+            let (a, b) = (lane.points[i as usize], lane.points[i as usize + 1]);
+            let (dx, dz) = (b[0] - a[0], b[2] - a[2]);
+            let l2 = (dx * dx + dz * dz).max(1e-9);
+            let u = (((x - a[0]) * dx + (z - a[2]) * dz) / l2).clamp(0.0, 1.0);
+            let dist = (x - a[0] - dx * u).hypot(z - a[2] - dz * u);
+            if dist > KNOWN || best.is_some_and(|b| b.0 <= dist - lane.half) {
+                continue;
+            }
+            let heading = dx.atan2(dz);
+            let near = Near {
+                lane: k as usize,
+                dist,
+                off: (x - a[0]) * heading.cos() - (z - a[2]) * heading.sin(),
+                heading,
+                h: a[1] + (b[1] - a[1]) * u,
+                half: lane.half,
+                point: i as usize,
+            };
+            best = Some((dist - lane.half, near));
+        }
+        best.map(|b| b.1)
+    }
+
+    /// Which way a lane heads `along` metres on from its point `from`
+    /// (back, if below nought).
+    pub fn heading_on(&self, lane: usize, from: usize, along: f64) -> f64 {
+        let p = &self.lanes[lane].points;
+        let on = from as f64 + along / 3.5;
+        let i = (on.round().max(0.0) as usize).min(p.len() - 2);
+        (p[i + 1][0] - p[i][0]).atan2(p[i + 1][2] - p[i][2])
+    }
+
+    /// How far (x, z) is outside the nearest square, and the nearest
+    /// village.
+    fn square(&self, x: f64, z: f64) -> f64 {
+        let mut out = f64::MAX;
+        for y in &self.yards {
+            let (a, b) = y.local(x, z);
+            // (About right near its edge, which is all that is asked.)
+            let r = (a / SQUARE[0]).hypot(b / SQUARE[1]);
+            out = out.min((r - 1.0) * 13.7);
+        }
+        out
+    }
+    pub fn outside(&self, x: f64, z: f64) -> f64 {
+        self.yards
+            .iter()
+            .map(|y| y.outside(x, z))
+            .fold(f64::MAX, f64::min)
+    }
+
+    /// Paved or trodden here: on a lane or a square.
+    pub fn on(&self, x: f64, z: f64) -> bool {
+        self.square(x, z) < 0.0 || self.near(x, z).is_some_and(|n| n.dist < n.half)
+    }
+
+    /// Whether something `r` across from its middle at (x, z) that grew or
+    /// was put there before the lanes and villages has to make way.
+    pub fn clears(&self, x: f64, z: f64, r: f64) -> bool {
+        self.near(x, z).is_some_and(|n| n.dist < n.half + r) || self.outside(x, z) < r + 2.0
+    }
+
+    /// The land at (x, z), `dist` from the main road, levelled for the
+    /// villages and lanes; and how much of its woods and crops is left.
+    pub fn shape(&self, x: f64, z: f64, dist: f64, h: f64) -> (f64, f64, f64) {
+        let (mut h, mut wild, mut yard) = (h, 1.0, 0.0);
+        if self.lanes.is_empty() {
+            return (h, wild, yard);
+        }
+        for y in &self.yards {
+            let out = y.outside(x, z);
+            if out < 30.0 {
+                let w = 1.0 - smooth(0.0, 30.0, out);
+                h += (y.h(x, z) - h) * w * smooth(8.0, 20.0, dist);
+                wild *= smooth(0.0, 14.0, out);
+                yard = f64::max(yard, 1.0 - smooth(0.0, 9.0, out));
+            }
+        }
+        (h, wild, yard)
+    }
+
+    /// The same for its lanes, after the houses' own ground is levelled.
+    pub fn bed(&self, x: f64, z: f64, dist: f64, h: f64) -> (f64, f64) {
+        match self.near(x, z) {
+            Some(n) if dist > 5.0 => {
+                let w = 1.0 - smooth(n.half + 1.0, n.half + 10.0, n.dist);
+                (
+                    h + (n.h - h) * w * smooth(5.0, 9.0, dist),
+                    smooth(n.half + 1.0, n.half + 9.0, n.dist),
+                )
+            }
+            _ => (h, 1.0),
+        }
+    }
+}
+
+/// How a house's front (+z) is turned to face `heading`.
+fn turned(heading: f64) -> f64 {
+    PI - heading
+}
+
+/// Deterministic numbers, 0 to 1.
+fn chance(a: u64, b: u64, c: u64) -> f64 {
+    let mut h = a
+        .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        .wrapping_add(b.wrapping_mul(0xC2B2_AE3D_27D4_EB4F))
+        .wrapping_add(c.wrapping_mul(0x1656_67B1_9E37_79F9));
+    h ^= h >> 29;
+    h = h.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    h ^= h >> 32;
+    (h % 100_003) as f64 / 100_003.0
+}
+
+/// What a land's villages are built of.
+struct Style {
+    /// Houses along the street, taken in turn: the kind, how far it reaches
+    /// and half its depth.
+    houses: &'static [(usize, f64, f64)],
+    /// What stands over each village's square.
+    great: [(usize, f64, f64); 3],
+    /// Roofs (or walls, on the coast), taken in turn.
+    paint: &'static [[f32; 3]],
+    lamp: usize,
+    /// The tree on the square, and its height and width.
+    tree: (usize, f64, f64),
+    /// Those along the lanes.
+    avenue: &'static [(usize, f64, f64)],
+}
+
+const PLAIN: &[[f32; 3]] = &[[1.0; 3], [0.92, 0.9, 0.88], [1.06, 1.0, 0.94]];
+
+fn style(land: usize) -> Style {
+    use t::*;
+    match land {
+        0 => Style {
+            houses: &[
+                (COTTAGE, 7.5, 4.0),
+                (BRICK_HOUSE, 7.5, 4.6),
+                (COTTAGE, 7.5, 4.0),
+                (CART_LODGE, 7.5, 4.0),
+            ],
+            great: [
+                (INN, 8.5, 5.0),
+                (OAST_HOUSE, 9.0, 5.0),
+                (GREAT_BARN, 11.0, 6.0),
+            ],
+            paint: PLAIN,
+            lamp: LAMP_POST,
+            tree: (OAK, 11.0, 1.15),
+            avenue: &[(OAK, 9.0, 1.1), (MAPLE, 8.0, 0.9)],
+        },
+        1 => Style {
+            houses: &[
+                (LAKE_HOUSE, 8.0, 5.0),
+                (LAKE_TOWNHOUSE, 7.5, 5.0),
+                (LAKE_HOUSE, 8.0, 5.0),
+                (LAKE_SHED, 5.0, 3.2),
+            ],
+            great: [
+                (LAKE_TOWNHOUSE, 7.5, 5.0),
+                (LAKE_BARN, 9.0, 5.5),
+                (LAKE_TOWNHOUSE, 7.5, 5.0),
+            ],
+            paint: PLAIN,
+            lamp: LAMP_POST,
+            tree: (LINDEN, 11.0, 0.85),
+            avenue: &[
+                (LINDEN, 9.5, 0.8),
+                (LAKE_BIRCH, 9.0, 0.55),
+                (LAKE_MAPLE, 8.0, 0.9),
+            ],
+        },
+        2 => Style {
+            houses: &[
+                (CHALET, 7.6, 5.0),
+                (LOG_HOUSE, 8.2, 5.0),
+                (STONE_HOUSE, 8.2, 5.0),
+                (HAY_HUT, 3.7, 2.6),
+            ],
+            great: [
+                (PAINTED_HOUSE, 7.6, 5.2),
+                (LOG_HOUSE, 8.2, 5.0),
+                (STONE_HOUSE, 8.2, 5.0),
+            ],
+            paint: &[[0.27, 0.2, 0.14], [0.2, 0.17, 0.14], [0.31, 0.24, 0.17]],
+            lamp: LAMP_POST,
+            tree: (LARCH, 13.0, 0.42),
+            avenue: &[(LARCH, 12.0, 0.4), (BIRCH, 8.0, 0.55)],
+        },
+        3 => Style {
+            houses: &[
+                (VILLA_TALL, 5.0, 4.6),
+                (VILLA_SMALL, 5.2, 4.2),
+                (VILLA_WIDE, 6.4, 4.6),
+                (VILLA_TALL, 5.0, 4.6),
+            ],
+            great: [
+                (VILLA_WIDE, 7.4, 5.2),
+                (VILLA_WIDE, 7.4, 5.2),
+                (VILLA_TALL, 6.0, 5.4),
+            ],
+            paint: &[
+                [0.62, 0.32, 0.16],
+                [0.66, 0.5, 0.24],
+                [0.68, 0.6, 0.48],
+                [0.56, 0.24, 0.17],
+                [0.32, 0.45, 0.52],
+                [0.64, 0.42, 0.34],
+            ],
+            lamp: STREET_LAMP,
+            tree: (OLIVE, 7.0, 1.2),
+            avenue: &[
+                (CYPRESS, 9.0, 0.2),
+                (OLIVE, 5.5, 1.2),
+                (UMBRELLA, 11.0, 0.9),
+            ],
+        },
+        4 => Style {
+            houses: &[(MINKA, 9.5, 5.4), (MINKA, 9.5, 5.4), (MINKA, 9.5, 5.4)],
+            great: [(PAGODA, 9.0, 5.5), (TORII, 4.5, 1.0), (MINKA, 9.5, 5.4)],
+            paint: PLAIN,
+            lamp: TORO,
+            tree: (SAKURA, 8.5, 1.35),
+            avenue: &[(SAKURA, 7.5, 1.35), (MOMIJI, 5.5, 1.3)],
+        },
+        _ => Style {
+            houses: &[
+                (POD, 5.0, 3.6),
+                (POD_TALL, 4.6, 3.0),
+                (POD, 5.0, 3.6),
+                (POD_TALL, 4.6, 3.0),
+            ],
+            great: [(POD_TALL, 7.0, 4.6), (POD, 7.5, 5.4), (POD_TALL, 7.0, 4.6)],
+            paint: &[
+                [0.62, 0.42, 0.66],
+                [0.3, 0.58, 0.62],
+                [0.78, 0.52, 0.42],
+                [0.72, 0.68, 0.5],
+            ],
+            lamp: STALK_LAMP,
+            tree: (BELL, 11.0, 0.8),
+            avenue: &[(CLOCK, 8.0, 0.7), (BELL, 9.0, 0.8)],
+        },
+    }
+}
+
+/// What was laid: for the ground (`Ways`), the plan, and to be drawn.
+#[derive(Default)]
+pub struct Laid {
+    pub ways: Ways,
+    pub villages: Vec<Village>,
+    pub signs: Vec<Sign>,
+    pub sets: Vec<Set>,
+}
+
+/// Lay the lanes and villages of `land` on the land as it lies (`geo`, with
+/// none yet).
+pub fn lay(geo: &RouteGeo, land: usize) -> Laid {
+    let net = &NETS[land];
+    let mut out = Laid::default();
+    for v in &net.villages {
+        out.ways.yards.push(yard(geo, v.1, v.2, v.3));
+    }
+    lanes(geo, net, &mut out.ways);
+    let st = style(land);
+    for (k, v) in net.villages.iter().enumerate() {
+        village(geo, land, k, v.0, &st, &mut out);
+    }
+    signs(net, &mut out);
+    avenues(geo, land, &st, &mut out);
+    out
+}
+
+/// The level that suits the ground a village stands on.
+fn yard(geo: &RouteGeo, x: f64, z: f64, heading: f64) -> Yard {
+    let mut y = Yard {
+        at: [x, z],
+        heading,
+        level: 0.0,
+        lean: [0.0; 2],
+    };
+    let (mut n, mut sum) = (0.0, 0.0);
+    let (mut along, mut across) = ([0.0; 2], [0.0; 2]);
+    for a in [-50.0, -25.0, 0.0, 25.0, 50.0] {
+        for b in [-22.0, -11.0, 0.0, 11.0, 22.0] {
+            let (x, z) = y.world(a, b);
+            let h = geo.sample(x, z).h;
+            n += 1.0;
+            sum += h;
+            along = [along[0] + a * h, along[1] + a * a];
+            across = [across[0] + b * h, across[1] + b * b];
+        }
+    }
+    y.level = sum / n;
+    y.lean = [
+        (along[0] / along[1]).clamp(-0.06, 0.06),
+        (across[0] / across[1]).clamp(-0.06, 0.06),
+    ];
+    y
+}
+
+fn lanes(geo: &RouteGeo, net: &Net, ways: &mut Ways) {
+    for (k, line) in net.lanes.iter().enumerate() {
+        let p: Vec<[f64; 2]> = line
+            .iter()
+            .map(|p| [p.0 as f64 / 10.0, p.1 as f64 / 10.0])
+            .collect();
+        let at = |i: isize| p[i.clamp(0, p.len() as isize - 1) as usize];
+        let mut points: Vec<Place> = Vec::with_capacity(p.len() * 4);
+        for i in 0..p.len() - 1 {
+            let q: [[f64; 2]; 4] = std::array::from_fn(|j| at(i as isize + j as isize - 1));
+            for j in 0..4 {
+                let u = j as f64 / 4.0;
+                // (A smooth curve through the table's points.)
+                let c: [f64; 2] = std::array::from_fn(|k| {
+                    let [a, b, c, d] = q.map(|v| v[k]);
+                    b + 0.5
+                        * u
+                        * (c - a
+                            + u * (2.0 * a - 5.0 * b + 4.0 * c - d + u * (3.0 * (b - c) + d - a)))
+                });
+                points.push([c[0], 0.0, c[1]]);
+            }
+        }
+        let last = p[p.len() - 1];
+        points.push([last[0], 0.0, last[1]]);
+
+        // Its height: the land's, evened out along it.
+        let mut dist = Vec::with_capacity(points.len());
+        for q in &mut points {
+            let s = geo.sample(q[0], q[2]);
+            q[1] = ways.shape(q[0], q[2], s.dist, s.h).0;
+            dist.push(s.dist);
+        }
+        let street = k < 3;
+        if !street {
+            let mut h: Vec<f64> = points.iter().map(|q| q[1]).collect();
+            for _ in 0..3 {
+                let was = h.clone();
+                for i in 0..h.len() {
+                    let r = 4.min(i).min(h.len() - 1 - i);
+                    h[i] = was[i - r..=i + r].iter().sum::<f64>() / (2 * r + 1) as f64;
+                }
+            }
+            for (q, h) in points.iter_mut().zip(&h) {
+                q[1] = *h;
+            }
+            // Both ends meet what they join, eased into over 30 m.
+            for end in [0, points.len() - 1] {
+                let q = points[end];
+                let to = if dist[end] < 8.0 {
+                    Some(geo.route.at(geo.nearest(q[0], q[2]).d).ele - 0.02)
+                } else {
+                    ways.near(q[0], q[2]).filter(|n| n.dist < 6.0).map(|n| n.h)
+                };
+                if let Some(to) = to {
+                    let by = to - q[1];
+                    for i in 0..points.len() {
+                        let away = 3.5 * (i as f64 - end as f64).abs();
+                        points[i][1] += by * (1.0 - smooth(4.0, 34.0, away));
+                    }
+                }
+            }
+        }
+        for q in &mut points {
+            *q = q.map(|v| (v * 100.0).round() / 100.0);
+        }
+        let half = if street { 3.0 } else { 2.0 };
+        ways.add(Lane { points, half });
+    }
+}
+
+fn village(geo: &RouteGeo, land: usize, k: usize, name: &str, st: &Style, out: &mut Laid) {
+    let y = out.ways.yards[k];
+    let seed = (land * 10 + k) as u64;
+    let h = y.heading;
+    // Facing the street from the right of it (1) or the left (-1).
+    let inward = |side: f64| h - side * FRAC_PI_2;
+    let stand = |a: f64, b: f64, heading: f64| {
+        let (x, z) = y.world(a, b);
+        Stand {
+            at: [x, y.h(x, z), z],
+            heading: wrap(heading),
+        }
+    };
+    let mut v = Village {
+        name: name.to_string(),
+        at: [y.at[0], y.level, y.at[1]],
+        heading: h,
+        shop: stand(-7.0, -9.8, inward(-1.0)),
+        ..Default::default()
+    };
+    for (a, b) in [
+        (-3.4, 7.0),
+        (8.5, 7.0),
+        (9.0, -7.5),
+        (17.0, 5.0),
+        (-16.5, 5.0),
+        (3.5, -8.5),
+    ] {
+        v.stands.push(stand(a, b, inward(f64::signum(b))));
+    }
+    // Room on either side, with the main road close by one of them.
+    let room = |a: f64, b: f64, reach: f64| {
+        let (x, z) = y.world(a, b);
+        let s = geo.sample(x, z);
+        !s.water && s.dist > reach + 7.5
+    };
+    let mut house = |v: &mut Village,
+                     i: usize,
+                     (kind, reach, half): (usize, f64, f64),
+                     a: f64,
+                     b: f64,
+                     size: f64| {
+        let side = b.signum();
+        if !room(a, b, reach) {
+            return;
+        }
+        let (x, z) = y.world(a, b);
+        let skew = if a == 0.0 {
+            0.0
+        } else {
+            0.1 * (chance(seed, i as u64, 3) - 0.5)
+        };
+        let paint = st.paint[(i * 5 + k + land) % st.paint.len()];
+        let shade = 0.92 + 0.16 * chance(seed, i as u64, 4) as f32;
+        out.sets.push(Set {
+            kind,
+            x,
+            z,
+            level: Some(y.h(x, z)),
+            rot: turned(inward(side) + skew),
+            scale: (size, size),
+            tint: paint.map(|c| c * shade),
+            reach: reach * size,
+        });
+        if ![t::TORII, t::PAGODA].contains(&kind) {
+            v.doors
+                .push(stand(a, b - side * (half * size + 1.9), inward(-side)));
+        }
+    };
+    // The square's own house or hall, on whichever side has room.
+    let great = st.great[k];
+    let back = 14.6 + great.2;
+    let far = if room(0.0, back, great.1) {
+        back
+    } else {
+        -back
+    };
+    house(&mut v, 0, great, 0.0, far, 1.0);
+    // Houses down the street, the first two pairs by the square.
+    let gap = if land == 4 { 20.0 } else { 16.0 };
+    let mut i = 1;
+    for (row, a) in [21.0, 21.0 + gap].into_iter().enumerate() {
+        for (s, b) in [(-1.0, -1.0), (1.0, 1.0), (-1.0, 1.0), (1.0, -1.0)] {
+            // (The last places in the smaller villages are left open.)
+            let empty = row == 1 && k > 0 && s * b > 0.0 && b > 0.0;
+            let mut what = st.houses[(i * 3 + k) % st.houses.len()];
+            if row == 0 && what.1 < 5.0 && land != 5 {
+                what = st.houses[0];
+            }
+            if !empty {
+                let jitter = 1.6 * (chance(seed, i as u64, 1) - 0.5);
+                let set = 7.2 + what.2 + 1.5 * chance(seed, i as u64, 2);
+                house(
+                    &mut v,
+                    i,
+                    what,
+                    s * a + jitter,
+                    b * set,
+                    0.96 + 0.08 * chance(seed, i as u64, 5),
+                );
+            }
+            i += 1;
+        }
+    }
+
+    // What stands about the square and the street.
+    let mut thing = |kind: usize, a: f64, b: f64, heading: f64, size: f64, reach: f64| {
+        let (x, z) = y.world(a, b);
+        out.sets.push(Set {
+            kind,
+            x,
+            z,
+            level: None,
+            rot: turned(heading),
+            scale: (size, size),
+            tint: [1.0; 3],
+            reach,
+        });
+    };
+    thing(t::WELL, 0.6, 10.2, inward(1.0), 1.0, 1.5);
+    thing(t::BENCH, 5.0, 11.2, inward(1.0), 1.0, 1.0);
+    thing(t::NOTICE, 13.2, -8.2, inward(-1.0) + 0.5, 1.0, 1.0);
+    thing(t::RAIL, 12.5, 8.8, inward(1.0), 1.0, 1.8);
+    thing(t::CRATES, -12.6, -7.6, h + 0.4, 1.0, 1.0);
+    thing(t::CRATES, 29.0, 6.3, h + 2.1, 0.9, 1.0);
+    thing(t::CART, -29.0, 6.6, h + 0.25, 1.0, 1.9);
+    if land == 3 {
+        thing(t::STALL, 5.5, -11.5, inward(1.0), 1.0, 2.0);
+        thing(t::ORANGE_TREE, -11.0, 11.5, h, 1.0, 1.5);
+    }
+    let lamp = |a: f64, b: f64, out: &mut Laid| {
+        let (x, z) = y.world(a, b);
+        out.ways.lamps.push([x, z]);
+        out.sets.push(Set {
+            kind: st.lamp,
+            x,
+            z,
+            level: None,
+            rot: turned(inward(b.signum())),
+            scale: (1.0, 1.0),
+            tint: [1.0; 3],
+            reach: 0.8,
+        });
+    };
+    for (a, b) in [
+        (-11.0, 5.2),
+        (11.5, -5.2),
+        (-13.0, -4.6),
+        (12.5, 4.6),
+        (-29.0, -4.4),
+        (29.0, 4.4),
+        (-46.0, 4.4),
+        (46.0, -4.4),
+    ] {
+        lamp(a, b, out);
+    }
+    let (kind, tall, wide) = st.tree;
+    let (x, z) = y.world(-7.5, 13.0);
+    out.sets.push(Set {
+        kind,
+        x,
+        z,
+        level: None,
+        rot: chance(seed, 9, 9) * 6.0,
+        scale: (tall * wide, tall),
+        tint: tree_tint(land, kind, chance(seed, 9, 8)),
+        reach: 1.5,
+    });
+    out.villages.push(v);
+}
+
+/// Leaves as the land's own trees have them.
+fn tree_tint(land: usize, kind: usize, a: f64) -> [f32; 3] {
+    let s = 0.86 + 0.28 * a as f32;
+    match land {
+        0 if kind == t::MAPLE => [1.1 * s, s, 0.8 * s],
+        1 => super::super::lakeside::autumn(kind, a as f32, 1.0 - a as f32).unwrap_or([s; 3]),
+        5 => super::super::otherworld::grove_tint(a as f32),
+        _ => [s, s, 0.94 * s],
+    }
+}
+
+fn signs(net: &Net, out: &mut Laid) {
+    for s in net.signs {
+        let (x, z) = (s.0 as f64 / 10.0, s.1 as f64 / 10.0);
+        out.signs.push(Sign {
+            at: [x, 0.0, z],
+            fingers: s.2.iter().map(|f| (f.0, f.1.to_string())).collect(),
+        });
+        out.ways.lamps.push([x, z]);
+        out.sets.push(Set {
+            kind: t::SIGNPOST,
+            x,
+            z,
+            level: None,
+            rot: turned(s.2[0].0),
+            scale: (1.0, 1.0),
+            tint: [1.0; 3],
+            reach: 0.4,
+        });
+    }
+}
+
+/// Trees along stretches of the lanes, both sides in step.
+fn avenues(geo: &RouteGeo, land: usize, st: &Style, out: &mut Laid) {
+    for k in 3..out.ways.lanes.len() {
+        let points = out.ways.lanes[k].points.clone();
+        for i in (8..points.len().saturating_sub(8)).step_by(4) {
+            // Stretches of 28 points, about 100 m.
+            let stretch = (i / 28) as u64;
+            let own = |c: u64| chance((land * 100 + k) as u64, stretch, c);
+            if own(1) > 0.42 {
+                continue;
+            }
+            let (kind, tall, wide) = st.avenue[(own(2) * st.avenue.len() as f64) as usize];
+            let (a, b) = (points[i], points[i + 1]);
+            let h = (b[0] - a[0]).atan2(b[2] - a[2]);
+            for side in [-1.0, 1.0] {
+                let c = |n: u64| {
+                    chance(
+                        (land * 100 + k) as u64,
+                        i as u64 * 2 + (side > 0.0) as u64,
+                        n,
+                    )
+                };
+                let off = side * (5.4 + 0.9 * c(3));
+                let (x, z) = (a[0] + off * h.cos(), a[2] - off * h.sin());
+                let s = geo.sample(x, z);
+                let clash = out
+                    .signs
+                    .iter()
+                    .any(|p| (p.at[0] - x).hypot(p.at[2] - z) < 6.0);
+                if s.water || s.dist < 13.0 || clash || out.ways.outside(x, z) < 6.0 {
+                    continue;
+                }
+                // (Another lane may run close by.)
+                if out.ways.near(x, z).is_some_and(|n| n.dist < n.half + 2.4) {
+                    continue;
+                }
+                let t = tall * (0.85 + 0.3 * c(4));
+                out.sets.push(Set {
+                    kind,
+                    x,
+                    z,
+                    level: None,
+                    rot: c(5) * 2.0 * PI,
+                    scale: (t * wide, t),
+                    tint: tree_tint(land, kind, 0.6 * own(3) + 0.4 * c(6)),
+                    reach: 1.2,
+                });
+            }
+        }
+    }
+}
+
+/// Across the map of the ways that the shaders read, a texel a metre.
+pub const MAP: usize = 2048;
+
+impl Ways {
+    /// The south-west corner of the map.
+    pub fn corner(&self) -> [f64; 2] {
+        let (mut lo, mut hi) = ([f64::MAX; 2], [f64::MIN; 2]);
+        for p in self.lanes.iter().flat_map(|l| &l.points) {
+            for (k, v) in [p[0], p[2]].into_iter().enumerate() {
+                lo[k] = lo[k].min(v);
+                hi[k] = hi[k].max(v);
+            }
+        }
+        std::array::from_fn(|k| ((lo[k] + hi[k] - MAP as f64) / 2.0).round())
+    }
+
+    /// The map: how far outside the nearest lane or square a texel is
+    /// (from -4 m to 12), how much it is in a village, how much lamplight
+    /// falls there, and half the lane's width (of 8 m).
+    pub fn map(&self) -> Vec<u8> {
+        let corner = self.corner();
+        let mut out = vec![0u8; MAP * MAP * 4];
+        for px in out.chunks_exact_mut(4) {
+            px[0] = 255;
+        }
+        let mut put = |x0: f64, z0: f64, x1: f64, z1: f64, f: &dyn Fn(f64, f64, &mut [u8])| {
+            let span = |a: f64, b: f64, c: f64| {
+                ((a - c).floor().max(0.0) as usize)
+                    ..((b - c).ceil().clamp(0.0, MAP as f64) as usize)
+            };
+            for j in span(z0, z1, corner[1]) {
+                for i in span(x0, x1, corner[0]) {
+                    let at = (j * MAP + i) * 4;
+                    let (x, z) = (corner[0] + i as f64 + 0.5, corner[1] + j as f64 + 0.5);
+                    f(x, z, &mut out[at..at + 4]);
+                }
+            }
+        };
+        let far = |e: f64| ((e + 4.0) / 16.0 * 255.0).round().clamp(0.0, 255.0) as u8;
+        for l in &self.lanes {
+            for p in l.points.windows(2) {
+                let (a, b) = (p[0], p[1]);
+                let (dx, dz) = (b[0] - a[0], b[2] - a[2]);
+                let l2 = (dx * dx + dz * dz).max(1e-9);
+                let r = l.half + 12.0;
+                put(
+                    a[0].min(b[0]) - r,
+                    a[2].min(b[2]) - r,
+                    a[0].max(b[0]) + r,
+                    a[2].max(b[2]) + r,
+                    &|x, z, px| {
+                        let u = (((x - a[0]) * dx + (z - a[2]) * dz) / l2).clamp(0.0, 1.0);
+                        let e = (x - a[0] - dx * u).hypot(z - a[2] - dz * u) - l.half;
+                        let e = far(e);
+                        if e < px[0] || (px[3] == 0 && e < 255) {
+                            px[0] = e;
+                            px[3] = (l.half * 32.0) as u8;
+                        }
+                    },
+                );
+            }
+        }
+        for y in &self.yards {
+            let r = STREET + 12.0;
+            let (x, z) = (y.at[0], y.at[1]);
+            put(x - r, z - r, x + r, z + r, &|x, z, px| {
+                px[0] = px[0].min(far(self.square(x, z).min(12.0)));
+                px[1] = px[1].max(((1.0 - smooth(0.0, 9.0, y.outside(x, z))) * 255.0) as u8);
+            });
+        }
+        for [x, z] in &self.lamps {
+            let r = 11.0;
+            put(x - r, z - r, x + r, z + r, &|px, pz, out| {
+                let d = (px - x).hypot(pz - z);
+                let light = (1.0 - (d / r).powi(2)).max(0.0).powi(2) / (1.0 + d * d * 0.05);
+                out[2] = out[2].saturating_add((light * 255.0) as u8);
+            });
+        }
+        out
+    }
+}
