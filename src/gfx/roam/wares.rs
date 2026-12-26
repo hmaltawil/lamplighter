@@ -641,7 +641,7 @@ pub fn horse_fittings(m: &mut Mesh, at: impl Fn(V3) -> V3, level: u8, burns: V3)
         bell(ring(PI + 0.6), 0.034);
     }
     if level >= 3 {
-        hung(m, ring(PI), 0.052, burns);
+        hung(m, ring(PI), 0.052, burns, true);
     }
 }
 
@@ -725,9 +725,10 @@ pub fn boat_fittings(level: u8, sail: usize) -> Mesh {
 
 /// The wagon, its side let down as a counter towards +z, facing the road:
 /// about 5 m long. `trade` is the land's own (its colours, and what hangs
-/// from the eaves).
-pub fn wagon(trade: usize) -> Mesh {
+/// from the eaves); from beyond some 50 m it is made of less (`near`).
+pub fn wagon(trade: usize, near: bool) -> Mesh {
     let mut m = Mesh::default();
+    let d = |close: usize, far: usize| if near { close } else { far };
     let wood = [0.22, 0.105, 0.045];
     let north = trade % 6 == 5;
     let dark = if north {
@@ -755,8 +756,10 @@ pub fn wagon(trade: usize) -> Mesh {
         for z in [-deep - 0.10, deep + 0.10] {
             let c = [x, 0.58, z];
             m.mat = MAT_MATT;
-            m.torus(c, [0.0, 0.0, 1.0], 0.56, 0.055, 22, 6, dark);
-            m.torus(c, [0.0, 0.0, 1.0], 0.47, 0.022, 22, 4, trim);
+            m.torus(c, [0.0, 0.0, 1.0], 0.56, 0.055, d(18, 9), d(5, 3), dark);
+            if near {
+                m.torus(c, [0.0, 0.0, 1.0], 0.47, 0.022, 18, 3, trim);
+            }
             for k in 0..8 {
                 let a = k as f32 / 8.0 * TAU;
                 m.tube(
@@ -764,7 +767,7 @@ pub fn wagon(trade: usize) -> Mesh {
                     add(c, [a.cos() * 0.54, a.sin() * 0.54, 0.0]),
                     0.035,
                     0.026,
-                    5,
+                    d(4, 3),
                     trim,
                 );
             }
@@ -772,8 +775,8 @@ pub fn wagon(trade: usize) -> Mesh {
                 c,
                 [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
                 [0.11, 0.11, 0.10],
-                6,
-                9,
+                d(5, 3),
+                d(8, 5),
                 wood,
             );
         }
@@ -857,10 +860,13 @@ pub fn wagon(trade: usize) -> Mesh {
             wood,
         );
     }
-    goods(&mut m, trade, 1.59, deep + 0.28);
+    if near {
+        goods(&mut m, trade, 1.59, deep + 0.28);
+    }
     // Shelves of jars behind, lit from within.
     let ids = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
     for (y, n) in [(1.85f32, 9), (2.32, 8)] {
+        m.mat = MAT_MATT;
         m.cuboid([-1.9, y - 0.03, -deep + 0.08], [1.9, y, -deep + 0.36], wood);
         for k in 0..n {
             let x = -1.7 + 3.4 * k as f32 / (n - 1) as f32;
@@ -871,10 +877,13 @@ pub fn wagon(trade: usize) -> Mesh {
                 [x, y + h, -deep + 0.22],
                 ids,
                 [0.075, h, 0.075],
-                6,
-                8,
+                d(5, 2),
+                d(7, 4),
                 scale(glow, 0.55),
             );
+            if !near {
+                continue;
+            }
             m.mat = MAT_MATT;
             m.tube(
                 [x, y + 2.0 * h - 0.03, -deep + 0.22],
@@ -888,7 +897,7 @@ pub fn wagon(trade: usize) -> Mesh {
     }
     // A bowed canvas roof, striped, and its awning over the counter.
     m.mat = MAT_FABRIC;
-    let n = 14;
+    let n = d(12, 6);
     let bow = |k: usize| {
         let a = PI * k as f32 / n as f32;
         [eaves + 0.72 * a.sin(), -(deep + 0.16) * a.cos()]
@@ -976,7 +985,7 @@ pub fn wagon(trade: usize) -> Mesh {
     // far down the road.
     for k in 0..5 {
         let x = -1.7 + 3.4 * k as f32 / 4.0;
-        hung(&mut m, [x, 2.38, deep + 1.05], 0.10, FLAMES[0].burns);
+        hung(&mut m, [x, 2.38, deep + 1.05], 0.10, FLAMES[0].burns, near);
     }
     m.tube(
         [-long - 0.25, -0.6, deep + 0.5],
@@ -1007,6 +1016,7 @@ pub fn wagon(trade: usize) -> Mesh {
         [-long - 0.25, 4.62, deep + 1.3],
         0.24,
         FLAMES[0].burns,
+        near,
     );
     m
 }
@@ -1190,13 +1200,17 @@ pub fn foam(m: &mut Mesh, a: V3, b: V3, wide: f32, bright: f32) {
 }
 
 /// A paper lantern hung from `p`.
-fn hung(m: &mut Mesh, p: V3, r: f32, glow: V3) {
+fn hung(m: &mut Mesh, p: V3, r: f32, glow: V3, near: bool) {
     let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
     let c = [p[0], p[1] - 1.5 * r, p[2]];
     let black = [0.03, 0.022, 0.018];
     m.mat = MAT_LAMP;
-    m.ellipsoid_in(c, axes, [r, r * 1.15, r], 7, 10, scale(glow, 0.85));
+    let (rings, segs) = if near { (5, 9) } else { (4, 5) };
+    m.ellipsoid_in(c, axes, [r, r * 1.15, r], rings, segs, scale(glow, 0.85));
     m.mat = MAT_MATT;
+    if !near {
+        return;
+    }
     m.tube(p, [p[0], c[1] + r, p[2]], 0.012, 0.012, 4, black);
     for s in [-1.0f32, 1.0] {
         let y = c[1] + s * r * 1.08;
@@ -1205,7 +1219,7 @@ fn hung(m: &mut Mesh, p: V3, r: f32, glow: V3) {
             [c[0], y + 0.2 * r, c[2]],
             r * 0.5,
             r * 0.5,
-            8,
+            6,
             black,
         );
     }
