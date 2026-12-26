@@ -19,7 +19,7 @@ Parts.add("dares", game => {
   const great = over("dares-great", el("b"), el("i"));
   for (const n of [run, count, great]) n.hidden = true;
   dim.setAttribute("aria-hidden", "true"); glow.setAttribute("aria-hidden", "true");
-  let shown = {}, line = "";
+  let shown = {}, line = "", hurts = 0;
   const put = (key, value, f) => { if (shown[key] !== value) { shown[key] = value; f(value); } };
   const NONE = {};
 
@@ -53,9 +53,11 @@ Parts.add("dares", game => {
   const WORDS = {
     hurt() {
       dim.classList.remove("dares-hurt"); void dim.offsetWidth; dim.classList.add("dares-hurt");
+      if (hurts++ === 1) tip("dares-flash", `Its eyes flash just before it strikes. Tap ${light()} then.`);
       tip("dares-hurt", "They hurt nothing but your light. It comes back by itself when they leave you be, and by a lit beacon at once.");
     },
-    released() { tip("dares-released", "It was only holding on to light that was not its own. A lit beacon fills your lantern again."); },
+    caught() { tip("dares-caught", "Caught as it struck. It stands open for a moment: light tells twice on it now, and the burst cost you nothing."); },
+    released() { tip("dares-released", "It was only holding on to light that was not its own. Some of that is yours again now, and a lit beacon gives you the rest."); },
     low() { say("Too little light left to throw. Keep away from them a moment, or stand by a lit beacon.", 3600); },
     fed() { setTimeout(() => say("One of them drank its fill and went to sleep. There is one fewer at that beacon.", 6000), 6500); },
     stolen(n) { say(+n ? `A thief has ${n} of your glims. Turn the light on it before it gets away.` : "A thief went through your pockets and was disappointed.", 4200); },
