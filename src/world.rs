@@ -66,7 +66,6 @@ pub struct Scene<'a> {
     pub sky: Sky,
     pub camera: Camera,
     pub dt: f64,
-    pub bike: kit::Bike,
     pub kit: kit::Worn,
     pub roam: Roam,
 }

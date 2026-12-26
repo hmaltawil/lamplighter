@@ -1,21 +1,22 @@
 //! Lamplighter: the land is dark, and its beacons are out. How you get about
-//! (on foot, by glider, bike and boat), what you light and find, and what the
+//! (on foot, by glider, horse and boat), what you light and find, and what the
 //! page is told of it.
 
-use crate::gfx::roam::character::{self as body, Boat, Cape, Dress, Moves};
-use crate::gfx::roam::math::{add, norm, scale, V3};
+use crate::gfx::roam::character::{self as body, Boat, Cape, Dress, Moves, Seat};
+use crate::gfx::roam::math::{scale, V3};
 use crate::gfx::roam::survey::{Place, Plan};
 use crate::gfx::roam::terrain::{Group, INSTANCE_STRIDE, OBJECTS};
 use crate::gfx::roam::ways::Ways;
-use crate::gfx::roam::{self, props, Mesh, RiderPose, Roam, MAT_MATT};
+use crate::gfx::roam::{self, props, Mesh, Roam, MAT_MATT};
 use crate::gfx::{Detail, GpuWorld, Graphics, Quality};
+use crate::horse::{HorseLook, Steed, COATS};
 use crate::kit;
 use crate::lands::{self, Kind, LANDS};
 use crate::parts::{self, Goal, Part, Set};
 use crate::route::Route;
 use crate::solid::Solids;
-use crate::world::{Camera, Figure, Scene, Sky, TimeOfDay, Weather};
-use eframe::egui::{Color32, Painter, Pos2, Rect, Vec2};
+use crate::world::{Camera, Scene, Sky, TimeOfDay, Weather};
+use eframe::egui::{Painter, Pos2, Rect, Vec2};
 use lamplighter_rules::pack::{self, Given, Pack, Reward};
 use lamplighter_rules::{Stat, Stats};
 use serde::{Deserialize, Serialize};
@@ -111,15 +112,13 @@ struct You {
     at: [f64; 3],
     v: [f64; 3],
     heading: f64,
-    /// Bike, glider and boat: along where they face.
+    /// Horse, glider and boat: along where they face.
     speed: f64,
     turning: f64,
     grounded: bool,
     /// Seconds since the ground was left.
     aloft: f64,
     stride: f64,
-    crank: f64,
-    wheel: f64,
     /// Eased for the pose.
     air: f32,
     glide: f32,
@@ -131,6 +130,10 @@ struct You {
     gusts: f64,
     lift: f64,
     pitch: f32,
+    ride: f32,
+    seat: Seat,
+    /// Where they are still drawn from where they are, getting on or off.
+    hop: [f64; 3],
 }
 
 #[derive(Serialize)]
@@ -177,6 +180,10 @@ struct Told<'a> {
     light: f64,
     holds: f64,
     holds_gusts: f64,
+    /// What breath the horse has left to gallop with, 0 to 1, while it is
+    /// ridden; and whether it must rest first.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    wind: Option<(f64, bool)>,
     tool: Option<String>,
     parts: &'a serde_json::Map<String, serde_json::Value>,
 }
@@ -223,7 +230,9 @@ pub struct Game {
     hour: TimeOfDay,
     turned: f64,
     freed: Option<f64>,
-    others: Vec<Figure>,
+    others: Vec<ride::Traveller>,
+    steed: Steed,
+    pub look: HorseLook,
     events: Vec<String>,
     /// Something to write down nearby: which note, and where it is.
     near_note: Option<(usize, f64)>,
@@ -277,23 +286,12 @@ impl Game {
         let from = LANDS[land].from;
         let p = route.at(from);
         let hour = hour_for(saved.lit.iter().filter(|l| **l).count());
-        let others = (0..5)
-            .map(|k| Figure {
-                key: 10 + k,
-                d: from + 160.0 + 230.0 * k as f64,
-                lateral: 1.5,
-                crank: k as f32,
-                speed: 7.5 + 0.5 * k as f64,
-                effort: 0.7,
-                pedalling: true,
-                jersey: {
-                    let c = &kit::CLUB_KITS[(land * 5 + k as usize) % kit::CLUB_KITS.len()];
-                    let [r, g, b] = c.colours[0];
-                    Color32::from_rgb(r, g, b)
-                },
-                tag: None,
-            })
-            .collect();
+        let others = Game::travellers(land, from);
+        // Waiting on the grass, where the road begins.
+        let beside = {
+            let (s, c) = (p.heading + 0.9).sin_cos();
+            [p.x + 7.0 * s, p.ele, p.z + 7.0 * c]
+        };
         Game {
             world,
             land,
@@ -310,8 +308,9 @@ impl Game {
                 grounded: true,
                 aloft: 0.0,
                 stride: 0.0,
-                crank: 0.0,
-                wheel: 0.0,
+                ride: 0.0,
+                seat: Seat::default(),
+                hop: [0.0; 3],
                 air: 0.0,
                 glide: 0.0,
                 sit: 0.0,
@@ -339,6 +338,8 @@ impl Game {
             turned: 1.0,
             freed: None,
             others,
+            steed: Steed::new(beside, p.heading - 0.6),
+            look: HorseLook::default(),
             events: Vec::new(),
             near_note: None,
             frames: 0,
@@ -377,6 +378,7 @@ impl Game {
             stats: self.stats.clone(),
             parts: std::mem::take(&mut self.parts),
             dress: self.dress,
+            look: self.look,
             ..Game::on(world, land, saved)
         };
     }
@@ -453,8 +455,11 @@ impl Game {
         match self.you.way {
             Way::Foot => self.walk(wish, jump, ride, dt),
             Way::Glide => self.glide(wish, jump, fast, dt),
-            Way::Horse => self.pedal(wish, jump, ride, dt),
+            Way::Horse => self.ride(wish, jump, ride, dt),
             Way::Boat => self.sail(wish, jump, dt),
+        }
+        if !self.riding() {
+            self.alone(dt);
         }
         let most = self.stats.get(Stat::Gusts);
         let every = self.stats.get(Stat::GustEvery);
@@ -497,7 +502,7 @@ impl Game {
         }
         let (back, up) = match y.way {
             Way::Foot => (4.6 + 0.12 * going, 1.62),
-            Way::Horse => (5.6 + 0.08 * going, 1.55),
+            Way::Horse => (5.7 + 0.10 * going, 2.1),
             Way::Glide => (8.6 + 0.08 * going, 2.1),
             Way::Boat => (8.2, 1.9),
         };
@@ -505,7 +510,7 @@ impl Game {
         if (self.eye_up - y.at[1] - up).abs() > 3.0 {
             self.eye_up = y.at[1] + up;
         }
-        let target = [y.at[0], self.eye_up, y.at[2]];
+        let target = [y.at[0] + y.hop[0], self.eye_up, y.at[2] + y.hop[2]];
         let (sp, cp) = self.view[1].sin_cos();
         let (sy, cy) = self.view[0].sin_cos();
         // In front of any wall between.
@@ -1025,6 +1030,9 @@ impl Game {
                 self.run_parts(&wish, &was, prompt, dt);
                 prompt = self.offered.take();
             }
+            if prompt.is_none() && self.beside() {
+                prompt = Some("[F] Ride".into());
+            }
             self.was = wish;
         }
         let mut camera = self.look(&wish, dt);
@@ -1036,8 +1044,9 @@ impl Game {
             camera.eye = [x, g.max(self.water().unwrap_or(-1e9)) + up, z];
         }
         self.pose(dt);
-        let (near, walker, rider, light) = self.figures(from, dt);
-        let (loose, people) = self.set_out(dt);
+        let (near, walker, mut horses, light) = self.figures(from, dt);
+        let (loose, people, others) = self.set_out(dt);
+        horses.extend(others);
         self.pass_by(dt);
 
         // The sky turns from one hour to the next.
@@ -1075,7 +1084,8 @@ impl Game {
             fovy: (fovy * tall).min(92.0).to_radians(),
             velocity: [y.v[0] as f32, y.v[1] as f32, -y.v[2] as f32],
             walker: walker.filter(|_| self.posed.is_none()),
-            rider: rider.filter(|_| self.posed.is_none()),
+            mounted: self.riding() && self.posed.is_none(),
+            horses,
             jersey: self.dress.shirt,
             people,
             shine: self.shine(),
@@ -1093,14 +1103,10 @@ impl Game {
         };
         let scene = Scene {
             route: &self.route,
-            riders: self.others.clone(),
+            riders: Vec::new(),
             sky: clear(self.hour),
             camera,
             dt,
-            bike: kit::Bike {
-                frame: [196, 88, 22],
-                bottle: [230, 214, 170],
-            },
             kit: kit::Worn {
                 second: Some([18, 48, 58]),
                 helmet: [120, 92, 48],
@@ -1122,17 +1128,27 @@ impl Game {
     }
 
     fn pose(&mut self, dt: f64) {
+        self.carry(dt);
         let y = &mut self.you;
         let on = |b: bool| if b { 1.0 } else { 0.0 };
         let gliding = y.way == Way::Glide;
         y.air = ease32(
             y.air,
-            on(!y.grounded && !gliding && y.aloft > 0.06),
+            on(!y.grounded && y.way == Way::Foot && y.aloft > 0.06),
             12.0,
             dt,
         );
         y.glide = ease32(y.glide, on(gliding), 9.0, dt);
         y.sit = ease32(y.sit, on(y.way == Way::Boat), 9.0, dt);
+        y.ride = ease32(y.ride, on(y.way == Way::Horse), 9.0, dt);
+        // (Quickly at first, so the end of it is no drift.)
+        y.hop = y.hop.map(|h| {
+            if h.abs() < 0.01 {
+                0.0
+            } else {
+                ease(h, 0.0, 9.0, dt)
+            }
+        });
         y.crouch = ease32(y.crouch, 0.0, 7.0, dt);
         y.reach = ease32(y.reach, 0.0, 2.2, dt);
         if !gliding {
@@ -1141,7 +1157,7 @@ impl Game {
         let lean = match y.way {
             Way::Foot => (y.turning * y.speed * 0.012).clamp(-0.16, 0.16),
             Way::Glide => y.turning * 0.62,
-            Way::Horse => ((y.speed * y.turning / 9.81).atan() * 0.8).clamp(-0.6, 0.6),
+            Way::Horse => ((y.speed * y.turning / 9.81).atan() * 0.6).clamp(-0.34, 0.34),
             Way::Boat => (y.turning * y.speed * 0.012).clamp(-0.12, 0.12),
         };
         y.lean = ease32(y.lean, lean as f32, 7.0, dt);
@@ -1153,7 +1169,7 @@ impl Game {
         &mut self,
         from: [f64; 3],
         dt: f64,
-    ) -> (Vec<f32>, Option<roam::Joints>, Option<RiderPose>, [f64; 3]) {
+    ) -> (Vec<f32>, Option<roam::Joints>, Vec<roam::Horse>, [f64; 3]) {
         let y = &self.you;
         let heading = wrap(y.heading) as f32;
         let time = (self.clock % 3600.0) as f32;
@@ -1177,36 +1193,30 @@ impl Game {
                 y.at[2] - f64::from(light[2]),
             ]
         };
-        if y.way == Way::Horse {
-            let (s, c) = heading.sin_cos();
-            let fwd = norm([s, y.pitch, -c]);
-            let right = [c, 0.0, s];
-            let up = roam::math::cross(right, fwd);
-            let (ls, lc) = y.lean.sin_cos();
-            let hard = self.was.fast && self.was.go[1] > 0.0;
-            let pose = RiderPose {
-                pos: [0.0, 0.01, 0.0],
-                fwd,
-                up: add(scale(up, lc), scale(right, ls)),
-                right: roam::math::sub(scale(right, lc), scale(up, ls)),
-                crank: (y.crank % TAU) as f32,
-                wheel: (y.wheel % TAU) as f32,
-                jersey: dress.shirt,
-                stand: if hard && y.speed < 15.0 { 1.0 } else { 0.0 },
-                tuck: if !hard && y.speed > 15.0 { 1.0 } else { 0.0 },
-                effort: 0.8,
-                time,
-                breath: (time * 0.4).fract(),
-            };
-            let j = roam::bike_joints(&pose);
-            self.cape.step(&j, by, wind, time, dt as f32);
-            self.cape.paint(&mut m, &dress);
-            body::tunic(&mut m, &j, &dress);
-            body::hat(&mut m, &j, &dress);
-            let hook = j.bike.at(0.62, 0.86, 0.0);
-            let light = body::lantern(&mut m, hook, [0.0; 3], bright);
-            return (m.v, None, Some(pose), place(light));
+        // The horse, wherever it is.
+        let mounted = y.way == Way::Horse;
+        let (frame, stance, seat) = self.stance(time);
+        let tack = roam::colour(self.look.tack);
+        let mut horses = Vec::new();
+        let shown = self.posed.is_none() && far(y.at, self.steed.at) < 260.0;
+        if shown {
+            horses.push(roam::Horse {
+                at: self.steed.at,
+                bones: stance.set(&body::matrix(&frame)),
+                slots: self.look.slots(),
+            });
+            if !mounted {
+                // (About their own feet, as everything here is.)
+                let mut there = frame;
+                there.pos = [
+                    (self.steed.at[0] - y.at[0]) as f32,
+                    (self.steed.at[1] - y.at[1]) as f32,
+                    -(self.steed.at[2] - y.at[2]) as f32,
+                ];
+                body::reins(&mut m, &there, &stance, None, tack);
+            }
         }
+        let seat = if mounted { seat } else { y.seat };
         let moves = Moves {
             heading,
             speed: if y.way == Way::Foot {
@@ -1222,6 +1232,13 @@ impl Game {
             lean: y.lean,
             dive: y.dive,
             reach: y.reach,
+            ride: y.ride,
+            seat,
+            hop: [
+                y.hop[0] as f32,
+                y.hop[1] as f32 + 0.5 * (y.ride * (1.0 - y.ride)),
+                -y.hop[2] as f32,
+            ],
             time,
         };
         let j = body::joints(&moves);
@@ -1235,7 +1252,14 @@ impl Game {
         }
         let swing = scale([y.v[0] as f32, 0.0, -y.v[2] as f32], -0.035);
         let hook = body::lantern_hook(&j, &moves);
-        let light = if y.sit > 0.5 {
+        let light = if mounted {
+            // On its pole, it swings with the horse's going.
+            let sway = 0.10
+                * (TAU * self.steed.stride).sin() as f32
+                * (y.speed as f32 / 9.0).clamp(0.0, 1.0);
+            let back = scale(frame.fwd, sway - 0.012 * y.speed as f32);
+            body::lantern(&mut m, body::crook(&frame, &stance), back, bright)
+        } else if y.sit > 0.5 {
             body::frame(heading, y.lean).at(2.33, 1.3, 0.0)
         } else {
             body::lantern(&mut m, hook, swing, bright)
@@ -1244,11 +1268,16 @@ impl Game {
         self.cape.paint(&mut m, &dress);
         body::tunic(&mut m, &j, &dress);
         body::hat(&mut m, &j, &dress);
-        (m.v, Some(j), None, place(light))
+        if mounted {
+            body::reins(&mut m, &frame, &stance, Some(j.grip), tack);
+        }
+        let light = place(light);
+        self.you.seat = seat;
+        (m.v, Some(j), horses, light)
     }
 
     /// Beacons, rings and wisps, about where you arrived.
-    fn set_out(&mut self, dt: f64) -> (Vec<f32>, Vec<roam::Someone>) {
+    fn set_out(&mut self, dt: f64) -> (Vec<f32>, Vec<roam::Someone>, Vec<roam::Horse>) {
         let Some(plan) = self.plan.clone() else {
             return Default::default();
         };
@@ -1349,7 +1378,9 @@ impl Game {
         }
         let mut set = Set::new(m, plan.start, p, self.clock);
         self.with_parts(0.0, [false; 2], |part, here| part.draw(here, &mut set));
-        set.done()
+        let horses = self.set_travellers(&mut set);
+        let (mesh, people) = set.done();
+        (mesh, people, horses)
     }
 
     /// How much of its reach the lantern has: little when it is nearly out.
@@ -1517,6 +1548,7 @@ impl Game {
             light: self.pack.light,
             holds: self.stats.get(Stat::Light),
             holds_gusts: self.stats.get(Stat::Gusts),
+            wind: self.riding().then_some((self.steed.wind, self.steed.blown)),
             tool,
             parts: &says,
         };
@@ -1526,7 +1558,6 @@ impl Game {
     /// What there is to hear: see `sound::Ears::hear`.
     pub fn heard(&self) -> [f32; 5] {
         let y = &self.you;
-        let on = y.way == Way::Horse;
         let near = self.water().map_or(0.0, |w| {
             let ahead = (0..8)
                 .filter(|k| {
@@ -1543,12 +1574,9 @@ impl Game {
         let sea = self.world.land().is_some_and(|l| l.sea);
         [
             y.v[0].hypot(y.v[2]).max(y.speed.abs()) as f32,
-            if on { 1.0 } else { 0.0 },
-            if on && self.was.go[1] > 0.05 {
-                85.0
-            } else {
-                0.0
-            },
+            // (The app's bike, and its cadence.)
+            0.0,
+            0.0,
             match self.hour_now() {
                 TimeOfDay::Day => 0.0,
                 TimeOfDay::Evening => 1.0,
@@ -1580,6 +1608,13 @@ impl Game {
         self.you.v = [0.0; 3];
         self.you.way = Way::Foot;
         self.you.grounded = true;
+        self.you.hop = [0.0; 3];
+        // (The horse comes too.)
+        let a = self.view[0] + 0.8;
+        let q = [x + 3.0 * a.sin(), z + 3.0 * a.cos()];
+        if let Some(g) = self.ground(q[0], q[1]) {
+            self.steed = Steed::new([q[0], g, q[1]], self.view[0]);
+        }
         self.cape.drop_straight();
     }
 }
