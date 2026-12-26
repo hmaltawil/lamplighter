@@ -629,8 +629,8 @@ impl Game {
             let here = far(p, b) < reach && (p[1] - b[1]).abs() < 7.0;
             if here && self.kept_dark[k] > 0 && *trial != Trial::Courier {
                 prompt = Some(match self.kept_dark[k] {
-                    1 => "Too dark to light: a shade keeps it. Turn your light on it".into(),
-                    n => format!("Too dark to light: {n} shades keep it. Turn your light on them"),
+                    1 => "Too dark: a shade keeps it".into(),
+                    n => format!("Too dark: {n} shades keep it"),
                 });
                 continue;
             }
