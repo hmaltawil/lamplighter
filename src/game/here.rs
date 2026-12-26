@@ -101,6 +101,10 @@ impl<'a> Here<'a> {
     pub fn terrain(&self) -> Option<Arc<TerrainData>> {
         self.game.world.land()
     }
+    /// The land's lanes and villages.
+    pub fn ways(&self) -> &Ways {
+        &self.game.ways
+    }
     /// Whether something stands at `p`: a tree, a wall, a house.
     pub fn blocked(&self, p: Place) -> bool {
         self.game.solids.stop(p, 0.4, 1.7)

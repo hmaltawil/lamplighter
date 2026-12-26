@@ -166,7 +166,7 @@ impl Part for Finds {
             f.time
         };
         if self.laid.as_ref().is_none_or(|l| !Arc::ptr_eq(l, &land)) {
-            self.lying = lay_out(self.land, &land);
+            self.lying = lay_out(self.land, &land, here.ways());
             let f = &mut self.kept.lands[self.land];
             f.bare.retain(|b| f64::from(b.2) > now);
             for l in &mut self.lying {
@@ -247,8 +247,10 @@ impl Part for Finds {
             ]
         };
         let stand = |q: Place| rel(here.grounded(q));
+        let (you, (s, c)) = (here.at(), here.looking().sin_cos());
         let v = View {
-            you: here.at(),
+            you,
+            eye: [you[0] - 5.0 * s, you[1], you[2] - 5.0 * c],
             lit: here.lit().iter().filter(|l| **l).count(),
             t: set.t,
             rel: &rel,
@@ -572,6 +574,8 @@ impl Finds {
 /// Where everything is drawn from.
 struct View<'a> {
     you: Place,
+    /// About where it is looked at from, behind them.
+    eye: Place,
     lit: usize,
     t: f32,
     /// A place in the mesh's own terms, as it is and brought to the ground.
@@ -617,7 +621,9 @@ impl Finds {
                 let p = props::wisp_at([a[0], a[1].max(b[1]) + 1.1, a[2]], s, v.t);
                 m.mat = MAT_LAMP;
                 let c = lerp([0.36, 0.62, 0.70], GLINTS[3], i as f32 / 8.0);
-                props::speck(m, p, 0.1 + 0.02 * (v.t * 3.0 + s).sin(), c);
+                // (Next to nothing by the eye, where it would fill the view.)
+                let size = ((far(v.eye, *q) - 1.0) / 4.0).clamp(0.0, 1.0) as f32;
+                props::speck(m, p, size * (0.1 + 0.02 * (v.t * 3.0 + s).sin()), c);
             }
             if far(v.you, c.at) > 170.0 {
                 continue;
@@ -706,7 +712,7 @@ impl Finds {
 }
 
 /// A picture for the page of an item of this part's: a material, a treasure,
-/// something made,/// or "chest0" to "chest2". `side` points across, four bytes each; empty if
+/// something made, or "chest0" to "chest2". `side` points across, four bytes each; empty if
 /// there is none.
 #[wasm_bindgen]
 pub fn find_picture(id: &str, side: usize) -> Vec<u8> {

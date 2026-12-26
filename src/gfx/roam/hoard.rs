@@ -4,6 +4,7 @@
 
 use super::survey::{Place, Plan};
 use super::terrain::RouteGeo;
+use super::ways::Ways;
 use crate::route::Route;
 use serde::{Deserialize, Serialize};
 use std::f64::consts::TAU;
@@ -36,7 +37,14 @@ impl Hoard {
     /// Where trees and rocks should be taken away.
     pub fn places(&self) -> impl Iterator<Item = Place> + '_ {
         let chests = self.chests.iter().map(|c| c.at);
-        chests.chain(self.treasures.iter().chain(&self.buried).copied())
+        let trails = self.chests.iter().flat_map(|c| &c.trail);
+        chests.chain(
+            self.treasures
+                .iter()
+                .chain(&self.buried)
+                .chain(trails)
+                .copied(),
+        )
     }
 }
 
@@ -48,7 +56,7 @@ pub const BURIED: usize = 3;
 #[derive(Clone, Copy)]
 struct Spot {
     at: Place,
-    /// From where you arrive, and from the road.
+    /// From where you arrive, and from the nearest road or lane.
     r: f64,
     road: f64,
     forest: f64,
@@ -70,6 +78,7 @@ pub(super) fn hoard(geo: &RouteGeo, route: &Route, from: f64, plan: &Plan) -> Ho
     let level = geo.water_level;
     let deep = |h: f64| level.map_or(-1e3, |w| w - h);
     let start = plan.start;
+    let ways = Ways::of(plan);
     let n = (2.0 * SPAN / GRID) as usize + 1;
     let place = |i: usize, j: usize| {
         // (Off the lattice a little, so nothing stands in rows.)
@@ -96,6 +105,11 @@ pub(super) fn hoard(geo: &RouteGeo, route: &Route, from: f64, plan: &Plan) -> Ho
             if !(70.0..SPAN).contains(&r) || forest < -0.01 {
                 continue;
             }
+            // Nor on a lane, nor at anyone's door.
+            if ways.clears(at[0], at[2], 5.0) || ways.outside(at[0], at[2]) < 14.0 {
+                continue;
+            }
+            let lane = ways.near(at[0], at[2]).map_or(f64::MAX, |n| n.dist);
             let round = |k: usize| {
                 [
                     (0, k),
@@ -114,7 +128,7 @@ pub(super) fn hoard(geo: &RouteGeo, route: &Route, from: f64, plan: &Plan) -> Ho
             spots.push(Spot {
                 at,
                 r,
-                road: geo.nearest(at[0], at[2]).dist,
+                road: geo.nearest(at[0], at[2]).dist.min(lane),
                 forest,
                 deep: deep(at[1]),
                 over: over(&near),
@@ -191,7 +205,7 @@ pub(super) fn hoard(geo: &RouteGeo, route: &Route, from: f64, plan: &Plan) -> Ho
                 .then_some(0.3 * s.over.abs().min(3.0) + s.forest.min(0.6) - 0.001 * s.r)
         }
     };
-    let ways = [
+    let by_ways = [
         pick(60.0, &by_way(90.0, 330.0)),
         pick(120.0, &by_way(330.0, 800.0)),
         pick(160.0, &by_way(700.0, 1450.0)),
@@ -257,7 +271,7 @@ pub(super) fn hoard(geo: &RouteGeo, route: &Route, from: f64, plan: &Plan) -> Ho
     let mut or_field = |p: Option<Place>| p.or_else(|| pick(90.0, &field)).unwrap_or(start);
     out.treasures = [first, crag, shallows, air, last].map(&mut or_field).into();
     let mut chests: Vec<Chest> = Vec::new();
-    for (k, p) in ways.into_iter().chain(hidden).chain([great]).enumerate() {
+    for (k, p) in by_ways.into_iter().chain(hidden).chain([great]).enumerate() {
         chests.push(Chest {
             at: or_field(p),
             grand: match k {
@@ -283,22 +297,34 @@ pub(super) fn hoard(geo: &RouteGeo, route: &Route, from: f64, plan: &Plan) -> Ho
             c.at[1] = level.unwrap_or(c.at[1]);
         }
         if c.grand > 0 {
-            c.trail = trail(geo, route, from, c.at);
+            c.trail = trail(geo, route, from, &ways, c.at);
         }
     }
     out.chests = chests;
     out
 }
 
-/// Lights from the nearest road towards `to`, petering out short of it.
-fn trail(geo: &RouteGeo, route: &Route, from: f64, to: Place) -> Vec<Place> {
+/// Lights from the nearest road or lane towards `to`, petering out short of
+/// it.
+fn trail(geo: &RouteGeo, route: &Route, from: f64, ways: &Ways, to: Place) -> Vec<Place> {
     let near = geo.nearest(to[0], to[2]);
     let p = if near.dist < 1e6 {
         route.at(near.d)
     } else {
         route.at(from)
     };
-    let (dx, dz) = (to[0] - p.x, to[2] - p.z);
+    let points = ways.lanes.iter().flat_map(|l| &l.points).copied();
+    let p = points.fold(
+        [p.x, 0.0, p.z],
+        |a, b| {
+            if far(b, to) < far(a, to) {
+                b
+            } else {
+                a
+            }
+        },
+    );
+    let (dx, dz) = (to[0] - p[0], to[2] - p[2]);
     let away = dx.hypot(dz);
     if away < 40.0 {
         return Vec::new();
@@ -311,8 +337,8 @@ fn trail(geo: &RouteGeo, route: &Route, from: f64, to: Place) -> Vec<Place> {
             let u = (12.0 + step * k as f64) / away;
             let bend = 0.10 * away.min(120.0) * (u * 7.0).sin() * (1.0 - u);
             let (x, z) = (
-                p.x + dx * u + bend * dz / away,
-                p.z + dz * u - bend * dx / away,
+                p[0] + dx * u + bend * dz / away,
+                p[2] + dz * u - bend * dx / away,
             );
             let h = geo.sample(x, z).h;
             [x, h.max(geo.water_level.unwrap_or(f64::MIN)), z]

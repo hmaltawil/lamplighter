@@ -4,6 +4,7 @@
 use crate::gfx::roam::finds::MATERIALS;
 use crate::gfx::roam::survey::Place;
 use crate::gfx::roam::terrain::{self as t, TerrainData, INSTANCE_STRIDE, TERRAIN_STRIDE};
+use crate::gfx::roam::ways::Ways;
 use std::collections::HashMap;
 use std::f64::consts::TAU;
 
@@ -94,7 +95,7 @@ pub fn chance(i: i32, j: i32, salt: u32) -> f64 {
 }
 
 /// The materials of the piece of land drawn now, land number `which_land`.
-pub fn lay_out(which_land: usize, land: &TerrainData) -> Vec<Lying> {
+pub fn lay_out(which_land: usize, land: &TerrainData, ways: &Ways) -> Vec<Lying> {
     let mut lying = Vec::new();
     let n = ((land.verts.len() / TERRAIN_STRIDE) as f64).sqrt().round() as usize;
     if n < 2 {
@@ -185,9 +186,9 @@ pub fn lay_out(which_land: usize, land: &TerrainData) -> Vec<Lying> {
             });
             let Some(h) = land.ground(x, z) else { continue };
             let (_, road, forest) = feel(x, z);
-            // Not on a road, nor in a yard, nor out of reach.
+            // Not on a road or a lane, nor in a yard, nor out of reach.
             let deep = land.water_level.is_some_and(|w| w - h > 0.75);
-            if road < 6.0 || forest < -0.01 || deep {
+            if road < 6.0 || forest < -0.01 || deep || ways.clears(x, z, 1.0) {
                 continue;
             }
             lying.push(Lying {
