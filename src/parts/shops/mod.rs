@@ -9,7 +9,7 @@ use crate::game::{Here, Show, Way};
 use crate::gfx::roam::character::Dress;
 use crate::gfx::roam::wares::{self, Looks};
 use crate::horse::{HorseLook, COATS};
-use lamplighter_rules::{wants, work, Pack, Slot, Stat, Wardrobe};
+use lamplighter_rules::{wants, work, Pack, Slot, Wardrobe};
 use serde_json::{json, Value};
 use traders::Trader;
 
@@ -204,15 +204,6 @@ impl Part for Shops {
                 }
                 here.event(format!("shops:open:{k}"));
             }
-        }
-        // A cork out of a bottle, when the glider has no gust left.
-        let short = here.way() == Way::Glide && here.gusts() < 1.0;
-        if short && here.pack().has("wind") > 0 && here.tool("Bottled wind") {
-            here.take("wind", 1);
-            let up = here.stat(Stat::Lift);
-            here.lift(up);
-            here.sound("gust");
-            here.save();
         }
         self.lamps.step(here);
         // Said once: where the glims go.

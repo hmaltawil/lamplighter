@@ -47,7 +47,7 @@ const PAYS: [Reward; 3] = [
     Reward {
         glims: 55,
         renown: 12,
-        items: &[("wind", 1)],
+        items: &[("gust", 1)],
     },
 ];
 

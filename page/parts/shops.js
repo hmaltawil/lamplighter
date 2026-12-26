@@ -191,14 +191,14 @@ Parts.add("shops", game => {
     // (Called only while playing: the page has been shut.)
     tell() { if (shown) { shown = ""; trying = ""; pads++; ask({ show: null }); } },
     happened(what, rest, whole) {
-      if (what === "improved") {
+      // (At the stall the page itself shows it.)
+      if (what === "improved" && shown !== "stall") {
         const [id, n] = rest.split(":"), w = game.works.find(w => w.id === id);
         game.got(`${w.name}: ${w.steps[n - 1].says.toLowerCase()}`);
       }
       if (what !== "shops") return;
       const [did, id] = rest.split(":");
       if (did === "open") { tab = "works"; setTimeout(() => { if (game.playing()) game.open("stall"); }); }
-      else if (did === "bought") game.got(wants[id].name);
       else if (did === "lamp") game.tip("old-lamp", "Somebody lit these once, before the road. There are others.");
     },
   };

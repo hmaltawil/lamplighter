@@ -197,12 +197,7 @@ pub const COMMON: &[Item] = &[
 ];
 
 /// Items that belong to one part, each list kept by its own thread of work.
-pub const SHOPS: &[Item] = &[supply(
-    "wind",
-    "Bottled wind",
-    "One gust, corked on a good day. Open it in the air.",
-    6,
-)];
+pub const SHOPS: &[Item] = &[];
 pub const QUESTS: &[Item] = &[];
 pub const FINDS: &[Item] = &[
     supply(
