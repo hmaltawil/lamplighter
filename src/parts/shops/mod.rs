@@ -9,6 +9,7 @@ use crate::game::{Here, Show, Way};
 use crate::gfx::roam::character::Dress;
 use crate::gfx::roam::wares::{self, Looks};
 use crate::horse::{HorseLook, COATS};
+use crate::outfit::OUTFITS;
 use lamplighter_rules::{wants, work, Pack, Slot, Wardrobe};
 use serde_json::{json, Value};
 use traders::Trader;
@@ -68,6 +69,8 @@ impl Shops {
         (dress.cape, dress.lining, dress.trim, dress.band) =
             (own.cape, own.lining, own.trim, own.band);
         dress.stars = false;
+        OUTFITS[look(Slot::Clothes)].wear(&mut dress);
+        // (A cape's hem goes with the cape, or else with the clothes.)
         let k = look(Slot::Cape);
         if k > 0 {
             let dye = &wares::DYES[k];
@@ -144,6 +147,11 @@ fn tint(slot: Slot, look: usize) -> Vec<[u8; 3]> {
         Slot::Hat => vec![on_page(wares::HATS[look])],
         Slot::Coat => vec![COATS[look].body, COATS[look].mane, COATS[look].points],
         Slot::Cloth => wares::CLOTHS[look].to_vec(),
+        Slot::Clothes => vec![
+            OUTFITS[look].tunic,
+            OUTFITS[look].shirt,
+            OUTFITS[look].scarf,
+        ],
     }
 }
 

@@ -139,7 +139,7 @@ Parts.add("shops", game => {
   }
 
   // --- the wardrobe: what is owned, wherever they are ---
-  const SLOTS = { cape: "Cape", hat: "Hat", flame: "Lantern flame", sail: "Sail", coat: "Horse", cloth: "Saddle cloth" };
+  const SLOTS = { cape: "Cape", clothes: "Clothes", hat: "Hat", flame: "Lantern flame", sail: "Sail", coat: "Horse", cloth: "Saddle cloth" };
   function wardrobe(node) {
     opened("wardrobe", {});
     const out = [el("h2", "What you wear and ride")];

@@ -55,36 +55,32 @@ pub struct Dress {
 
 impl Default for Dress {
     fn default() -> Self {
-        crate::outfit::OUTFITS[0].dress()
-    }
-}
-
-impl Dress {
-    /// Undyed: what an outfit's colours go over.
-    pub fn plain() -> Dress {
         let c = super::colour;
-        let cloth = c([170, 156, 128]);
-        Dress {
-            cape: cloth,
-            lining: cloth,
-            trim: cloth,
-            tunic: cloth,
-            shirt: cloth,
-            trousers: cloth,
-            boots: cloth,
+        let mut dress = Dress {
+            cape: SAFFRON,
+            lining: [0.32, 0.08, 0.05],
+            trim: TRIM,
+            tunic: [0.0; 3],
+            shirt: [0.0; 3],
+            trousers: [0.0; 3],
+            boots: [0.0; 3],
             gloves: None,
-            strap: cloth,
+            strap: [0.0; 3],
             scarf: None,
             hat: STRAW,
-            band: cloth,
+            band: SAFFRON,
             hair: c([72, 46, 30]),
             skin: c([177, 140, 120]),
             eyes: c([92, 74, 50]),
             stars: false,
             fit: Looks::default(),
-        }
+        };
+        crate::outfit::OUTFITS[0].wear(&mut dress);
+        dress
     }
+}
 
+impl Dress {
     /// The twelve colours the figure is painted with
     /// (`tools/figures/lamplighter.py` has the same slots).
     pub fn slots(&self) -> [V3; 12] {

@@ -14,11 +14,14 @@ pub enum Slot {
     /// Which horse it is, and the cloth under its saddle.
     Coat,
     Cloth,
+    /// Tunic, shirt, trousers, boots and the rest under the cape.
+    Clothes,
 }
 
 impl Slot {
-    pub const ALL: [Slot; 6] = [
+    pub const ALL: [Slot; 7] = [
         Slot::Cape,
+        Slot::Clothes,
         Slot::Hat,
         Slot::Flame,
         Slot::Sail,
@@ -35,6 +38,7 @@ impl Slot {
             Slot::Sail => "sail",
             Slot::Coat => "coat",
             Slot::Cloth => "cloth",
+            Slot::Clothes => "clothes",
         }
     }
     /// What they have to begin with.
@@ -46,6 +50,7 @@ impl Slot {
             Slot::Sail => "Saffron strips",
             Slot::Coat => "The bay you came with",
             Slot::Cloth => "Teal, with an amber edge",
+            Slot::Clothes => "Lamplighter's teal",
         }
     }
 }
@@ -127,6 +132,13 @@ pub const WANTS: &[Want] = &[
         120,
         (0, 0),
     ),
+    want(
+        ("clothes-moss", Slot::Clothes, 2),
+        "Moss and bark",
+        "The owls have stopped noticing.",
+        55,
+        (0, 1),
+    ),
     // Stillwater.
     want(
         ("cape-lake", Slot::Cape, 2),
@@ -155,6 +167,13 @@ pub const WANTS: &[Want] = &[
         "It rained while she was drying, they say.",
         160,
         (1, 0),
+    ),
+    want(
+        ("clothes-harbour", Slot::Clothes, 1),
+        "Harbour blues",
+        "Dyed with whatever the boatyard had left over.",
+        65,
+        (1, 1),
     ),
     // The High Pass.
     want(
@@ -192,6 +211,13 @@ pub const WANTS: &[Want] = &[
         100,
         (2, 1),
     ),
+    want(
+        ("clothes-ash", Slot::Clothes, 3),
+        "Ash and ember",
+        "Grey until the wind gets under it.",
+        75,
+        (2, 1),
+    ),
     // Saltmarsh Coast.
     want(
         ("cape-harbour", Slot::Cape, 4),
@@ -220,6 +246,13 @@ pub const WANTS: &[Want] = &[
         "Bred on the dunes. Still thinks that everywhere should give a little.",
         240,
         (3, 0),
+    ),
+    want(
+        ("clothes-festival", Slot::Clothes, 6),
+        "Festival reds",
+        "For the night all the lanterns go up.",
+        80,
+        (3, 1),
     ),
     // Sakura Lake.
     want(
@@ -255,6 +288,13 @@ pub const WANTS: &[Want] = &[
         "Plum silk cloth",
         "It was a festival banner until the wind had it.",
         150,
+        (4, 0),
+    ),
+    want(
+        ("clothes-plum", Slot::Clothes, 4),
+        "Plum dusk",
+        "The colour of the last ten minutes of the evening.",
+        85,
         (4, 0),
     ),
     // The far north.
@@ -306,6 +346,20 @@ pub const WANTS: &[Want] = &[
         "Red wool, white stitches. Somebody's grandmother did not hurry.",
         190,
         (5, 1),
+    ),
+    want(
+        ("clothes-wool", Slot::Clothes, 5),
+        "Winter wool",
+        "Undyed. The sheep did most of the work.",
+        85,
+        (5, 0),
+    ),
+    want(
+        ("clothes-watch", Slot::Clothes, 7),
+        "Night watch",
+        "Only the lantern gives you away.",
+        95,
+        (5, 2),
     ),
 ];
 
@@ -380,7 +434,7 @@ mod tests {
         let works: u32 = WORKS.iter().flat_map(|w| w.steps).map(|s| s.glims).sum();
         assert!((6_500..=7_600).contains(&works), "works cost {works}");
         let wants: u32 = WANTS.iter().map(|w| w.glims).sum();
-        assert!((5_600..=6_600).contains(&wants), "wants cost {wants}");
+        assert!((5_600..=7_100).contains(&wants), "wants cost {wants}");
     }
 
     #[test]
