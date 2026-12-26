@@ -101,6 +101,9 @@ const Sound = (() => {
     great: t => { tone(hz(root - 31), t, 4.5, 0.4, { type: "sawtooth", rise: 1.4 }); tone(hz(root - 24.9), t + 0.4, 4, 0.18, { type: "sawtooth", rise: 1.6 }); hush(t, 3.6, 0.4, 120, 420, 0.7, 1.6); },
     torn: t => { hush(t, 1.1, 0.45, 3600, 500, 0.7, 0.02); [3, 5, 7].forEach((k, i) => bell(hz(note(k)), t + 0.1 + i * 0.09, 0.13)); },
     ended: t => { hush(t, 3.5, 0.34, 240, 2600, 0.6, 1.2); [0, 2, 4, 5, 7, 9, 10, 12].forEach((k, i) => bell(hz(note(k)), t + 0.6 + i * 0.28, 0.13)); tone(hz(root - 24), t + 0.4, 5, 0.3, { rise: 1.5 }); },
+    page: t => hush(t, 0.12, 0.09, 2400, 3800, 1.1, 0.03),
+    quest: t => { hush(t, 0.3, 0.12, 2800, 4400, 1.1, 0.06); [0, 2, 4, 7].forEach((k, i) => bell(hz(note(k + 5)), t + 0.1 + i * 0.16, 0.13)); },
+    sheep: t => { const f = r(300, 380); for (let i = 0; i < 5; i++) tone(f * (i % 2 ? 1.05 : 1), t + i * 0.085, 0.13, 0.05, { type: "triangle", slide: f * 0.93 }); },
   };
   // Leather.
   function creak(t, vol) {
