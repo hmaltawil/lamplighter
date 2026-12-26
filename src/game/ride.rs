@@ -570,7 +570,7 @@ impl Game {
             if away < 160.0 {
                 let mut m = Mesh::default();
                 let hook = body::crook(&frame, &stance);
-                body::lantern(&mut m, hook, [0.0; 3], 0.7);
+                body::lantern(&mut m, hook, [0.0; 3], 0.7, &dress);
                 set.model(&m, at, 0.0, 1.0);
             }
             set.person(&Person {
@@ -679,7 +679,7 @@ impl Wears {
             shirt: c(shirt),
             trousers: c(trousers),
             trim: c(trim),
-            scarf: c(scarf),
+            scarf: Some(c(scarf)),
             hat: c(hat),
             band: c(trim),
             hair: c(hair),

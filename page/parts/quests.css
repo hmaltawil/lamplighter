@@ -1,1 +1,39 @@
-/* The people of the lands and what they ask */
+/* Someone speaking */
+.quests-talk { position: fixed; z-index: 4; left: 50%; bottom: calc(var(--b) + 10px); translate: -50% 0; width: min(42rem, calc(100vw - 28px)); max-height: 62vh; overflow: auto; touch-action: pan-y; background: var(--paper); color: var(--ink); border-radius: 5px; padding: 1.05rem 1.35rem .95rem; animation: rise .3s ease-out; box-shadow: 0 6px 40px #05081899; }
+.quests-talk header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .7em; border-bottom: 1px solid #1c214540; padding-bottom: .4rem; margin-bottom: .65rem; }
+.quests-talk header b { font-weight: 600; font-size: 1.2rem; }
+.quests-talk header span { font-size: .95rem; font-style: italic; opacity: .85; }
+.quests-talk p { font-size: 1.16rem; line-height: 1.42; min-height: 3.3rem; text-wrap: pretty; animation: quests-say .4s ease-out; }
+.quests-talk > small { display: block; min-height: 1.4em; text-align: right; font-size: .92rem; opacity: .85; }
+.quests-talk .answers { display: grid; margin-top: .4rem; }
+.quests-talk .answers:not(:empty) + small { display: none; }
+.quests-talk .answers button { text-align: left; padding: .45rem .8rem; border-top: 1px solid #1c214540; font-size: 1.05rem; line-height: 1.25; min-height: 46px; }
+.quests-talk .answers button small { display: block; font-size: .92rem; opacity: .82; }
+.quests-talk .answers button.on { background: var(--ink); color: var(--paper); }
+@keyframes quests-say { from { opacity: 0; } }
+.title .quests-talk { display: none; }
+.quests-talking #touch, .quests-talking #says, .quests-talking #goal, .quests-talking #mark, .quests-talking #tool, .quests-talking #gusts { visibility: hidden; }
+
+/* What is followed */
+#goal .quests-line { display: block; font-size: .93rem; font-style: italic; color: #ffd9a6; margin-top: .15rem; }
+
+#goal { pointer-events: auto; cursor: pointer; }
+.title #goal { pointer-events: none; }
+@media (max-width: 1100px) { #corner .quests-open { display: none; } }
+
+/* The page of quests */
+#errands h2:not(:first-child) { margin-top: 1.5rem; }
+#errands .pieces { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(94px, 1fr)); gap: .4rem; margin: .9rem 0 0; border-block: 1px solid #1c214540; }
+#errands .pieces li { text-align: center; padding: .8rem .2rem .7rem; color: #4d6275; }
+#errands .pieces svg { width: 46px; height: 46px; display: block; margin: 0 auto .3rem; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1.6 1.9; }
+#errands .pieces .held { color: #a13f0e; }
+#errands .pieces .held svg { stroke-width: 1.6; stroke-dasharray: none; fill: #ff9d3f59; }
+#errands .pieces b { display: block; font-weight: 600; }
+#errands .pieces small { font-size: .88rem; }
+#errands .under .goal { font-size: 1.02rem; opacity: 1; margin-top: .2rem; }
+#errands .under .do { margin-top: .55rem; }
+#errands .under .followed { border-top: 3px solid var(--ember); }
+#errands .news { color: #a13f0e; opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) { .quests-talk, .quests-talk p { animation: none; } }
+@media (max-height: 480px) { .quests-talk { padding: .7rem 1.1rem; max-height: 74vh; } .quests-talk p { font-size: 1.05rem; min-height: 0; } }

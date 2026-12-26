@@ -15,6 +15,18 @@ pub struct Here<'a> {
     act: [bool; 2],
 }
 
+/// The figure as it is shown to someone trying things on.
+#[derive(Clone, Copy, Debug)]
+pub struct Show {
+    /// Which way the view looks (from north, towards east).
+    pub yaw: f64,
+    /// How far the figure stands left of the middle of the view, and above
+    /// it, as a share of how far off it is.
+    pub left: f64,
+    pub above: f64,
+    pub way: Way,
+}
+
 /// How far off a slope or roof still counts as the same height.
 const LEVEL: f64 = 7.0;
 
@@ -118,6 +130,30 @@ impl<'a> Here<'a> {
     pub fn off_road(&self) -> f64 {
         self.game.road.off
     }
+    /// Metres from (x, z) to the nearest road's middle.
+    pub fn road_from(&self, x: f64, z: f64) -> f64 {
+        self.game.find_road(x, z).off.abs()
+    }
+    /// A place on the main road: so far along it from where they arrive,
+    /// and so far to its right.
+    pub fn road_at(&self, along: f64, right: f64) -> Place {
+        let q = self.game.route.at(LANDS[self.game.land].from + along);
+        let (s, c) = q.heading.sin_cos();
+        [q.x + right * c, q.ele, q.z - right * s]
+    }
+    /// Whether the land about them is there to look at yet.
+    pub fn drawn(&self) -> bool {
+        self.game.world.land().is_some()
+    }
+    /// The things of note `n` in the land drawn now, and how near each is
+    /// looked at from.
+    pub fn things_of(&self, n: usize) -> Vec<(Place, f64)> {
+        self.game.things_of(n)
+    }
+    /// Whether a wall is between: nothing to see through at `p`.
+    pub fn wall(&self, p: Place) -> bool {
+        self.game.solids.wall(p)
+    }
     /// Make a solid thing of what is drawn at `p`, `r` round and `top` high.
     /// They last until the next land: say so in `arrive`.
     pub fn solid(&mut self, p: Place, r: f64, top: f64) {
@@ -149,6 +185,13 @@ impl<'a> Here<'a> {
     /// Whether [Q] is held down.
     pub fn using(&self) -> bool {
         self.game.using
+    }
+
+    /// Have [E] whatever is near, with nothing said of it: whether it was
+    /// pressed. For a part that has them held still.
+    pub fn answer(&mut self) -> bool {
+        self.game.offered = Some(String::new());
+        self.act[0]
     }
 
     // --- the pack ---
@@ -192,11 +235,19 @@ impl<'a> Here<'a> {
         *l = (*l - by).max(0.0);
     }
 
-    // --- acting on the player; the first four last a frame ---
+    // --- acting on the player; the first five last a frame ---
 
     /// Held still (talking); they may look about.
     pub fn hold(&mut self) {
         self.game.held = true;
+    }
+    /// See from `eye` towards `target` instead of from behind them.
+    pub fn watch(&mut self, eye: Place, target: Place) {
+        self.game.watched = Some([eye, target]);
+    }
+    /// Where the view is from.
+    pub fn eye(&self) -> Place {
+        self.game.eye
     }
     /// Everything they do at `k` of its speed.
     pub fn slow(&mut self, k: f64) {
@@ -205,6 +256,11 @@ impl<'a> Here<'a> {
     /// A count of seconds to show, where the carried flame has none.
     pub fn show_time(&mut self, secs: f64) {
         self.game.shown_time = Some(secs.max(0.0));
+    }
+    /// Turn them to face `heading`, in a moment.
+    pub fn face(&mut self, heading: f64) {
+        let by = wrap(heading - self.game.you.heading);
+        self.game.you.heading += by * (1.0 - (-8.0 * self.dt).exp());
     }
     pub fn dress(&mut self) -> &mut Dress {
         &mut self.game.dress
@@ -308,6 +364,9 @@ impl<'a> Here<'a> {
         self.game.view[1]
     }
 
+    pub fn gusts(&self) -> f64 {
+        self.game.you.gusts
+    }
     pub fn gust(&mut self, n: f64) {
         self.game.you.gusts += n;
     }
@@ -323,6 +382,21 @@ impl<'a> Here<'a> {
     /// Somewhere else at once, on foot, the horse beside them.
     pub fn move_to(&mut self, x: f64, z: f64) {
         self.game.put(x, z);
+    }
+
+    /// While a page is open over the view: the figure turned to be looked at,
+    /// and nothing else going on. `None` goes back to playing.
+    pub fn show(&mut self, show: Option<Show>) {
+        if show.is_none() && self.game.showing.is_some() {
+            self.game.you.glide = 0.0;
+            if self.game.you.way != Way::Horse {
+                self.game.you.ride = 0.0;
+            }
+        }
+        self.game.showing = show;
+    }
+    pub fn shown(&self) -> Option<Show> {
+        self.game.showing
     }
 
     // --- telling the page ---

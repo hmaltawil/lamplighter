@@ -1278,16 +1278,6 @@ pub fn post() -> Mesh {
     m
 }
 
-/// The same box as a reflector that lights up in the headlight.
-pub fn reflector() -> Mesh {
-    let mut m = Mesh {
-        mat: MAT_REFLECTOR,
-        ..Default::default()
-    };
-    m.cuboid([-0.5, 0.0, -0.5], [0.5, 1.0, 0.5], tinted([1.0, 1.0, 1.0]));
-    m
-}
-
 /// Thin board (x in [-0.5, 0.5], y in [0, 1]), fully tinted.
 pub fn plank() -> Mesh {
     let mut m = Mesh::default();
@@ -1975,7 +1965,6 @@ mod tests {
             super::super::village::great_barn(),
             super::super::village::cart_lodge(),
             post(),
-            reflector(),
             plank(),
         ] {
             assert!(m.vertex_count() > 0);

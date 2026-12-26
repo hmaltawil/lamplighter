@@ -785,6 +785,9 @@ void main() {
     float far_off = u_snowy != 0 ? smoothstep(250.0, 900.0, dcam) : smoothstep(600.0, 2000.0, dcam);
     grass = mix(grass, far_meadow(grass), smoothstep(600.0, 2000.0, dcam));
     vec3 col = grass;
+    // The lanes and villages near by (`WAYS`): no crops on them.
+    vec4 way = way_at(w, dcam);
+    float wild = smoothstep(0.9, 1.9, way.x);
     // How much of here is the open water of a flooded paddy.
     float paddy = 0.0;
 
@@ -795,7 +798,7 @@ void main() {
         float mask = smoothstep(0.93, 0.985, n.y) * (1.0 - smoothstep(0.12, 0.35, v_forest))
             * smoothstep(9.5, 12.5, v_dist)
             // Yards round the buildings: the land there has less than no forest.
-            * smoothstep(-0.7, -0.3, v_forest);
+            * smoothstep(-0.7, -0.3, v_forest) * wild;
         if (mask > 0.0) {
             float edge, across;
             int crop = farm_field(w, edge, across);
@@ -845,7 +848,7 @@ void main() {
         // Farmland: a patchwork of fields with crop rows and hedges.
         float flat_ground = smoothstep(0.93, 0.985, n.y);
         float open_land = 1.0 - smoothstep(0.12, 0.35, v_forest);
-        float mask = flat_ground * open_land * smoothstep(28.0, 50.0, v_dist);
+        float mask = flat_ground * open_land * smoothstep(28.0, 50.0, v_dist) * wild * (1.0 - way.y);
         vec2 q = mat2(0.94, 0.34, -0.34, 0.94) * w / vec2(150.0, 105.0);
         vec2 cell = floor(q);
         vec2 f = fract(q);
@@ -1067,6 +1070,15 @@ void main() {
         float shore = 1.0 - smoothstep(0.0, 1.2, v_pos.y - u_water);
         col = mix(col, vec3(0.2, 0.16, 0.1) * (0.8 + 0.3 * n3), shore);
     }
+    float way_on = 0.0, way_h = 0.0, way_gloss = 0.0;
+    if (way.x < 1.3) {
+        way_on = way_shows(way.x, n3, n4);
+        if (way_on > 0.0) {
+            vec3 made = way_surface(w, max(way.x + way.w, 0.0), way.w, n1, n3, dcam, way_h, way_gloss);
+            col = mix(col, made, way_on);
+            rock *= 1.0 - way_on;
+        }
+    }
     // Under water the bed is darker and bluer.
     float below = smoothstep(0.0, -3.0, v_pos.y - u_water);
     if (u_beach != 0) {
@@ -1083,13 +1095,14 @@ void main() {
     n = cone_n;
     rock *= 1.0 - cone.a;
 #endif
-    vec3 nb = normalize(n + vec3(n2 - 0.5, 0.0, n3 - 0.5) * 0.45 * detail + rib_dir * (ribs - 0.5) * (u_snowy != 0 ? 2.0 : 1.2) * rock);
+    vec3 nb = normalize(n + vec3(n2 - 0.5, 0.0, n3 - 0.5) * 0.45 * detail * (1.0 - 0.8 * way_on) + rib_dir * (ribs - 0.5) * (u_snowy != 0 ? 2.0 : 1.2) * rock);
+    nb = way_bump(v_pos, nb, way_h * way_on, dcam);
     float ao = 1.0 - 0.5 * smoothstep(0.3, 0.8, v_forest);
     float vis = sun_vis(v_pos, n);
 #ifdef JAPAN
     if (v_forest < 0.0) vis = max(vis, dapple(w) * min(-2.0 * v_forest, 1.0) * u_sm.x);
 #endif
-    vec3 lit = shade(col, nb, ao, vis) + col * lamp_light(v_pos, n);
+    vec3 lit = shade(col, nb, ao, vis) + col * (lamp_light(v_pos, mix(n, nb, way_on)) + way_lamps(way.z));
 #ifdef JAPAN
     // By the lanterns' light, under the cherries after dark.
     lit += col * vec3(1.0, 0.5, 0.22) * u_night * 0.22 * max(-v_forest, 0.0);
@@ -1098,6 +1111,7 @@ void main() {
     vec3 view = normalize(u_cam - v_pos);
     vec3 hv = normalize(view + u_sun);
     lit += u_sun_col * vis * gloss * 0.35 * pow(max(dot(nb, hv), 0.0), 24.0);
+    lit += u_sun_col * vis * way_gloss * way_on * 0.3 * pow(max(dot(nb, hv), 0.0), 40.0);
     if (paddy > 0.0) {
         // The paddy's still water mirrors the sky, more as you look along
         // it, and the sun glints on it.
@@ -1133,237 +1147,6 @@ void main() {
     haze_out(a_pos);
 #endif
     gl_Position = u_vp * vec4(a_pos, 1.0);
-}
-"#;
-
-/// The road's slowly changing noise, worked out once for the road near
-/// the rider (`ROAD_MAP_FS`) instead of in every pixel, every frame (after
-/// `NOISE` and `GROUND_MAP`). The map is laid along the road, across it
-/// (`u`) and along it (`v`, metres along the route), and wraps round along
-/// it: as the rider moves on, only the road newly ahead is worked out.
-pub const ROAD_MAP: &str = r#"
-const float ROAD_MAP_U = 6.0;        // across: -6 m to 6 m
-const float ROAD_MAP_PER_U = 32.0;   // texels a metre across
-const float ROAD_MAP_PER_M = 8.0;    // texels a metre along
-const float ROAD_MAP_ROWS = 2048.0;  // 256 m along
-uniform sampler2D u_road_a;
-uniform sampler2D u_road_b;
-// Where along the road the map holds (from, to), or from past to.
-uniform vec2 u_road_win;
-vec2 road_map_at(float u, float v) {
-    return vec2((u + ROAD_MAP_U) / (2.0 * ROAD_MAP_U), v * ROAD_MAP_PER_M / ROAD_MAP_ROWS);
-}
-bool road_mapped(float v) {
-    return v >= u_road_win.x && v < u_road_win.y;
-}
-"#;
-
-/// Fills the road map's rows (see `ROAD_MAP`): the coarse octaves of the
-/// tarmac's grain and of its repair patches, the patches' finest two, how
-/// worn the road is, and the noise its cracks follow, each exactly as the
-/// road shader works them out.
-pub const ROAD_MAP_FS: &str = r#"
-// The first row of the window, counted from the start of the route.
-uniform float u_g0;
-layout(location = 0) out vec4 o_a;
-layout(location = 1) out vec4 o_b;
-void main() {
-    float c = floor(gl_FragCoord.x);
-    float r = floor(gl_FragCoord.y);
-    float g = u_g0 + mod(r - mod(u_g0, ROAD_MAP_ROWS), ROAD_MAP_ROWS);
-    float u = (c + 0.5) / ROAD_MAP_PER_U - ROAD_MAP_U;
-    float v = (g + 0.5) / ROAD_MAP_PER_M;
-    vec2 gq = vec2(u * 1.5, v * 0.4);
-    vec2 pq = vec2(u * 0.25, v * 0.04) + 3.0;
-    o_a = vec4(fbm3(gq), fbm3(pq), fbm_fine(pq), fbm3(vec2(u * 0.1, v * 0.02)));
-    o_b = vec4(fbm3_hash(vec2(u * 0.9, v * 0.22) + 21.0), 0.0, 0.0, 1.0);
-}
-"#;
-
-pub const ROAD_FS: &str = r#"
-#ifdef JAPAN
-uniform vec4 u_avenue;  // two stretches under cherries: from, to, from, to
-#endif
-uniform float u_wet;
-uniform float u_snow;
-in vec3 v_pos;
-in vec2 v_uv;
-out vec4 frag;
-// How much of the stretch x - h .. x + h lies between lo and hi.
-float band(float x, float lo, float hi, float h) {
-    return max(min(x + h, hi) - max(x - h, lo), 0.0) / (2.0 * h);
-}
-// Painted length up to x, in dash periods, for dashes 0.42 of a period long.
-float dashes(float x) {
-    return floor(x) * 0.42 + min(fract(x), 0.42);
-}
-void main() {
-    float u = v_uv.x;
-    float a = abs(u);
-    float v = v_uv.y;
-    float dcam = length(v_pos - u_cam);
-    float detail = 1.0 - smoothstep(25.0, 140.0, dcam);
-    float near = 1.0 - smoothstep(6.0, 45.0, dcam);
-    // The finest two octaves of the road's noise fade out with distance,
-    // where they are smaller than a pixel (see `fbm_fine`).
-    vec2 gq = vec2(u * 1.5, v * 0.4);
-    vec2 pq = vec2(u * 0.25, v * 0.04) + 3.0;
-    // The coarse noise from the road map near the rider (`ROAD_MAP`).
-    bool mapped = road_mapped(v);
-    vec2 mt = road_map_at(u, v);
-    vec4 rm = vec4(0.0);
-    if (mapped) {
-        rm = textureLod(u_road_a, mt, 0.0);
-    } else {
-        rm.r = fbm3(gq);
-        rm.g = fbm3(pq);
-    }
-    float g = (rm.r * 0.875 + (detail > 0.0 ? mix(0.046875, fbm_fine(gq), detail) : 0.046875)) / 0.96875;
-    float fine = mix(0.5, vnoise(vec2(u, v) * 14.0), detail);
-    // Stone chips in the tarmac.
-    float chips = mix(0.5, vnoise(vec2(u, v) * 42.0), near);
-    vec3 asphalt = vec3(0.03, 0.032, 0.036) * (0.76 + 0.3 * g + 0.16 * fine + 0.2 * (chips - 0.5));
-    // Polished wheel tracks, darker repair patches and tar-filled cracks.
-    asphalt *= 1.0 - 0.16 * exp(-pow((a - 1.6) / 0.4, 2.0));
-    float pfine = 0.046875;
-    if (detail > 0.0) {
-        if (!mapped) rm.b = fbm_fine(pq);
-        pfine = mix(0.046875, rm.b, detail);
-    }
-    float patches = (rm.g * 0.875 + pfine) / 0.96875;
-    asphalt = mix(asphalt, asphalt * 0.62, smoothstep(0.66, 0.7, patches));
-    // Cracks only show close by, and only in stretches of worn road.
-    if (detail > 0.0) {
-        if (!mapped) rm.a = fbm3(vec2(u * 0.1, v * 0.02));
-        float worn = smoothstep(0.52, 0.7, rm.a);
-        if (worn > 0.0) {
-            float cn;
-            if (mapped) {
-                cn = textureLod(u_road_b, mt, 0.0).r;
-            } else {
-                cn = fbm3_hash(vec2(u * 0.9, v * 0.22) + 21.0);
-            }
-            float crack = abs(cn - 0.5);
-            asphalt *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.0045, crack)) * detail * worn;
-        }
-    }
-    vec3 col = asphalt;
-    // The lines, as the share of each pixel they cover: far ahead a pixel
-    // spans metres of road, and a line or dash that is simply on or off
-    // there flickers as you ride. Across the road, over the pixel's width;
-    // along it, the dashes (5 m of every 12) over its length, fading to
-    // their average where a pixel spans a whole dash and gap.
-    float hu = max(fwidth(u) * 0.75, 0.002);
-    float edge = band(a, 2.86, 3.0, hu);
-    float hv = max(fwidth(v) * 0.75, 0.002) / 12.0;
-    float dash = (dashes(v / 12.0 + hv) - dashes(v / 12.0 - hv)) / (2.0 * hv);
-    float centre = band(u, -0.065, 0.065, hu) * dash;
-    // Paint wears thin where tyres run over it.
-    float painted = max(edge, centre);
-    if (painted > 0.0) painted *= 0.75 + 0.25 * smoothstep(0.3, 0.6, fbm3(vec2(u * 3.0, v * 0.5) + 2.0));
-    vec3 paint = vec3(0.66, 0.66, 0.63) * (0.85 + 0.2 * fine);
-    col = mix(col, paint, painted);
-    vec3 gravel = vec3(0.11, 0.098, 0.078) * (0.6 + 0.5 * fine + 0.5 * (chips - 0.5));
-    float shoulder = smoothstep(3.2, 3.35, a);
-    col = mix(col, gravel, shoulder);
-    // The verge takes the colour of the meadow beside it.
-    vec2 w = world_xz(v_pos);
-    vec3 gm;
-    float n1 = ground_map(v_pos, gm) ? gm.r : fbm(w * 0.012);
-    vec3 verge = grass_albedo(n1) * (0.72 + 0.4 * g + 0.2 * fine);
-    // High up the verge lies under snow, ploughed back from the tarmac.
-    float snow = smoothstep(u_snow - 15.0, u_snow + 25.0, v_pos.y + n1 * 90.0);
-    verge = mix(verge, vec3(0.86, 0.89, 0.95), snow * smoothstep(3.75, 4.3, a));
-    float grassy = smoothstep(3.7 + 0.3 * g, 4.25, a);
-    col = mix(col, verge, grassy);
-#ifdef JAPAN
-    // Fallen petals: drifts of them along the edges and between the wheel
-    // tracks, single ones blown over the rest.
-    float under = max(smoothstep(u_avenue.x, u_avenue.x + 40.0, v) * smoothstep(u_avenue.y, u_avenue.y - 40.0, v),
-                      smoothstep(u_avenue.z, u_avenue.z + 40.0, v) * smoothstep(u_avenue.w, u_avenue.w - 40.0, v));
-    if (under > 0.0) {
-        float lie = smoothstep(1.9, 3.7, a) * 0.75 + 0.22 * smoothstep(0.55, 0.0, a) + 0.07;
-        float drifts = lie * (0.35 + 1.3 * smoothstep(0.35, 0.75, vnoise(vec2(u * 0.9, v * 0.23) + 5.0)));
-        // One petal to a cell a few centimetres across; from further off,
-        // the share of the road they cover.
-        float close = 1.0 - smoothstep(5.0, 17.0, dcam);
-        float one = 0.0;
-        if (close > 0.0) {
-            vec2 cq = vec2(u, v) * 17.0;
-            vec2 pc = floor(cq);
-            float h1 = hash12(pc + 0.7);
-            if (h1 <= drifts) {
-                vec2 off = fract(cq) - 0.5 - (vec2(hash12(pc + 3.3), hash12(pc + 9.1)) - 0.5) * 0.62;
-                one = smoothstep(0.24, 0.16, length(off * vec2(1.0, 0.7 + 0.8 * h1)));
-            }
-        }
-        float petals = mix(drifts * 0.3, one, close) * under * (1.0 - 0.8 * smoothstep(3.7, 4.6, a));
-#ifdef LAKESIDE
-        // (Leaves, from lemon to rust.)
-        vec3 shed = mix(vec3(0.55, 0.31, 0.03), vec3(0.4, 0.13, 0.02), hash12(floor(vec2(u, v) * 17.0) + 5.7) * close);
-        col = mix(col, shed * (0.8 + 0.4 * fine), clamp(petals, 0.0, 0.92));
-#else
-        col = mix(col, vec3(0.84, 0.42, 0.55) * (0.85 + 0.3 * fine), clamp(petals, 0.0, 0.92));
-#endif
-    }
-    // After dark the lanterns strung overhead light the road in pools.
-    float pools = under * u_night;
-#endif
-    float tarmac = 1.0 - smoothstep(3.0, 3.3, a);
-    // Rain darkens the surface and leaves puddles that mirror the sky.
-    float puddle = u_wet > 0.0 ? u_wet * tarmac * smoothstep(0.58, 0.7, fbm(vec2(u * 0.7, v * 0.09) + 11.0)) : 0.0;
-    col *= 1.0 - 0.42 * u_wet * (1.0 - smoothstep(3.6, 4.2, a));
-
-    vec3 up = vec3(0.0, 1.0, 0.0);
-    vec3 n = normalize(vec3((g - 0.5) * 0.1 * tarmac, 1.0, (fine - 0.5) * 0.06 * tarmac));
-    float vis = sun_vis(v_pos, up);
-#ifdef JAPAN
-    if (under > 0.0) vis = max(vis, dapple(w) * under * u_sm.x);
-#endif
-    vec3 lit = shade(col, up, 1.0, vis) + col * lamp_light(v_pos, up);
-#ifdef JAPAN
-    if (pools > 0.0) {
-        float from = v - (under > 0.0 && v > u_avenue.x - 1.0 && v < u_avenue.y + 1.0 ? u_avenue.x : u_avenue.z);
-        float along = (fract(from / 44.0) - 0.5) * 44.0;
-        lit += (col + 0.012) * vec3(1.0, 0.5, 0.22) * pools * (0.1 + 0.75 * exp(-(along * along + u * u * 0.6) * 0.018));
-    }
-#endif
-    vec3 view = normalize(u_cam - v_pos);
-    // Low sun glares off the road surface.
-    vec3 h = normalize(view + u_sun);
-    float fres = 0.04 + 0.96 * pow(1.0 - max(dot(view, up), 0.0), 5.0);
-    float rough = mix(60.0, 600.0, u_wet);
-    float spec = pow(max(dot(n, h), 0.0), rough);
-    lit += u_sun_col * vis * spec * fres * (1.1 + 7.0 * u_wet) * (tarmac * (1.0 - 0.5 * painted) + 0.1);
-    // The headlight catches the paint.
-    lit += paint * lamp_light(v_pos, up) * painted * 1.5;
-    if (u_wet > 0.0) {
-        vec2 rip = vec2(vnoise(vec2(u, v) * 2.5 + u_time * 0.5), vnoise(vec2(v, u) * 2.5 - u_time * 0.4)) - 0.5;
-        // Rings spreading where drops land: two overlapping layers of cells,
-        // each drop at a random spot in its cell, of its own size and pace,
-        // and some cells left dry for a while, so they never line up.
-        vec2 ring_n = vec2(0.0);
-        for (int layer = 0; layer < 2; layer++) {
-            vec2 q = vec2(u, v) * (layer == 0 ? 1.3 : 1.75) + float(layer) * vec2(0.37, 0.71);
-            vec2 cell = floor(q);
-            float t = u_time * 1.4 * (0.8 + 0.4 * hash12(cell + 1.3)) + hash12(cell) * 7.0;
-            float drop = floor(t);
-            float ph = fract(t);
-            vec2 at = vec2(hash12(cell + drop * 0.173 + 3.1), hash12(cell + drop * 0.291 + 7.7)) - 0.5;
-            vec2 rc = fract(q) - 0.5 - at * 0.3;
-            float size = 0.33 * (0.65 + 0.35 * hash12(cell + drop * 0.37 + 5.5));
-            float wet = step(0.3, hash12(cell + drop * 0.131 + 9.2));
-            float ring = sin(clamp((length(rc) - ph * size) * 40.0, -3.14, 3.14)) * (1.0 - ph) * wet;
-            ring_n += ring * rc;
-        }
-        ring_n *= near;
-        vec3 nrm = normalize(vec3(rip.x * 0.1 * (1.0 - puddle * 0.7) + ring_n.x * 0.6, 1.0, rip.y * 0.1 + ring_n.y * 0.6));
-        vec3 r = reflect(-view, nrm);
-        r.y = abs(r.y);
-        float fr = 0.04 + 0.96 * pow(1.0 - max(dot(view, nrm), 0.0), 5.0);
-        lit = mix(lit, sky_color(r), clamp(fr * (0.55 * u_wet * tarmac + 0.6 * puddle) + 0.25 * puddle, 0.0, 1.0));
-    }
-    frag = out_col(apply_fog(lit, v_pos));
 }
 "#;
 
@@ -1601,7 +1384,7 @@ void main() {
     }
     if (a_mat > 7.5 && a_mat < 9.5) {
         float t = fract(u_obj_time * 0.07 + a_col.r);
-        float size = (0.45 + 1.7 * t) * (1.0 - smoothstep(0.65, 1.0, t));
+        float size = (0.7 + 1.7 * t) * (1.0 - smoothstep(0.65, 1.0, t));
         ap = a_nrm + vec3(1.2 * t * t, 6.0 * t, 0.5 * t) + a_pos * size;
         an = normalize(a_pos);
     }
@@ -1643,7 +1426,7 @@ void main() {
 #endif
     v_pos = p + i_pos_rot.xyz;
     v_nrm = n;
-    v_col = a_mat > 7.5 && a_mat < 9.5 ? vec3(0.5, 0.5, 0.5) : a_col.r < 0.0 ? -a_col * i_tint : a_col;
+    v_col = a_mat > 7.5 && a_mat < 9.5 ? vec3(fract(u_obj_time * 0.07 + a_col.r)) : a_col.r < 0.0 ? -a_col * i_tint : a_col;
     v_mat = a_mat;
     v_h = a_pos.y;
     // Where on its surface a point of a house is, in metres: along it, and
@@ -2111,8 +1894,10 @@ void main() {
     } else
 #endif
     if (v_mat > 7.5) {
-        // Smoke: soft, lit mostly by the sky, a little by the sun.
-        lit = v_col * (ambient(n) * 1.15 + u_sun_col * vis * max(dot(n, u_sun) * 0.5 + 0.5, 0.0) * 0.55);
+        // Smoke: soft, lit mostly by the sky, a little by the sun; its rim,
+        // and all of it as it rises, melting into the sky behind.
+        lit = vec3(0.42) * (ambient(n) * 1.15 + u_sun_col * vis * max(dot(n, u_sun) * 0.5 + 0.5, 0.0) * 0.55);
+        lit = mix(sky_color(-view), lit, 0.62 * (1.0 - v_col.r) * smoothstep(0.15, 0.95, dot(n, view)));
     } else if (v_mat > 6.5) {
         // Fabric: matt, with a soft sheen as it turns away from you. (By the
         // lake sails and flags are one sheet, lit on the side you see: two
@@ -2217,8 +2002,8 @@ void main() {
     haze_out(v_pos);
 #endif
     gl_Position = u_vp * p;
-    // Gloves (kind 6) not worn: folded away.
-    if (a_kind.y > 5.5 && u_slots[4].x < 0.0) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
+    // Gloves (kind 6) or a neckerchief (7) not worn: folded away.
+    if (a_kind.y > 5.5 && u_slots[a_kind.y < 6.5 ? 4 : 7].x < 0.0) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
 }
 "#;
 
@@ -2321,7 +2106,7 @@ void main() {
     float dim = mix(0.6, 1.0, vis);
     lit += surroundings(r, rough) * (f0 * m.x + m.y) * open * dim;
     lit += sun * glint(n, view, u_sun, rough) * (f0 + (1.0 - f0) * pow(1.0 - max(dot(view, normalize(view + u_sun)), 0.0), 5.0));
-    if (kind == 2 || kind == 6) {
+    if (kind == 2 || kind > 5) {
         // Cloth: fine fibres catch the light along its edges.
         float rim = pow(1.0 - nv, 3.0);
         lit += (sun * max(ndl, 0.0) * 0.35 + ambient(n) * ao) * rim * (0.04 + base * 0.6);
@@ -2446,12 +2231,14 @@ void main() {
     float steep = length(vec2(gx.x - g.x, gz.x - g.x)) * 0.5;
     float rnd = fract(i_seed.w + again);
     float size = (0.55 + 0.9 * rnd);
+    vec4 way = way_at(vec2(xz.x + u_origin.x, -xz.y + u_origin.y), 1.0);
     int crop = 0;
     float field_edge = 0.0, across = 0.0;
     if (u_fields == 2) {
         vec2 fw = vec2(xz.x + u_origin.x, -xz.y + u_origin.y);
         float mask = (1.0 - smoothstep(0.12, 0.35, g.z)) * smoothstep(9.5, 12.5, g.y)
-            * smoothstep(0.38, 0.2, steep) * smoothstep(-0.7, -0.3, g.z);
+            * smoothstep(0.38, 0.2, steep) * smoothstep(-0.7, -0.3, g.z)
+            * step(1.4, way.x);
         if (mask > 0.5) crop = farm_field(fw, field_edge, across);
         if (crop > 0) {
             // Corn stands level and as high as your waist; grazed and mown
@@ -2578,6 +2365,9 @@ void main() {
         }
     }
 #endif
+    // None on a lane or a square, and little where it is trodden beside one.
+    t_base.w *= smoothstep(-0.15, 0.5, way.x) * (0.4 + 0.6 * smoothstep(0.3, 2.6, way.x));
+    if (t_base.w < 0.01) t_base.w = 0.0;
     t_blade = vec4(blade, flowering);
     if (u_fields == 2) {
         // The crop's stems, and which heads they carry (`GRASS_VS`): 9 for

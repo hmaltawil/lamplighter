@@ -663,14 +663,14 @@ impl Mesh {
         );
     }
 
-    /// Smoke rising from `base`: puffs a fifth of a cycle apart (the shader
+    /// Smoke rising from `base`: puffs a sixth of a cycle apart (the shader
     /// moves them, from where they leave).
     pub(super) fn smoke(&mut self, base: V3) {
         let [x, _, z] = base;
         self.mat = MAT_SMOKE;
-        for k in 0..4 {
-            let phase = k as f32 / 5.0 + 0.07 * (x + z).sin();
-            let (rings, segs) = (4usize, 7usize);
+        for k in 0..6 {
+            let phase = k as f32 / 6.0 + 0.07 * (x + z).sin();
+            let (rings, segs) = (5usize, 9usize);
             for i in 0..rings {
                 for j in 0..segs {
                     let pt = |i: usize, j: usize| {

@@ -1,12 +1,1318 @@
-//! The people of the lands and what they ask.
+//! The people of the lands and what they ask: talk, the story's steps, side
+//! quests and the post's jobs. What they say and want is in `story.rs`, the
+//! jobs in `jobs.rs`, where it all is in `places.rs`, what is seen of it in
+//! `drawn.rs`; how people look is in `src/gfx/roam/people.rs`.
 
-use super::Part;
+use super::{Goal, Part, Set, Sign};
+use crate::game::{Here, Way};
+use crate::gfx::roam::survey::Place;
+use jobs::{Dice, Job, Work};
+use lamplighter_rules::pack::{Reward, OPENS, RANKS, RICHER};
+use places::{clear_spot, far, Lay, NEAR};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::f64::consts::{PI, TAU};
+use story::{person, Spot, Task, Who, QUESTS, VILLAGES};
+
+mod drawn;
+mod jobs;
+mod places;
+pub mod story;
+
+/// Beacons lit that make it day.
+const DAY: usize = 4;
+
+/// A quest under way.
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct On {
+    id: String,
+    step: usize,
+    /// Which of a step's things are found, lamps lit or strays home.
+    got: u32,
+}
+
+/// What is kept of the quests between visits, for all the lands together.
+#[derive(Clone, Default, Serialize)]
+struct Log {
+    on: Vec<On>,
+    done: Vec<String>,
+    /// What the player chose to follow; the story otherwise.
+    follow: Option<String>,
+    job: Option<Job>,
+    jobs: u32,
+    /// Offers the post has made, so that the next ones differ.
+    turn: u32,
+}
+
+impl Log {
+    fn is_done(&self, id: &str) -> bool {
+        self.done.iter().any(|d| d == id)
+    }
+    fn on(&self, id: &str) -> Option<&On> {
+        self.on.iter().find(|o| o.id == id)
+    }
+}
+
+const JOB: &str = "job";
+
+/// A step as it is played: from the story, or made up by the post.
+#[derive(Clone)]
+pub struct Now {
+    task: Task,
+    goal: String,
+    hint: String,
+}
+
+/// A place a step needs, brought to firm ground once the land there is
+/// drawn.
+#[derive(Clone, Copy)]
+struct Put {
+    at: Place,
+    firm: bool,
+    afloat: bool,
+}
+
+impl Put {
+    fn at(at: Place) -> Put {
+        Put {
+            at,
+            firm: false,
+            afloat: false,
+        }
+    }
+}
+
+/// What a quest under way has set in this land.
+#[derive(Default)]
+struct Stage {
+    id: String,
+    step: usize,
+    puts: Vec<Put>,
+    /// How near `puts[0]` its deed is done from.
+    reach: f64,
+    /// Seconds left.
+    left: Option<f64>,
+    /// A thing to be carried is in hand; a race against time has begun.
+    going: bool,
+    strays: Vec<Stray>,
+}
+
+#[derive(Clone, Copy)]
+struct Stray {
+    at: Place,
+    heading: f64,
+    gait: f64,
+    with_you: bool,
+}
+
+/// What an answer in a conversation does.
+#[derive(Clone, Copy, PartialEq)]
+enum Answer {
+    Take(usize),
+    Work(Job),
+    Drop,
+    Leave,
+}
+
+struct Talk {
+    who: Who,
+    lines: Vec<String>,
+    at: usize,
+    choices: Vec<(String, String, Answer)>,
+    /// The story step this talk is.
+    step: Option<String>,
+    eye: Option<Place>,
+}
+
+/// Someone of this land, where they stand.
+struct Stander {
+    who: Who,
+    at: Place,
+    faces: f64,
+    heading: f64,
+    placed: bool,
+    /// How far into speaking they are.
+    talk: f32,
+}
 
 #[derive(Default)]
-pub struct Quests {}
+pub struct Quests {
+    log: Log,
+    lay: Option<Lay>,
+    folk: Vec<Stander>,
+    stages: Vec<Stage>,
+    talk: Option<Talk>,
+    /// When the last talk ended.
+    parted: f64,
+    /// How bright each lamp set by a quest burns, by where it is.
+    lamps: Vec<(Place, f32)>,
+    /// How whole the First Lamp is, and how lit.
+    first: [f32; 2],
+    frames: u32,
+}
+
+fn wrap(a: f64) -> f64 {
+    (a + PI).rem_euclid(TAU) - PI
+}
+
+fn ease(from: f64, to: f64, rate: f64, dt: f64) -> f64 {
+    from + (to - from) * (1.0 - (-rate * dt).exp())
+}
+
+fn lit(here: &Here) -> usize {
+    here.lit().iter().filter(|l| **l).count()
+}
+
+/// How many a task wants, if it counts.
+fn wants(task: &Task) -> Option<u32> {
+    match *task {
+        Task::Find { n, .. } | Task::Herd { n, .. } | Task::Lamps { n, .. } => Some(n as u32),
+        Task::Lit(n) => Some(n as u32),
+        Task::Bring(_, n, _) => Some(n),
+        _ => None,
+    }
+}
+
+impl Quests {
+    fn now(&self, on: &On) -> Option<Now> {
+        if on.id == JOB {
+            return Some(self.work(self.log.job?)?.now);
+        }
+        let s = QUESTS[story::quest(&on.id)?].steps.get(on.step)?;
+        Some(Now {
+            task: s.task,
+            goal: s.goal.into(),
+            hint: s.hint.into(),
+        })
+    }
+
+    fn work(&self, j: Job) -> Option<Work> {
+        Some(jobs::work(j, self.log.jobs, self.lay.as_ref()?))
+    }
+
+    fn land_of(&self, on: &On) -> usize {
+        match story::quest(&on.id) {
+            Some(q) => story::land_of(q, on.step),
+            None => self.log.job.map_or(0, |j| j.land),
+        }
+    }
+
+    /// Where someone of this land stands.
+    fn stand(&self, who: Who) -> Option<Place> {
+        self.folk.iter().find(|f| f.who == who).map(|f| f.at)
+    }
+
+    /// The story goes on by itself: its next chapter opens as one closes.
+    fn next_chapter(&self) -> Option<usize> {
+        (0..6)
+            .map(story::chapter)
+            .find(|&q| !self.log.is_done(QUESTS[q].id))
+    }
+
+    fn begin(&mut self, here: &mut Here, id: &str) {
+        if self.log.on(id).is_none() && !self.log.is_done(id) {
+            self.log.on.push(On {
+                id: id.into(),
+                ..On::default()
+            });
+            here.save();
+        }
+    }
+
+    /// The quest that leads the way: the one chosen, or the story's.
+    fn followed(&self) -> Option<&On> {
+        let chosen = self.log.follow.as_ref().and_then(|id| self.log.on(id));
+        chosen.or_else(|| self.log.on(QUESTS[self.next_chapter()?].id))
+    }
+
+    // --- setting out --------------------------------------------------------
+
+    /// Bring people and things to firm ground as the land comes in.
+    fn settle(&mut self, here: &mut Here) {
+        for f in &mut self.folk {
+            if f.placed || here.away(f.at) > 700.0 {
+                continue;
+            }
+            if let Some(at) = clear_spot(here, f.at[0], f.at[2], 4.0) {
+                f.at = at;
+                f.placed = true;
+                here.solid(at, 0.3, 1.7);
+                if let Some(lay) = &mut self.lay {
+                    lay.moved(f.who, at);
+                }
+            }
+        }
+        let water = here.water();
+        for s in &mut self.stages {
+            let exact = s.reach > 0.0;
+            for p in s.puts.iter_mut().filter(|p| !p.firm) {
+                if here.away(p.at) > 800.0 {
+                    continue;
+                }
+                let ground = here.ground(p.at[0], p.at[2]);
+                let deep = ground.zip(water).is_some_and(|(g, w)| w - g > 0.9);
+                if p.afloat && deep {
+                    p.at[1] = water.unwrap_or(p.at[1]);
+                    p.firm = true;
+                } else if exact {
+                    if let Some(g) = ground {
+                        p.at[1] = g.max(water.unwrap_or(-1e9));
+                        p.firm = true;
+                    }
+                } else if let Some(at) = clear_spot(here, p.at[0], p.at[2], 0.0) {
+                    p.at = at;
+                    p.firm = true;
+                } else if ground.is_some() {
+                    // (Shallows all about: it lies on the water there.)
+                    p.at[1] = ground.unwrap_or(p.at[1]).max(water.unwrap_or(-1e9));
+                    p.firm = true;
+                }
+            }
+        }
+    }
+
+    /// Set a step's things out in the land.
+    fn set_stage(&self, here: &Here, on: &On) -> Option<Stage> {
+        let lay = self.lay.as_ref()?;
+        let now = self.now(on)?;
+        let mut s = Stage {
+            id: on.id.clone(),
+            step: on.step,
+            ..Stage::default()
+        };
+        let seed = match self.log.job {
+            Some(j) if on.id == JOB => j.seed,
+            _ => jobs::seed_of(&on.id, on.step),
+        };
+        let mut d = Dice(seed);
+        // Strewn evenly, not in heaps: each in its own share of the circle.
+        let mut strew = |n: usize, mid: Place, wide: f64, up: f64| -> Vec<Place> {
+            let turn = d.roll() * TAU;
+            (0..n)
+                .map(|k| {
+                    let a = turn + (k as f64 + 0.7 * d.roll()) / n as f64 * TAU;
+                    let least = if wide < 60.0 { 10.0 } else { 16.0 };
+                    let r = least + (wide - least) * (0.25 + 0.75 * d.roll());
+                    [mid[0] + r * a.sin(), mid[1] + up, mid[2] + r * a.cos()]
+                })
+                .collect()
+        };
+        match now.task {
+            Task::Find {
+                n, round, wide, up, ..
+            } => {
+                let afloat = round == Spot::Beacon(2) && here.plan().afloat;
+                let mid = lay.find(here, round)?.0;
+                let all = strew(n, mid, wide, up).into_iter();
+                s.puts = all
+                    .map(|at| Put {
+                        afloat,
+                        ..Put::at(at)
+                    })
+                    .collect();
+            }
+            Task::Herd { n, round, wide, .. } => {
+                let all = strew(n, lay.find(here, round)?.0, wide, 0.0);
+                s.strays = (all.into_iter().enumerate())
+                    .map(|(k, at)| Stray {
+                        at: clear_spot(here, at[0], at[2], 5.0).unwrap_or(at),
+                        heading: k as f64 * 2.1,
+                        gait: 0.0,
+                        with_you: false,
+                    })
+                    .collect();
+            }
+            Task::Lamps { from, n, gap } => {
+                s.puts = (0..n)
+                    .map(|k| {
+                        let side = if k % 2 == 0 { 7.2 } else { -7.2 };
+                        Put::at(here.road_at(from + gap * k as f64, side))
+                    })
+                    .collect();
+            }
+            Task::Do(at, _) | Task::Carry { to: at, .. } => {
+                let (at, reach) = lay.find(here, at)?;
+                s.reach = reach.max(4.0);
+                s.puts = vec![Put::at(at)];
+                // (The post's parcels are in the bag already.)
+                if let (Task::Carry { within, .. }, JOB) = (now.task, on.id.as_str()) {
+                    s.going = true;
+                    s.left = Some(within);
+                }
+            }
+            Task::Talk(_) | Task::Bring(..) | Task::Light(_) | Task::Lit(_) => {}
+        }
+        Some(s)
+    }
+
+    /// See that each quest of this land has its stage, and no other has.
+    fn stage_all(&mut self, here: &Here) {
+        let ours: Vec<On> = (self.log.on.iter())
+            .filter(|o| self.land_of(o) == here.land())
+            .cloned()
+            .collect();
+        self.stages
+            .retain(|s| ours.iter().any(|o| o.id == s.id && o.step == s.step));
+        for o in &ours {
+            if !self.stages.iter().any(|s| s.id == o.id) {
+                self.stages.extend(self.set_stage(here, o));
+            }
+        }
+    }
+
+    /// Start the clock of a step that has one.
+    fn set_going(&mut self, here: &mut Here, id: &str) {
+        let Some(now) = self.log.on(id).and_then(|o| self.now(o)) else {
+            return;
+        };
+        let (Task::Carry { within, .. }
+        | Task::Find {
+            within: Some(within),
+            ..
+        }) = now.task
+        else {
+            return;
+        };
+        self.stage_all(here);
+        if let Some(s) = self.stages.iter_mut().find(|s| s.id == id) {
+            s.going = true;
+            s.left = Some(within);
+        }
+        here.sound("gust");
+        here.event(format!("quests:hurry:{}", within as u32));
+    }
+
+    // --- done, and too late -------------------------------------------------
+
+    fn job_done(&mut self, here: &mut Here) {
+        let work = self.log.job.and_then(|j| self.work(j));
+        let Some(work) = work else { return };
+        self.log.job = None;
+        self.log.jobs += 1;
+        let pay = Reward {
+            glims: work.pays,
+            renown: 0,
+            items: &[],
+        };
+        here.give(&pay, work.done);
+        let rank = jobs::standing(self.log.jobs);
+        if self.log.jobs.is_multiple_of(jobs::RISE) && self.log.jobs <= jobs::RISE * 5 {
+            let more = Reward {
+                glims: 40,
+                renown: 10,
+                items: &[("oil", 1)],
+            };
+            here.give_once(&format!("quests:post:{rank}"), &more, jobs::NAMES[rank]);
+        }
+        here.sound("quest");
+        here.event("quests:job");
+    }
+
+    /// A step is done: on to the next, or the end.
+    fn step_done(&mut self, here: &mut Here, id: &str) {
+        let Some(k) = self.log.on.iter().position(|o| o.id == id) else {
+            return;
+        };
+        if id == JOB {
+            self.job_done(here);
+            self.log.on.remove(k);
+            here.save();
+            return;
+        }
+        let Some(q) = story::quest(id) else { return };
+        let quest = &QUESTS[q];
+        let step = self.log.on[k].step;
+        let s = &quest.steps[step];
+        if !matches!(s.task, Task::Talk(_) | Task::Bring(..)) {
+            // Whoever it is for says something of it, wherever they are: a
+            // lantern carries a voice.
+            for line in s.lines {
+                here.say(Some(person(story::voice(q, step)).name), line);
+            }
+        }
+        if step + 1 < quest.steps.len() {
+            let on = &mut self.log.on[k];
+            on.step += 1;
+            on.got = 0;
+            here.sound("note");
+            here.event(format!("quests:step:{id}"));
+            // What is handed over is in hand at once.
+            self.set_going(here, id);
+        } else {
+            self.log.on.remove(k);
+            self.log.done.push(id.into());
+            if self.log.follow.as_deref() == Some(id) {
+                self.log.follow = None;
+            }
+            here.give_once(&format!("quests:{id}"), &quest.pays, quest.name);
+            here.sound("quest");
+            here.event(format!("quests:done:{id}"));
+            if quest.main {
+                here.banner(quest.name, quest.after);
+            } else {
+                here.say(None, quest.after);
+            }
+        }
+        here.save();
+    }
+
+    /// Time ran out.
+    fn too_late(&mut self, here: &mut Here, id: &str) {
+        here.sound("out");
+        self.stages.retain(|s| s.id != id);
+        if id == JOB {
+            self.log.on.retain(|o| o.id != JOB);
+            self.log.job = None;
+            let post = person(jobs::post(here.land())).name;
+            here.say(Some(post), "Never mind. It has been late before, it knows how. There is other work when you want it.");
+        } else {
+            if let Some(o) = self.log.on.iter_mut().find(|o| o.id == id) {
+                o.got = 0;
+            }
+            here.say(None, "Too late, this time. It can be tried again.");
+        }
+        here.save();
+    }
+
+    // --- talk ---------------------------------------------------------------
+
+    /// Turn the page of who is speaking, or be done.
+    fn turn_page(&mut self, here: &mut Here) {
+        let Some(t) = &mut self.talk else { return };
+        if t.at + 1 < t.lines.len() {
+            t.at += 1;
+            here.sound("page");
+        } else if t.choices.is_empty() {
+            self.end_talk(here);
+        } else {
+            // (The page knows which answer is picked out.)
+            here.event("quests:pick");
+        }
+    }
+
+    fn choose(&mut self, here: &mut Here, k: usize) {
+        let Some(t) = &self.talk else { return };
+        if t.at + 1 < t.lines.len() {
+            return;
+        }
+        let Some(&(_, _, answer)) = t.choices.get(k) else {
+            return;
+        };
+        self.end_talk(here);
+        match answer {
+            Answer::Take(q) => {
+                let id = QUESTS[q].id;
+                self.begin(here, id);
+                self.log.follow = Some(id.into());
+                here.event(format!("quests:taken:{id}"));
+                here.sound("note");
+                self.set_going(here, id);
+            }
+            Answer::Work(j) => {
+                self.log.job = Some(j);
+                self.log.turn += 1;
+                self.begin(here, JOB);
+                self.log.follow = Some(JOB.into());
+                here.event("quests:taken:job");
+                here.sound("note");
+                self.set_going(here, JOB);
+            }
+            Answer::Drop => {
+                self.log.job = None;
+                self.log.on.retain(|o| o.id != JOB);
+                self.stages.retain(|s| s.id != JOB);
+                here.save();
+            }
+            Answer::Leave => {}
+        }
+    }
+
+    fn end_talk(&mut self, here: &mut Here) {
+        let Some(t) = self.talk.take() else { return };
+        self.parted = here.clock();
+        if let Some(id) = t.step {
+            self.step_done(here, &id);
+        }
+    }
+
+    /// Whether someone has all a `Bring` asks for in front of them.
+    fn waits_for(&self, here: &Here, o: &On, who: Who) -> bool {
+        match self.now(o).map(|n| n.task) {
+            Some(Task::Talk(w)) => w == who,
+            Some(Task::Bring(item, n, w)) => w == who && here.pack().has(item) >= n,
+            _ => false,
+        }
+    }
+
+    /// Speak to someone: the story first, then what else they have.
+    fn speak(&mut self, here: &mut Here, who: Who) {
+        let p = person(who);
+        let mut talk = Talk {
+            who,
+            lines: Vec::new(),
+            at: 0,
+            choices: Vec::new(),
+            step: None,
+            eye: None,
+        };
+        let on = self.log.on.clone();
+        // The one followed first, where there are two.
+        let first = self.followed().map(|o| o.id.clone());
+        let waiting = (on.iter())
+            .filter(|o| self.waits_for(here, o, who))
+            .max_by_key(|o| Some(&o.id) == first.as_ref());
+        // A thing to be carried that came too late.
+        let again = on.iter().find(|o| {
+            story::quest(&o.id).is_some_and(|q| QUESTS[q].giver == who)
+                && self.stages.iter().any(|s| s.id == o.id && !s.going)
+                && matches!(self.now(o).map(|n| n.task), Some(Task::Carry { .. }))
+        });
+        let wanting = on.iter().find_map(|o| match self.now(o)?.task {
+            Task::Bring(item, n, w) if w == who => Some((item, n)),
+            _ => None,
+        });
+        let own = |s: &[&str]| s.iter().map(|l| l.to_string()).collect::<Vec<_>>();
+        if let Some(o) = waiting {
+            let q = story::quest(&o.id).expect("a quest under way");
+            let s = &QUESTS[q].steps[o.step];
+            if let Task::Bring(item, n, _) = s.task {
+                here.take(item, n);
+            }
+            talk.lines = own(s.lines);
+            talk.step = Some(o.id.clone());
+        } else if let Some(o) = again {
+            let id = o.id.clone();
+            here.say(
+                Some(p.name),
+                "Again? Good. It is all ready for you. Off you go.",
+            );
+            self.set_going(here, &id);
+            return;
+        } else if let Some(q) = self.offers(here, who) {
+            let quest = &QUESTS[q];
+            let worth = (f64::from(quest.pays.glims) * RICHER[here.land()]).round();
+            talk.lines = own(quest.asks);
+            talk.choices = vec![
+                (
+                    "I'll see to it".into(),
+                    format!(
+                        "{}. {worth} glims and {} renown",
+                        quest.name, quest.pays.renown
+                    ),
+                    Answer::Take(q),
+                ),
+                ("Not just now".into(), String::new(), Answer::Leave),
+            ];
+        } else if p.post {
+            self.counter(here, &mut talk);
+        } else if let Some((item, n)) = wanting {
+            let name = lamplighter_rules::goods::item(item).map_or(item, |i| i.name);
+            let has = here.pack().has(item);
+            talk.lines = vec![format!(
+                "{name}: that makes {has}, and {n} would do it. There is no hurry. It is not as if I am going anywhere."
+            )];
+        } else {
+            let lines = if lit(here) >= DAY { p.lit } else { p.dark };
+            let k = (here.clock() / 7.0) as usize % lines.len();
+            talk.lines = vec![lines[k].into()];
+        }
+        here.sound("page");
+        self.talk = Some(talk);
+    }
+
+    /// A side quest someone has to offer.
+    fn offers(&self, here: &Here, who: Who) -> Option<usize> {
+        // (No one asks favours of a stranger in the dark.)
+        if !here.lit()[0] {
+            return None;
+        }
+        QUESTS.iter().position(|q| {
+            !q.main
+                && q.giver == who
+                && (q.needs.is_empty() || self.log.is_done(q.needs))
+                && self.log.on(q.id).is_none()
+                && !self.log.is_done(q.id)
+        })
+    }
+
+    /// The post's counter.
+    fn counter(&self, here: &Here, talk: &mut Talk) {
+        let p = person(talk.who);
+        if let Some(j) = self.log.job {
+            let away = if j.land == here.land() {
+                String::new()
+            } else {
+                format!(" It is over in {}, though.", land_name(j.land))
+            };
+            talk.lines = vec![format!(
+                "You have a job in hand already.{away} Shall I give it to somebody else?"
+            )];
+            talk.choices = vec![
+                ("I'll finish it".into(), String::new(), Answer::Leave),
+                (
+                    "Give it back".into(),
+                    "No pay, and no hard feelings".into(),
+                    Answer::Drop,
+                ),
+            ];
+            return;
+        }
+        let line = if lit(here) >= DAY { p.lit } else { p.dark }[0];
+        talk.lines = vec![line.to_string()];
+        if !here.lit()[0] {
+            talk.lines.push(
+                "Light the first beacon and I can read the labels. Then there is paid work.".into(),
+            );
+            return;
+        }
+        let jobs = self.log.jobs;
+        talk.lines.push(match jobs {
+            0 => "Work? Always. Take your pick, paid when it is done.".into(),
+            n => format!(
+                "{}: {n} job{} done. What will it be?",
+                jobs::NAMES[jobs::standing(jobs)],
+                if n == 1 { "" } else { "s" }
+            ),
+        });
+        for j in jobs::offers(here.land(), self.log.turn) {
+            if let Some(w) = self.work(j) {
+                let pays = format!("{} glims", w.worth);
+                talk.choices.push((w.asks, pays, Answer::Work(j)));
+            }
+        }
+        talk.choices
+            .push(("Nothing today".into(), String::new(), Answer::Leave));
+    }
+
+    /// Over the shoulder, at whoever is speaking.
+    fn watch(&mut self, here: &mut Here) {
+        let Some(t) = &mut self.talk else { return };
+        let Some(f) = self.folk.iter().find(|f| f.who == t.who) else {
+            return;
+        };
+        let you = here.at();
+        let tall = f64::from(person(t.who).dress.tall);
+        let head = [f.at[0], f.at[1] + 1.52 * tall, f.at[2]];
+        let a = (you[0] - f.at[0]).atan2(you[2] - f.at[2]);
+        let best = [0.62f64, -0.62, 1.0, -1.0, 0.3]
+            .into_iter()
+            .map(|turn| {
+                let b = a + turn;
+                [
+                    head[0] + 2.35 * b.sin(),
+                    head[1] + 0.1,
+                    head[2] + 2.35 * b.cos(),
+                ]
+            })
+            .find(|e| {
+                !here.wall(*e)
+                    && !here.blocked([e[0], e[1] - 1.2, e[2]])
+                    && here.ground(e[0], e[2]).is_none_or(|g| e[1] > g + 0.4)
+            })
+            .unwrap_or([
+                head[0] + 2.0 * a.sin(),
+                head[1] + 0.5,
+                head[2] + 2.0 * a.cos(),
+            ]);
+        let from = t.eye.unwrap_or(here.eye());
+        let eye: Place = std::array::from_fn(|k| ease(from[k], best[k], 5.0, here.dt));
+        t.eye = Some(eye);
+        // (They stand above the words.)
+        here.watch(eye, [head[0], head[1] - 0.2, head[2]]);
+        here.face(a + PI);
+    }
+
+    // --- a frame of it ------------------------------------------------------
+
+    /// How far the last chapter has come: 0 before the lamp is spoken of, 1
+    /// on the way to it, 2 its lantern whole, 3 lit.
+    fn at_first_lamp(&self) -> u32 {
+        let id = "main.north";
+        if self.log.is_done(id) {
+            return 3;
+        }
+        match self.log.on(id).map_or(0, |o| o.step) {
+            0..=4 => 0,
+            5 => 1,
+            6 | 7 => 2,
+            _ => 3,
+        }
+    }
+
+    /// Whether someone is in the land just now.
+    fn is_here(&self, who: Who) -> bool {
+        // (Orsolya is by the First Lamp from when its lantern is brought.)
+        who != Who::Wren || self.at_first_lamp() > 0
+    }
+
+    /// Whether someone has something to say: the story's (true), or their
+    /// own.
+    fn news(&self, here: &Here, who: Who) -> Option<bool> {
+        for o in &self.log.on {
+            if self.waits_for(here, o, who) {
+                return Some(story::quest(&o.id).is_some_and(|q| QUESTS[q].main));
+            }
+        }
+        self.offers(here, who).map(|_| false)
+    }
+
+    /// Offer to speak to whoever is near. Whether a talk has begun.
+    fn meet(&mut self, here: &mut Here) -> bool {
+        if matches!(here.way(), Way::Glide | Way::Boat) || here.clock() - self.parted < 0.5 {
+            return false;
+        }
+        let near = (self.folk.iter())
+            .filter(|f| self.is_here(f.who) && here.near(f.at, NEAR))
+            .min_by(|a, b| here.away(a.at).total_cmp(&here.away(b.at)))
+            .map(|f| f.who);
+        match near {
+            Some(who) if here.offer(format!("[E] Speak to {}", person(who).name)) => {
+                self.speak(here, who);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// One more of a step's things.
+    fn found(here: &mut Here, got: u32, of: usize) {
+        here.event(format!("quests:found:{}:{of}", got.count_ones()));
+        here.sound(&format!("wisp{}", got.count_ones()));
+    }
+
+    fn step_quest(&mut self, here: &mut Here, on: &On) {
+        let Some(now) = self.now(on) else { return };
+        let set = |s: &Stage| s.id == on.id && s.step == on.step;
+        let Some(k) = self.stages.iter().position(set) else {
+            return;
+        };
+        let you = here.at();
+        let slow = here.way() != Way::Glide;
+        let mut s = std::mem::take(&mut self.stages[k]);
+        let mut done = false;
+        let mut again = false;
+        let mut got = on.got;
+        if let Some(left) = &mut s.left {
+            *left -= here.dt;
+        }
+        let late = s.left.is_some_and(|l| l <= 0.0);
+        match now.task {
+            Task::Talk(_) | Task::Bring(..) => {}
+            Task::Light(b) => done = here.lit()[b],
+            Task::Lit(n) => done = lit(here) >= n,
+            Task::Do(_, what) => {
+                let p = s.puts[0];
+                let there = here.away(p.at) < s.reach && (you[1] - p.at[1]).abs() < 30.0;
+                done = there && slow && here.offer(format!("[E] {what}"));
+            }
+            Task::Carry { .. } => {
+                let p = s.puts[0];
+                done =
+                    s.going && here.away(p.at) < s.reach + 2.0 && (you[1] - p.at[1]).abs() < 30.0;
+            }
+            Task::Find {
+                within: Some(_),
+                round,
+                ..
+            } if !s.going => {
+                let mid = self.lay.as_ref().and_then(|l| l.spot(round));
+                again = mid.is_some_and(|(p, _)| here.away(p) < 12.0)
+                    && here.offer("[E] Call the sparks again");
+            }
+            Task::Find { up, .. } => {
+                let (wide, tall, over) = if up > 5.0 {
+                    (5.0, 4.5, 0.0)
+                } else {
+                    (2.3, 2.4, 0.4)
+                };
+                for (i, p) in s.puts.iter().enumerate() {
+                    let off = you[1] + 1.0 - (p.at[1] + up + over);
+                    if got >> i & 1 == 0 && p.firm && here.away(p.at) < wide && off.abs() < tall {
+                        got |= 1 << i;
+                        Self::found(here, got, s.puts.len());
+                    }
+                }
+                done = got.count_ones() as usize >= s.puts.len();
+            }
+            Task::Lamps { .. } => {
+                for (i, p) in s.puts.iter().enumerate() {
+                    if got >> i & 1 == 0 && here.away(p.at) < 6.5 && (you[1] - p.at[1]).abs() < 9.0
+                    {
+                        got |= 1 << i;
+                        Self::found(here, got, s.puts.len());
+                    }
+                }
+                done = got.count_ones() as usize >= s.puts.len();
+            }
+            Task::Herd { to, .. } => {
+                let home = self.stand(to);
+                let n = s.strays.len();
+                for (i, w) in s.strays.iter_mut().enumerate() {
+                    if got >> i & 1 == 1 {
+                        continue;
+                    }
+                    stray(here, w, i);
+                    if w.with_you && home.is_some_and(|h| far(w.at, h) < 9.0) {
+                        got |= 1 << i;
+                        Self::found(here, got, n);
+                        here.sound("sheep");
+                    }
+                }
+                done = got.count_ones() as usize >= n;
+            }
+        }
+        self.stages[k] = s;
+        if got != on.got {
+            if let Some(o) = self.log.on.iter_mut().find(|o| o.id == on.id) {
+                o.got = got;
+            }
+            here.save();
+        }
+        if again {
+            self.set_going(here, &on.id);
+        } else if done {
+            self.step_done(here, &on.id);
+        } else if late {
+            self.too_late(here, &on.id);
+        }
+    }
+
+    /// What eases from frame to frame: who turns to whom, and what glows.
+    fn breathe(&mut self, here: &Here) {
+        let you = here.at();
+        let speaker = self.talk.as_ref().map(|t| t.who);
+        for f in &mut self.folk {
+            // They turn to whoever comes up to them.
+            let want = if here.away(f.at) < 9.0 {
+                (you[0] - f.at[0]).atan2(you[2] - f.at[2])
+            } else {
+                f.faces
+            };
+            f.heading += wrap(want - f.heading) * (1.0 - (-3.0 * here.dt).exp());
+            let to = if speaker == Some(f.who) { 1.0 } else { 0.0 };
+            f.talk = ease(f.talk.into(), to, 4.0, here.dt) as f32;
+        }
+        for s in &self.stages {
+            let Some(on) = self.log.on(&s.id).filter(|o| o.step == s.step) else {
+                continue;
+            };
+            if !matches!(self.now(on).map(|n| n.task), Some(Task::Lamps { .. })) {
+                continue;
+            }
+            for (i, p) in s.puts.iter().enumerate().filter(|(_, p)| p.firm) {
+                if !self.lamps.iter().any(|l| far(l.0, p.at) < 1.0) {
+                    self.lamps.push((p.at, 0.0));
+                }
+                if on.got >> i & 1 == 1 {
+                    if let Some(l) = self.lamps.iter_mut().find(|l| far(l.0, p.at) < 1.0) {
+                        l.1 = l.1.max(0.01);
+                    }
+                }
+            }
+        }
+        // (Lamps stay lit once they have been, till the land is left.)
+        for l in self.lamps.iter_mut().filter(|l| l.1 > 0.0) {
+            l.1 = ease(l.1.into(), 1.0, 5.0, here.dt) as f32;
+        }
+        let come = self.at_first_lamp();
+        for (k, at) in [2, 3].into_iter().enumerate() {
+            let to = if come >= at { 1.0 } else { 0.0 };
+            self.first[k] = ease(self.first[k].into(), to, 0.9, here.dt) as f32;
+        }
+    }
+
+    // --- what the page asks for ---------------------------------------------
+
+    /// All there is to say of the quests, for the log.
+    fn told(&self, here: &Here) -> Value {
+        let followed = self.followed().map(|o| o.id.clone());
+        let on: Vec<Value> = (self.log.on.iter())
+            .filter_map(|o| {
+                let now = self.now(o)?;
+                Some(json!({
+                    "id": o.id, "step": o.step, "of": self.count(here, o, &now),
+                    "goal": now.goal, "hint": now.hint,
+                    "land": self.land_of(o),
+                    "followed": followed.as_ref() == Some(&o.id),
+                    "job": self.log.job.filter(|_| o.id == JOB)
+                        .and_then(|j| self.work(j)).map(|w| (w.asks, w.worth)),
+                }))
+            })
+            .collect();
+        let jobs = self.log.jobs;
+        json!({
+            "on": on,
+            "done": self.log.done,
+            "jobs": jobs,
+            "post": jobs::NAMES[jobs::standing(jobs)],
+            "next": (jobs < jobs::RISE * 5).then(|| jobs::RISE - jobs % jobs::RISE),
+            "people": self.folk.iter().filter(|f| self.is_here(f.who)).map(|f| {
+                let p = person(f.who);
+                json!({ "name": p.name, "does": p.does, "news": self.news(here, f.who).is_some(),
+                        "in": self.village(f.who) })
+            }).collect::<Vec<_>>(),
+        })
+    }
+
+    /// The village someone lives in.
+    fn village(&self, who: Who) -> Option<&'static str> {
+        match person(who).stands {
+            Spot::Stand(v, _) => Some(VILLAGES[person(who).land][v]),
+            _ => None,
+        }
+    }
+
+    /// So many of so many.
+    fn count(&self, here: &Here, on: &On, now: &Now) -> Option<(u32, u32)> {
+        let of = wants(&now.task)?;
+        let got = match now.task {
+            Task::Lit(_) if self.land_of(on) != here.land() => return None,
+            Task::Lit(_) => lit(here) as u32,
+            Task::Bring(item, ..) => here.pack().has(item),
+            _ => on.got.count_ones(),
+        };
+        Some((got.min(of), of))
+    }
+
+    /// Where the quest followed would have them go, in this land.
+    fn aim(&self, here: &Here, on: &On, now: &Now) -> Option<Goal> {
+        let set = |s: &&Stage| s.id == on.id && s.step == on.step;
+        let stage = self.stages.iter().find(set)?;
+        let mut goal = Goal {
+            title: now.goal.clone(),
+            hint: now.hint.clone(),
+            at: None,
+        };
+        if let Some((n, of)) = self.count(here, on, now) {
+            goal.hint = format!("{n} of {of}. {}", goal.hint);
+        }
+        let you = here.at();
+        let left = || {
+            let left = stage.puts.iter().enumerate();
+            left.filter(|(i, _)| on.got >> i & 1 == 0)
+                .map(|(_, p)| p.at)
+                .min_by(|a, b| far(you, *a).total_cmp(&far(you, *b)))
+        };
+        let person_at = |who| Some(("person", self.stand(who)?));
+        goal.at = match now.task {
+            Task::Talk(who) => person_at(who),
+            Task::Bring(_, n, who) => {
+                let all = self.count(here, on, now).is_some_and(|c| c.0 >= n);
+                person_at(who).filter(|_| all)
+            }
+            // The beacons lead the way themselves.
+            Task::Lit(_) => return None,
+            Task::Light(k) => {
+                let kind = match k {
+                    0 => "hearth",
+                    1 => "hill",
+                    _ if here.plan().afloat => "water",
+                    _ => "woods",
+                };
+                let b = here.plan().beacons.get(k).copied()?;
+                Some((kind, [b[0], b[1] + 5.2, b[2]]))
+            }
+            Task::Carry { .. } if !stage.going => {
+                let giver = QUESTS[story::quest(&on.id)?].giver;
+                goal.title = format!("Go back to {}", person(giver).name);
+                goal.hint = "It can be tried again, whenever you are ready.".into();
+                person_at(giver)
+            }
+            Task::Do(..) | Task::Carry { .. } => {
+                let [x, y, z] = stage.puts[0].at;
+                Some(("quest", [x, y + 2.0, z]))
+            }
+            Task::Find {
+                within: Some(_), ..
+            } if !stage.going => {
+                goal.title = "Go back to the First Lamp".into();
+                goal.hint = "The sparks went home to it. They can be called again.".into();
+                Some(("quest", self.lay.as_ref()?.first?))
+            }
+            Task::Find { up, .. } => left().map(|[x, y, z]| ("quest", [x, y + up + 0.6, z])),
+            Task::Lamps { .. } => left().map(|[x, y, z]| ("quest", [x, y + 2.6, z])),
+            Task::Herd { to, .. } => {
+                let lost = (stage.strays.iter().enumerate())
+                    .filter(|(i, w)| on.got >> i & 1 == 0 && !w.with_you)
+                    .map(|(_, w)| ("quest", [w.at[0], w.at[1] + 1.2, w.at[2]]))
+                    .min_by(|a, b| far(you, a.1).total_cmp(&far(you, b.1)));
+                lost.or_else(|| person_at(to))
+            }
+        };
+        if let Some(("person", at)) = &mut goal.at {
+            at[1] += 2.0;
+        }
+        Some(goal)
+    }
+
+    /// The quest followed goes on in another land.
+    fn elsewhere(&self, here: &Here, on: &On) -> Option<Goal> {
+        let land = self.land_of(on);
+        // (Unless it was chosen, there is this land to see to first.)
+        if self.log.follow.as_ref() != Some(&on.id) && lit(here) < 6 {
+            return None;
+        }
+        let name = land_name(land);
+        let (title, hint) = if here.pack().is_open(land) {
+            (
+                format!("Travel to {name}"),
+                match story::quest(&on.id) {
+                    Some(q) if QUESTS[q].main => {
+                        "The story goes on there. Open the travel page (T).".into()
+                    }
+                    _ => "What you follow is there. Open the travel page (T).".into(),
+                },
+            )
+        } else {
+            let rank = OPENS[land];
+            (
+                "Raise your standing".to_string(),
+                format!(
+                    "{name} opens at rank {rank}, {}. Beacons, errands, finds and dares all count.",
+                    RANKS[rank as usize - 1].1
+                ),
+            )
+        };
+        Some(Goal {
+            title,
+            hint,
+            at: None,
+        })
+    }
+
+    fn name(&self, on: &On) -> &'static str {
+        story::quest(&on.id).map_or("Work for the post", |q| QUESTS[q].name)
+    }
+}
+
+fn land_name(land: usize) -> &'static str {
+    crate::lands::LANDS[land].name
+}
+
+/// A stray that follows whoever has the light.
+fn stray(here: &mut Here, s: &mut Stray, k: usize) {
+    let you = here.at();
+    let away = here.away(s.at);
+    if !s.with_you {
+        if away < 5.0 {
+            s.with_you = true;
+            here.sound("sheep");
+        }
+    } else if away > 45.0 {
+        s.with_you = false;
+    }
+    let dt = here.dt;
+    let mut speed = 0.0;
+    if s.with_you {
+        // Each keeps its own place behind.
+        let a = here.facing() + PI + (k as f64 - 1.5) * 0.55;
+        let r = 2.4 + 0.5 * (k % 2) as f64;
+        let to = [you[0] + r * a.sin(), 0.0, you[2] + r * a.cos()];
+        let d = far(s.at, to);
+        if d > 0.7 {
+            speed = (d * 1.6).min(6.4);
+            let want = (to[0] - s.at[0]).atan2(to[2] - s.at[2]);
+            s.heading += wrap(want - s.heading) * (1.0 - (-7.0 * dt).exp());
+            let by = speed * dt;
+            let (x, z) = (
+                s.at[0] + by * s.heading.sin(),
+                s.at[2] + by * s.heading.cos(),
+            );
+            // Into no water.
+            let depth = here.ground(x, z).zip(here.water()).map(|(g, w)| w - g);
+            if depth.is_none_or(|d| d < 0.4) {
+                (s.at[0], s.at[2]) = (x, z);
+            }
+        }
+    }
+    s.gait += speed * dt * 0.8;
+    s.at = here.grounded(s.at);
+}
 
 impl Part for Quests {
     fn id(&self) -> &'static str {
         "quests"
+    }
+
+    fn load(&mut self, kept: Value) {
+        // (Each by itself, so that one that cannot be read costs no other.)
+        fn read<T: serde::de::DeserializeOwned + Default>(kept: &Value, what: &str) -> T {
+            serde_json::from_value(kept[what].clone()).unwrap_or_default()
+        }
+        let mut log = Log {
+            on: read(&kept, "on"),
+            done: read(&kept, "done"),
+            follow: read(&kept, "follow"),
+            job: read(&kept, "job"),
+            jobs: read(&kept, "jobs"),
+            turn: read(&kept, "turn"),
+        };
+        if log.job.is_some_and(|j| j.land >= 6) {
+            log.job = None;
+        }
+        let job = log.job.is_some();
+        log.on.retain(|o| match story::quest(&o.id) {
+            Some(q) => o.step < QUESTS[q].steps.len(),
+            None => o.id == JOB && job,
+        });
+        if log.on(JOB).is_none() {
+            log.job = None;
+        }
+        self.log = log;
+    }
+
+    fn save(&self) -> Value {
+        serde_json::to_value(&self.log).unwrap_or_default()
+    }
+
+    fn arrive(&mut self, _: &mut Here) {
+        *self = Quests {
+            log: std::mem::take(&mut self.log),
+            ..Quests::default()
+        };
+    }
+
+    fn step(&mut self, here: &mut Here) {
+        if self.lay.is_none() {
+            if !here.drawn() {
+                return;
+            }
+            let lay = Lay::new(here);
+            for &(who, at, faces) in lay.people() {
+                self.folk.push(Stander {
+                    who,
+                    at,
+                    faces,
+                    heading: faces,
+                    placed: false,
+                    talk: 0.0,
+                });
+            }
+            self.lay = Some(lay);
+        }
+        if let Some(q) = self.next_chapter() {
+            self.begin(here, QUESTS[q].id);
+        }
+        self.stage_all(here);
+        if self.frames.is_multiple_of(15) {
+            self.settle(here);
+        }
+        self.frames = self.frames.wrapping_add(1);
+        self.breathe(here);
+        if self.talk.is_some() {
+            here.hold();
+            if here.answer() {
+                self.turn_page(here);
+            }
+            self.watch(here);
+            return;
+        }
+        if self.meet(here) {
+            return;
+        }
+        for on in self.log.on.clone() {
+            if self.land_of(&on) == here.land() {
+                self.step_quest(here, &on);
+            }
+        }
+        self.stage_all(here);
+        let first = self.followed().map(|o| o.id.clone());
+        let time = (self.stages.iter())
+            .filter(|s| s.left.is_some())
+            .max_by_key(|s| Some(&s.id) == first.as_ref())
+            .and_then(|s| s.left);
+        if let Some(left) = time {
+            here.show_time(left);
+        }
+    }
+
+    fn does(&mut self, here: &mut Here, what: &Value) -> Result<Value, String> {
+        if what["next"].is_boolean() {
+            self.turn_page(here);
+        } else if let Some(k) = what["choose"].as_u64() {
+            self.choose(here, k as usize);
+        } else if what["leave"].is_boolean() {
+            // (What is being told is heard out; an offer can be left.)
+            let last = (self.talk.as_ref())
+                .filter(|t| !t.choices.is_empty())
+                .map(|t| t.choices.len() - 1);
+            if last.is_some() {
+                self.end_talk(here);
+            }
+        } else if let Some(id) = what["follow"].as_str() {
+            if self.log.on(id).is_none() {
+                return Err("That is not under way".into());
+            }
+            self.log.follow = Some(id.into());
+            here.save();
+        } else if what["told"].is_boolean() {
+            return Ok(story::told());
+        } else if what["log"].is_boolean() {
+            return Ok(self.told(here));
+        } else {
+            return Err("Nothing to do".into());
+        }
+        Ok(Value::Null)
+    }
+
+    fn draw(&mut self, here: &mut Here, set: &mut Set) {
+        self.paint(here, set);
+    }
+
+    fn signs(&mut self, here: &mut Here) -> Vec<Sign> {
+        (self.folk.iter())
+            .filter(|f| self.is_here(f.who))
+            .filter_map(|f| {
+                let p = person(f.who);
+                let kind = match self.news(here, f.who) {
+                    Some(_) => "person",
+                    None if p.post => "post",
+                    None => return None,
+                };
+                Some(Sign {
+                    kind,
+                    at: f.at,
+                    name: Some(p.name.into()),
+                })
+            })
+            .collect()
+    }
+
+    fn goal(&mut self, here: &mut Here) -> Option<Goal> {
+        if here.carrying() {
+            return None;
+        }
+        let on = self.followed()?;
+        if self.land_of(on) != here.land() {
+            return self.elsewhere(here, on);
+        }
+        self.aim(here, on, &self.now(on)?)
+    }
+
+    fn tell(&mut self, here: &mut Here) -> Value {
+        let talk = self.talk.as_ref().map(|t| {
+            let p = person(t.who);
+            let more = t.at + 1 < t.lines.len();
+            let choices: Vec<_> = (t.choices.iter())
+                .filter(|_| !more)
+                .map(|(a, b, _)| (a, b))
+                .collect();
+            json!({
+                "name": p.name, "does": p.does, "more": more, "choices": choices,
+                "text": t.lines.get(t.at),
+            })
+        });
+        let on = self.followed().and_then(|o| {
+            let now = self.now(o)?;
+            let away = self.land_of(o) != here.land();
+            Some(json!({
+                "name": self.name(o), "main": o.id.starts_with("main"),
+                "of": self.count(here, o, &now),
+                "step": now.goal,
+                "away": away.then(|| land_name(self.land_of(o))),
+            }))
+        });
+        json!({ "talk": talk, "on": on })
     }
 }

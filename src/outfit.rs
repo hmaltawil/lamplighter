@@ -175,12 +175,12 @@ pub const OUTFITS: &[Outfit] = &[
 ];
 
 impl Outfit {
-    /// Put it on, over the same hair and under the same sail.
+    /// Put it on, over the same hair and with the same things in hand.
     #[allow(dead_code)]
     pub fn wear(&self, dress: &mut Dress) {
-        let (sail, hair, skin, eyes) = (dress.sail, dress.hair, dress.skin, dress.eyes);
+        let (fit, hair, skin, eyes) = (dress.fit, dress.hair, dress.skin, dress.eyes);
         *dress = Dress {
-            sail,
+            fit,
             hair,
             skin,
             eyes,
@@ -199,7 +199,7 @@ impl Outfit {
             boots: colour(self.boots),
             gloves: self.gloves.map(colour),
             strap: colour(self.strap),
-            scarf: colour(self.scarf),
+            scarf: Some(colour(self.scarf)),
             hat: colour(self.hat),
             band: colour(self.band),
             ..Dress::plain()

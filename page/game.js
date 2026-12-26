@@ -273,13 +273,19 @@
       const x = wrap(a - t.view), off = Math.abs(x) > 1.2;
       s.style.visibility = off ? "hidden" : ""; if (!off) s.style.transform = `translateX(${across(x)}px) translateX(-50%)`;
     }
-    t.marks.forEach((m, i) => {
+    // Where to go first, then what is nearest: whatever would lie over
+    // something already there is left out, and so is what is far or done.
+    const room = [], order = t.marks.map((m, i) => [m, i]).sort(([a], [b]) => b.goal - a.goal || a.away - b.away);
+    for (const [m, i] of order) {
       let n = needles[i];
       const key = m.kind + m.goal;
       if (!n || n.dataset.key !== key) { const s = icon(m.kind); s.dataset.key = key; s.setAttribute("class", m.kind === "lit" ? "lit" : m.goal ? "now" : ""); n ? n.replaceWith(s) : compass.append(s); n = needles[i] = s; }
-      const x = m.goal ? Math.max(-1, Math.min(1, m.bearing)) : m.bearing, off = Math.abs(x) > 1.2;
-      n.style.visibility = off ? "hidden" : ""; if (!off) n.style.transform = `translateX(${across(x) - 8}px)`;
-    });
+      const x = m.goal ? Math.max(-1, Math.min(1, m.bearing)) : m.bearing, at = across(x);
+      const off = Math.abs(x) > 1.2 || (!m.goal && (m.kind === "lit" || m.away > 700 || room.some(r => Math.abs(r - at) < 24)));
+      n.style.visibility = off ? "hidden" : "";
+      if (!off) { room.push(at); n.style.transform = `translateX(${at - 8}px)`; n.style.opacity = m.goal ? 1 : Math.max(.4, 1 - m.away / 900); }
+    }
+    for (const [s, a] of points) if (room.some(r => Math.abs(r - across(wrap(a - t.view))) < 22)) s.style.visibility = "hidden";
     for (let i = t.marks.length; i < needles.length; i++) needles[i].style.visibility = "hidden";
     put("glims", t.glims, v => { $("purse").lastElementChild.textContent = v.toLocaleString("en"); });
     const full = t.light / t.holds;
@@ -385,7 +391,7 @@
   }
 
   // --- the sheet of paper ---
-  const leaves = {};
+  const leaves = {}, lives = new Set();
   function open(leaf) {
     if (view === "title" || !$(leaf)) return;
     view = "sheet"; held.clear(); stick = [0, 0];
@@ -393,7 +399,10 @@
     if (locked()) { letGo = true; document.exitPointerLock(); }
     $("sheet").hidden = false; $("sheet").dataset.leaf = leaf;
     for (const l of document.querySelectorAll(".leaf")) l.classList.toggle("on", l.id === leaf);
-    for (const b of document.querySelectorAll(".paper nav [data-open]")) b.classList.toggle("on", b.dataset.open === leaf);
+    for (const b of document.querySelectorAll(".paper nav [data-open]")) {
+      b.classList.toggle("on", b.dataset.open === leaf);
+      if (b.dataset.open === leaf) { const n = b.parentNode; n.scrollLeft = b.offsetLeft - n.offsetLeft - (n.clientWidth - b.offsetWidth) / 2; }
+    }
     (leaves[leaf] || (() => {}))();
     $("close").focus({ preventScroll: true });
     save();
@@ -469,10 +478,23 @@
     if (!plan) return;
     if (chart) { if (painted?.visit !== visit) paintLand(); g.imageSmoothingQuality = "high"; g.drawImage(painted.c, 0, 0, px, px); }
     const X = x => (x - plan.start[0] + SPAN / 2) / SPAN * px, Y = z => (plan.start[2] + SPAN / 2 - z) / SPAN * px;
+    // The lanes first, so that the main road runs over their ends.
+    g.lineJoin = g.lineCap = "round";
+    g.beginPath();
+    for (const l of plan.lanes || []) l.points.forEach((p, i) => { if (i % 3 && i < l.points.length - 1) return; g[i ? "lineTo" : "moveTo"](X(p[0]), Y(p[2])); });
+    g.strokeStyle = "#7a5533"; g.lineWidth = 5.5; g.stroke(); g.strokeStyle = "#f2e0b8"; g.lineWidth = 2.6; g.stroke();
     if (road) {
       g.beginPath();
       for (let i = 0; i < road.length; i += 2) g[i ? "lineTo" : "moveTo"](X(road[i]), Y(road[i + 1]));
       g.lineJoin = "round"; g.strokeStyle = "#5b3a22"; g.lineWidth = 9; g.stroke(); g.strokeStyle = "#fbf1da"; g.lineWidth = 5; g.stroke();
+    }
+    for (const v of plan.villages || []) {
+      const x = X(v.at[0]), y = Y(v.at[2]);
+      for (const [dx, dy, k] of [[-13, 2, 0.8], [13, 3, 0.8], [0, -3, 1.1]]) {
+        g.beginPath(); g.moveTo(x + dx - 9 * k, y + dy); g.lineTo(x + dx, y + dy - 11 * k); g.lineTo(x + dx + 9 * k, y + dy);
+        g.lineTo(x + dx + 7 * k, y + dy); g.lineTo(x + dx + 7 * k, y + dy + 10 * k); g.lineTo(x + dx - 7 * k, y + dy + 10 * k); g.lineTo(x + dx - 7 * k, y + dy); g.closePath();
+        g.fillStyle = "#fbf1da"; g.fill(); g.strokeStyle = "#5b3a22"; g.lineWidth = 2.4; g.stroke();
+      }
     }
     const title = el("li"); title.append(el("h2", LANDS[land].name), el("small", `${count(told?.lit)} of 6 beacons lit`)); key.append(title);
     told?.marks.forEach(m => {
@@ -486,6 +508,11 @@
       const far = m.away < 950 ? `${Math.round(m.away / 10) * 10} m away` : `${(m.away / 1000).toFixed(1)} km away`;
       li.append(el("small", m.goal ? far + ", and next" : far)); key.append(li);
     });
+    g.font = `italic 27px ${getComputedStyle(body).fontFamily}`; g.textAlign = "center"; g.lineJoin = "round";
+    for (const v of plan.villages || []) {
+      const half = g.measureText(v.name).width / 2 + 8, x = Math.max(half, Math.min(px - half, X(v.at[0]))), y = Y(v.at[2]) + 38;
+      g.strokeStyle = "#f2e5c6"; g.lineWidth = 7; g.strokeText(v.name, x, y); g.fillStyle = "#3a2414"; g.fillText(v.name, x, y);
+    }
     if (told) {
       g.save(); g.translate(X(told.at[0]), Y(told.at[1])); g.rotate(told.facing);
       g.beginPath(); g.moveTo(0, -26); g.lineTo(17, 18); g.lineTo(0, 8); g.lineTo(-17, 18); g.closePath();
@@ -522,7 +549,7 @@
     });
     $("travel").replaceChildren(el("h2", "Where to?"), el("p", "Each land keeps its own beacons just as you left them. Renown opens the way to the next."), list);
   }
-  const HOW = [["Walk", "[W] [A] [S] [D] or the arrows"], ["Look", "The mouse: click the view, or drag"], ["Jump", "[Space], and again in the air to open the glider"], ["Run, sprint, gust", "[Shift]"], ["Light, take, note", "[E]"], ["Horse", "[F] on and off"], ["Boat", "Wade into deep water"], ["Use what is in hand", "[Q]"], ["Map, bag, notebook, travel", "[M] [B] [N] [T]"], ["Full screen", "[G]"], ["Finds, and making things", "[C]"]];
+  const HOW = [["Walk", "[W] [A] [S] [D] or the arrows"], ["Look", "The mouse: click the view, or drag"], ["Jump", "[Space], and again in the air to open the glider"], ["Run, sprint, gust", "[Shift]"], ["Light, take, note", "[E]"], ["Horse", "[F] on and off"], ["Boat", "Wade into deep water"], ["Use what is in hand", "[Q]"], ["Map, quests, bag, notebook, travel", "[M] [J] [B] [N] [T]"], ["Full screen", "[G]"], ["Finds, and making things", "[C]"]];
   const HOW_FINGERS = [["Walk", "Left thumb"], ["Look", "Drag on the right"], ["Jump", "Jump, and again in the air to open the glider"], ["Run, sprint, gust", "Fast"], ["Light, take, note", "Act"], ["Boat", "Wade into deep water"]];
   function menu() {
     $("controls").replaceChildren(...(touching ? HOW_FINGERS : HOW).flatMap(([a, b]) => { const d = el("dd"); lettered(d, b); return [el("dt", a), d]; }));
@@ -547,17 +574,20 @@
 
   // --- the other parts ---
   Parts.start({
-    el, icon, glims, many, lettered, banner, got, tip, ask, pack, open, shut, again, playing,
+    // Let go of the pointer, so that something over the view can be clicked.
+    free: () => { if (locked()) { letGo = true; document.exitPointerLock(); } },
+    el, icon, glims, many, lettered, banner, got, tip, ask, pack, open, shut, again, playing, glance: () => { once = true; },
     say: (text, ms) => say(text, ms), touching: () => touching, told: () => told, land: () => land,
     items: CAT.items, works: CAT.works, ranks: CAT.ranks, opens: CAT.opens, lands: LANDS,
     lacks: id => play.lacks(id), asks: id => play.asks(id), set, hud: $("hud"), sound: Sound,
   });
   for (const part of Parts.all()) {
     Object.assign(ICON, part.icons);
-    for (const { id, name, draw, nav } of part.leaves || []) {
+    for (const { id, name, draw, nav, live } of part.leaves || []) {
       const node = el("div", null, "leaf"); node.id = id;
       $("menu").before(node);
       leaves[id] = () => draw(node);
+      if (live) lives.add(id);
       if (nav) { const b = el("button", name); b.dataset.open = id; b.addEventListener("click", () => open(id)); document.querySelector('.paper nav [data-open="travel"]').before(b); }
     }
   }
@@ -585,10 +615,12 @@
     requestAnimationFrame(tick);
     if (stopped || failed) return;
     const ms = last ? now - last : 16; last = now;
-    if (view === "sheet" && there && !once) return;
+    // (Behind some pages the view is part of the page, and stays alive.)
+    const live = view === "sheet" && lives.has($("sheet").dataset.leaf);
+    if (view === "sheet" && there && !once && !live) return;
     const idle = view !== "play";
     const w = idle ? [0, 0, view === "title" && there && !still ? 0.00007 * Math.min(ms, 60) : 0, 0, 0, 0, 0, 0] : wish(Math.min(ms, 60) / 1000);
-    frame(view === "sheet" ? 0 : Math.min(ms, 100) / 1000, w);
+    frame(view === "sheet" && !live ? 0 : Math.min(ms, 100) / 1000, w);
     once = false;
     if (there) { for (const e of told.events) happened(e); if (told.events.includes("save")) save(); if (view === "play") { write(told); pace(ms); if (set.fps) count_frame(now); } }
     Sound.tick(() => play.heard(), visit);

@@ -22,7 +22,7 @@ from PIL import Image
 import human as H
 from atlas import Surface, build, to_linear
 from brushes import mix, noise, smooth
-from figure import FAST, SKIN, CLOTH, Figure, Source, eased, eyebrow, folds, gloves, hairline, in_foot, loosened, skinned, strands
+from figure import FAST, SKIN, CLOTH, SCARF, Figure, Source, eased, eyebrow, folds, gloves, hairline, in_foot, loosened, skinned, strands
 from shapes import Tube, smax, smin, solid, unit
 
 # The slots, in threes of four.
@@ -458,7 +458,7 @@ def scarf(c):
         # (Its border is the cloth left undyed.)
         base = mix(base, np.array([0.72, 0.62, 0.45]), border * 0.8)
         return Surface(base, np.full(len(p), 0.82), 0.0, slots(len(p), SCARF=1 - border * 0.8), height)
-    return skinned("scarf", src, fine.cut(cut), some(4200), paint, rim=0.003, density=0.95, kind=CLOTH, slots=GEAR)
+    return skinned("scarf", src, fine.cut(cut), some(4200), paint, rim=0.003, density=0.95, kind=SCARF, slots=GEAR)
 
 
 def mitts(c):

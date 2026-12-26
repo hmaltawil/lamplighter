@@ -10,7 +10,7 @@ use serde_json::Value;
 
 pub mod dares;
 mod finds;
-mod quests;
+pub mod quests;
 mod shops;
 
 /// In the order they run, and so the order they are offered things in.
@@ -161,6 +161,12 @@ impl Set {
             at: p.at,
             joints,
             dress: *p.dress,
+            tall: 1.0,
         });
+    }
+
+    /// Someone whose clothes the part makes itself, in `mesh`.
+    pub fn someone(&mut self, s: Someone) {
+        self.people.push(s);
     }
 }

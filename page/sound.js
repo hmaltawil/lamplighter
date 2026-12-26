@@ -61,6 +61,11 @@ const Sound = (() => {
     land: t => { hush(t, 0.14, 0.24, 600, 220); tone(90, t, 0.12, 0.25, { slide: 50 }); },
     sail: t => { hush(t, 0.35, 0.3, 500, 1400, 0.7, 0.05); hush(t + 0.05, 0.08, 0.4, 260, 200); },
     gust: t => hush(t, 1.2, 0.5, 350, 1700, 0.9, 0.18),
+    bought: t => { [9, 11, 12].forEach((k, i) => bell(hz(note(k)), t + i * 0.07, 0.07)); hush(t, 0.12, 0.08, 1800, 900); },
+    better: t => {
+      for (const d of [0, 0.24]) { tone(1240, t + d, 0.5, 0.09, { type: "triangle" }); hush(t + d, 0.05, 0.22, 2600, 1200); }
+      [4, 6, 9].forEach((k, i) => bell(hz(note(k)), t + 0.5 + i * 0.12, 0.11));
+    },
     leap: t => { hush(t, 0.22, 0.12, 420, 1100, 0.7, 0.05); tone(80, t, 0.1, 0.16, { slide: 45 }); },
     mount: t => { creak(t, 0.05); creak(t + 0.17, 0.035); hush(t + 0.08, 0.12, 0.12, 420, 200); },
     snort: t => { for (let i = 0; i < 9; i++) hush(t + i * 0.042, 0.05, 0.11 * Math.sin((i + 1) / 10 * Math.PI), r(520, 700), 320, 0.9); },
@@ -101,6 +106,9 @@ const Sound = (() => {
     great: t => { tone(hz(root - 31), t, 4.5, 0.4, { type: "sawtooth", rise: 1.4 }); tone(hz(root - 24.9), t + 0.4, 4, 0.18, { type: "sawtooth", rise: 1.6 }); hush(t, 3.6, 0.4, 120, 420, 0.7, 1.6); },
     torn: t => { hush(t, 1.1, 0.45, 3600, 500, 0.7, 0.02); [3, 5, 7].forEach((k, i) => bell(hz(note(k)), t + 0.1 + i * 0.09, 0.13)); },
     ended: t => { hush(t, 3.5, 0.34, 240, 2600, 0.6, 1.2); [0, 2, 4, 5, 7, 9, 10, 12].forEach((k, i) => bell(hz(note(k)), t + 0.6 + i * 0.28, 0.13)); tone(hz(root - 24), t + 0.4, 5, 0.3, { rise: 1.5 }); },
+    page: t => hush(t, 0.12, 0.09, 2400, 3800, 1.1, 0.03),
+    quest: t => { hush(t, 0.3, 0.12, 2800, 4400, 1.1, 0.06); [0, 2, 4, 7].forEach((k, i) => bell(hz(note(k + 5)), t + 0.1 + i * 0.16, 0.13)); },
+    sheep: t => { const f = r(300, 380); for (let i = 0; i < 5; i++) tone(f * (i % 2 ? 1.05 : 1), t + i * 0.085, 0.13, 0.05, { type: "triangle", slide: f * 0.93 }); },
   };
   // Leather.
   function creak(t, vol) {

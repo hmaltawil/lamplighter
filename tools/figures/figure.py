@@ -19,7 +19,7 @@ from brushes import noise, smooth
 from shapes import unit, unwrap
 
 FAST = "--fast" in sys.argv
-SKIN, CLOTH, GLOVE = 1, 2, 6        # how each is lit (`figure.rs`)
+SKIN, CLOTH, GLOVE, SCARF = 1, 2, 6, 7        # how each is lit (`figure.rs`)
 GLOVES, GEAR_SET = 0, 1             # the gloves' slot, and its set
 
 

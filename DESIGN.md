@@ -157,10 +157,11 @@ Parts.add("shops", game => ({
 `{ use: "oil" }`. `game.pack()` is what is carried, `game.items`, `game.works`
 and `game.ranks` what there is, `game.lacks(work)` why not yet,
 `game.asks(item)` a price; `game.open(leaf)`, `game.again()` (draw it afresh),
-`game.say`, `game.banner`, `game.el`, `game.glims(n)`. Styles in the part's own
+`game.glance()` (draw the world once more), `game.say`, `game.banner`, `game.el`, `game.glims(n)`. Styles in the part's own
 `.css`, every rule under its own id or a class that starts with it. Use
 `.shelf`, `.do` and `.meter` from `style.css` where they fit. The world stands
-still while a leaf is open.
+still while a leaf is open; one with `live: true` lies beside a view that goes
+on, with the figure as `Here::show` sets it.
 
 ## Dares and the dark
 
