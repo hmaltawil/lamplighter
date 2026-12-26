@@ -25,6 +25,8 @@ pub enum Stat {
     Road,
     Rough,
     Wind,
+    /// Its leap's first push upwards (m/s).
+    Leap,
     /// The boat's, with all sail up.
     Sail,
     /// How much light the lantern holds.
@@ -56,6 +58,7 @@ pub const BASE: &[(Stat, f64)] = &[
     (Stat::Road, 19.0),
     (Stat::Rough, 12.0),
     (Stat::Wind, 14.0),
+    (Stat::Leap, 6.6),
     (Stat::Sail, 15.0),
     (Stat::Light, 100.0),
     (Stat::Shine, 1.0),

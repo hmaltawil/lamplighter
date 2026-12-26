@@ -2,9 +2,11 @@
 //! the app's own models: a figure who may leave the road, seen from any side,
 //! at any hour between two of the app's.
 
+pub mod bones;
 pub mod bridge;
 pub mod character;
 pub mod crafts;
+pub mod horse;
 pub mod props;
 pub mod survey;
 pub mod ways;
@@ -12,7 +14,7 @@ pub mod ways;
 mod ways_table;
 
 pub(crate) use super::math;
-pub use super::mesh::{Frame, Joints, Mesh, RiderPose, MAT_GLOSS, MAT_LAMP, MAT_MATT};
+pub use super::mesh::{Frame, Joints, Mesh, MAT_GLOSS, MAT_LAMP, MAT_MATT};
 pub(crate) use super::terrain::{self, TerrainData};
 pub(crate) use super::wonders;
 
@@ -27,7 +29,7 @@ use std::sync::Arc;
 pub struct Roam {
     /// How far along the route the nearest road is.
     pub d: f64,
-    /// Where their feet (or wheels) are: east, up, north.
+    /// Where their feet (or their horse's) are: east, up, north.
     pub at: [f64; 3],
     pub eye: [f64; 3],
     pub yaw: f64,
@@ -36,9 +38,11 @@ pub struct Roam {
     pub fovy: f32,
     /// How they move, as drawn (metres a second): the rain slants by it.
     pub velocity: V3,
-    /// The figure on foot, and the one on a bike, about `at`.
+    /// The figure, about `at`, and whether they are on a horse: then it is
+    /// the first of the horses.
     pub walker: Option<Joints>,
-    pub rider: Option<RiderPose>,
+    pub mounted: bool,
+    pub horses: Vec<Horse>,
     pub jersey: V3,
     /// Everyone else on foot.
     pub people: Vec<Someone>,
@@ -65,10 +69,17 @@ pub struct Someone {
     pub worn: kit::Worn,
 }
 
+/// A horse, its bones set about its place at `at`.
+pub struct Horse {
+    pub at: [f64; 3],
+    pub bones: Vec<M4>,
+    pub slots: [V3; 12],
+}
+
 /// What a frame's figures are added to.
 pub struct Drawn<'a> {
     pub riders: &'a mut Vec<Posed>,
-    pub bikes: &'a mut Vec<Posed>,
+    pub horses: &'a mut Vec<Posed>,
     pub shadow: &'a mut Vec<f32>,
     pub loose: &'a mut Vec<f32>,
 }
@@ -88,14 +99,12 @@ impl Roam {
         rest: &[M4; body::BONES],
         rp: &dyn Fn(f64, f64, f64) -> V3,
         worn: &kit::Worn,
-        bike: &kit::Bike,
         to: &mut Drawn,
     ) {
         let at = rp(self.at[0], self.at[1], self.at[2]);
         moved(&self.near, at, to.loose);
         moved(&self.loose, rp(self.base.0, 0.0, self.base.1), to.loose);
         let slots = figure::rider_slots(&figure::Kit::new(self.jersey, worn));
-        let mut along = [0.3, 0.0];
         if let Some(j) = &self.walker {
             let mut bones = body::skinning(rest, j).to_vec();
             shift(&mut bones, at);
@@ -105,27 +114,32 @@ impl Roam {
                 lod: 0,
             });
         }
-        if let Some(p) = &self.rider {
-            let p = RiderPose {
-                pos: add(p.pos, at),
-                ..*p
-            };
-            let j = mesh::joints(&p);
-            to.bikes.push(Posed {
-                bones: figure::bike_bones(&p, &j).to_vec(),
-                slots: figure::bike_slots(bike, p.jersey),
-                lod: 0,
+        let eye = rp(self.eye[0], self.eye[1], self.eye[2]);
+        for h in &self.horses {
+            let at = rp(h.at[0], h.at[1], h.at[2]);
+            let off = sub(at, eye);
+            // The way it faces, for the dark under it.
+            let m = &h.bones[bones::CHEST];
+            let along = [m[0], m[2]];
+            let mut bones = h.bones.clone();
+            shift(&mut bones, at);
+            to.horses.push(Posed {
+                bones,
+                slots: h.slots,
+                lod: super::figure_lod(dot(off, off).sqrt() * 0.7),
             });
-            to.riders.push(Posed {
-                bones: body::skinning(rest, &j).to_vec(),
-                slots,
-                lod: 0,
-            });
-            along = [p.fwd[0] * 0.95, p.fwd[2] * 0.95];
+            to.shadow.extend_from_slice(&[
+                at[0],
+                at[1] + 0.03,
+                at[2],
+                0.42,
+                along[0] * 1.1,
+                along[1] * 1.1,
+            ]);
         }
         for s in &self.people {
             let at = rp(s.at[0], s.at[1], s.at[2]);
-            let off = sub(at, rp(self.eye[0], self.eye[1], self.eye[2]));
+            let off = sub(at, eye);
             let mut bones = body::skinning(rest, &s.joints).to_vec();
             shift(&mut bones, at);
             to.riders.push(Posed {
@@ -136,13 +150,13 @@ impl Roam {
             to.shadow
                 .extend_from_slice(&[at[0], at[1] + 0.03, at[2], 0.33, 0.3, 0.0]);
         }
-        if self.walker.is_some() || self.rider.is_some() {
+        if self.walker.is_some() && !self.mounted {
             to.shadow
-                .extend_from_slice(&[at[0], at[1] + 0.03, at[2], 0.33, along[0], along[1]]);
+                .extend_from_slice(&[at[0], at[1] + 0.03, at[2], 0.33, 0.3, 0.0]);
         }
     }
 
-    /// The lantern and the fire, where the shaders look for a bike's
+    /// The lantern and the fire, where the shaders look for a
     /// headlight and which way it points (see [`by_lantern`]).
     pub(super) fn lamp(&self, rp: &dyn Fn(f64, f64, f64) -> V3) -> (V3, V3) {
         let [a, b] = [self.lantern, self.fire].map(|p| rp(p[0], p[1], p[2]));
@@ -296,18 +310,13 @@ impl Roads {
     }
 }
 
-/// Unpack the figure (0) or the bike (1): each takes a moment.
+/// Unpack the figure (0) or the horse (1): each takes a moment.
 pub fn unpack(which: u32) {
     let _ = if which == 0 {
         super::RIDER.set(figure::RIDER.load())
     } else {
-        super::BIKE.set(figure::BIKE.load())
+        super::HORSE.set(figure::HORSE.load())
     };
-}
-
-/// The joints of someone riding.
-pub fn bike_joints(p: &RiderPose) -> Joints {
-    mesh::joints(p)
 }
 
 pub fn colour([r, g, b]: [u8; 3]) -> V3 {

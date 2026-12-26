@@ -51,10 +51,20 @@ impl Game {
     }
 
     /// What is underfoot, for steps and hooves: "stone", "earth", "sand",
-    /// "snow" or "grass".
+    /// "snow" or "grass", "wood" on things built, and "water".
+    #[allow(dead_code)]
     pub fn surface(&self) -> &'static str {
-        let [x, _, z] = self.you.at;
-        if self.on_road() || self.ways.on(x, z) {
+        self.surface_at(self.you.at, &self.road)
+    }
+
+    /// The same at `p`, whose nearest road is `road`.
+    pub(super) fn surface_at(&self, p: [f64; 3], road: &Road) -> &'static str {
+        let ground = self.ground(p[0], p[2]).unwrap_or(p[1]);
+        if self.water().is_some_and(|w| w - p[1] > 0.04) {
+            "water"
+        } else if p[1] - ground > 0.25 {
+            "wood"
+        } else if road.off.abs() < road.half + 0.3 || self.ways.on(p[0], p[2]) {
             crate::lands::LANDS[self.land].surface
         } else {
             "grass"
@@ -97,18 +107,31 @@ impl Game {
     /// Move level by `by`, sliding along what is in the way: whether
     /// something was.
     pub(super) fn shift(&mut self, by: [f64; 2], girth: f64, tall: f64) -> bool {
+        let (to, hit) = self.slide(self.you.at, by, girth, tall);
+        self.you.at = to;
+        hit
+    }
+
+    /// The same for anyone, from `at`: where they come to.
+    pub(super) fn slide(
+        &mut self,
+        mut at: [f64; 3],
+        by: [f64; 2],
+        girth: f64,
+        tall: f64,
+    ) -> ([f64; 3], bool) {
         let far = by[0].hypot(by[1]);
         let n = (far / 0.2).ceil().clamp(1.0, 24.0) as usize;
         let step = [by[0] / n as f64, by[1] / n as f64];
         let mut hit = false;
         for _ in 0..n {
-            let p = self.you.at;
+            let p = at;
             // Someone already inside something may leave it.
             let stuck = self.solids.stop(p, girth, tall);
             let free = |q: [f64; 3]| stuck || !self.solids.stop(q, girth, tall);
             let to = [p[0] + step[0], p[1], p[2] + step[1]];
             if free(to) {
-                self.you.at = to;
+                at = to;
                 continue;
             }
             hit = true;
@@ -122,22 +145,30 @@ impl Game {
                         p[2] + (step[1] * c - step[0] * s) * c.max(0.2),
                     ];
                     if free(q) {
-                        self.you.at = q;
+                        at = q;
                         self.side = side;
                         break 'round;
                     }
                 }
             }
         }
-        hit
+        (at, hit)
     }
 
     /// Whether what is in the way, going `heading`, is a fence or a wall low
     /// enough to go over.
     pub(super) fn low_ahead(&self, heading: f64) -> bool {
         let p = self.you.at;
-        let (x, z) = (p[0] + 0.7 * heading.sin(), p[2] + 0.7 * heading.cos());
-        self.solids.stop([x, p[1], z], 0.35, 1.2)
+        let q = [p[0] + 0.7 * heading.sin(), p[1], p[2] + 0.7 * heading.cos()];
+        self.low_from(q, heading)
+    }
+
+    /// The same of what is at `p`, and that there is room beyond it.
+    pub(super) fn low_from(&self, p: [f64; 3], heading: f64) -> bool {
+        let (x, z) = (p[0], p[2]);
+        let beyond = [x + 1.6 * heading.sin(), p[1] + 1.0, z + 1.6 * heading.cos()];
+        !self.solids.stop(beyond, 0.35, 1.2)
+            && self.solids.stop([x, p[1], z], 0.35, 1.2)
             && !self.solids.stop([x, p[1] + 1.0, z], 0.35, 1.2)
     }
 }
