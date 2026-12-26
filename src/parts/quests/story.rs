@@ -241,7 +241,7 @@ pub const PEOPLE: [Person; 19] = [
             trim: [0.55, 0.42, 0.24],
             sleeves: [176, 158, 128],
             long: 0.92,
-            apron: Some([0.60, 0.55, 0.44]),
+            apron: Some([0.40, 0.36, 0.28]),
             hair: Some(([0.30, 0.14, 0.05], true)),
             ..PLAIN
         },

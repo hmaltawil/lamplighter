@@ -264,6 +264,10 @@ impl Quests {
                 } else if let Some(at) = clear_spot(here, p.at[0], p.at[2], 0.0) {
                     p.at = at;
                     p.firm = true;
+                } else if ground.is_some() {
+                    // (Shallows all about: it lies on the water there.)
+                    p.at[1] = ground.unwrap_or(p.at[1]).max(water.unwrap_or(-1e9));
+                    p.firm = true;
                 }
             }
         }
@@ -780,7 +784,8 @@ impl Quests {
 
     fn step_quest(&mut self, here: &mut Here, on: &On) {
         let Some(now) = self.now(on) else { return };
-        let Some(k) = self.stages.iter().position(|s| s.id == on.id) else {
+        let set = |s: &Stage| s.id == on.id && s.step == on.step;
+        let Some(k) = self.stages.iter().position(set) else {
             return;
         };
         let you = here.at();
@@ -890,7 +895,7 @@ impl Quests {
             f.talk = ease(f.talk.into(), to, 4.0, here.dt) as f32;
         }
         for s in &self.stages {
-            let Some(on) = self.log.on(&s.id) else {
+            let Some(on) = self.log.on(&s.id).filter(|o| o.step == s.step) else {
                 continue;
             };
             if !matches!(self.now(on).map(|n| n.task), Some(Task::Lamps { .. })) {
@@ -973,7 +978,8 @@ impl Quests {
 
     /// Where the quest followed would have them go, in this land.
     fn aim(&self, here: &Here, on: &On, now: &Now) -> Option<Goal> {
-        let stage = self.stages.iter().find(|s| s.id == on.id)?;
+        let set = |s: &&Stage| s.id == on.id && s.step == on.step;
+        let stage = self.stages.iter().find(set)?;
         let mut goal = Goal {
             title: now.goal.clone(),
             hint: now.hint.clone(),
@@ -1052,7 +1058,12 @@ impl Quests {
         let (title, hint) = if here.pack().is_open(land) {
             (
                 format!("Travel to {name}"),
-                format!("{} goes on there. Open the travel page (T).", self.name(on)),
+                match story::quest(&on.id) {
+                    Some(q) if QUESTS[q].main => {
+                        "The story goes on there. Open the travel page (T).".into()
+                    }
+                    _ => "What you follow is there. Open the travel page (T).".into(),
+                },
             )
         } else {
             let rank = OPENS[land];
@@ -1195,6 +1206,7 @@ impl Part for Quests {
                 self.step_quest(here, &on);
             }
         }
+        self.stage_all(here);
         let first = self.followed().map(|o| o.id.clone());
         let time = (self.stages.iter())
             .filter(|s| s.left.is_some())

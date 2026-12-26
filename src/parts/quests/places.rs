@@ -76,15 +76,16 @@ impl Lay {
 
     /// The `n`th place to stand in village `v`, and which way to face.
     fn standing(&self, v: usize, n: usize) -> (Place, f64) {
-        let folk = &self.plan.places.folk;
-        match folk.get(2 * v + n) {
-            Some(s) => (s.at, s.facing),
-            None => (self.plan.start, 0.0),
-        }
+        let stand = self.plan.villages.get(v).and_then(|v| v.stands.get(n));
+        stand.map_or((self.plan.start, 0.0), |s| (s.at, s.heading))
     }
 
     fn door(&self, v: usize, n: usize) -> Place {
-        self.standing(v, 3 + n % 2).0
+        let doors = self.plan.villages.get(v).map_or(&[][..], |v| &v.doors);
+        match doors.len() {
+            0 => self.plan.start,
+            all => doors[n % all].at,
+        }
     }
 
     /// Where a spot is, and how near something there is done from.

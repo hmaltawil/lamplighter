@@ -24,6 +24,8 @@ pub struct Land {
     pub route: &'static str,
     /// Metres along the route where you arrive.
     pub from: f64,
+    /// What its roads and lanes are made of, for whoever hears steps on it.
+    pub surface: &'static str,
     pub notes: [Note; 5],
 }
 
@@ -36,6 +38,7 @@ pub const LANDS: [Land; 6] = [
         name: "The Vale",
         route: "valley-loop",
         from: 700.0,
+        surface: "earth",
         notes: [
             note(&[Thing(t::WINDMILL)], "Windmill", "Its sails turn whether or not there is corn. The miller says they are practising."),
             note(&[Thing(t::OAST_HOUSE)], "Oast house", "Hops were dried under the pointed roof. The cowl on top still turns its back to the wind."),
@@ -48,6 +51,7 @@ pub const LANDS: [Land; 6] = [
         name: "Stillwater",
         route: "lakeside~reversed",
         from: 0.0,
+        surface: "stone",
         notes: [
             note(&[Great(w::BOATHOUSE)], "Boathouse", "Half in the lake, half on the land, and unable to choose."),
             note(&[Great(w::CASTLE_ISLE)], "Castle on the isle", "It has never been taken. It has never been attacked, either."),
@@ -60,6 +64,7 @@ pub const LANDS: [Land; 6] = [
         name: "The High Pass",
         route: "col-loop",
         from: 1500.0,
+        surface: "earth",
         notes: [
             note(&[Thing(t::HAY_HUT)], "Hay hut", "Summer, stored in a wooden box for the cows' winter."),
             note(&[Thing(t::COW_GRAZING), Thing(t::COW_WATCHING)], "Bell cows", "Each bell has its own note, so the herder can tell who is late."),
@@ -72,6 +77,7 @@ pub const LANDS: [Land; 6] = [
         name: "Saltmarsh Coast",
         route: "island-coast",
         from: 5000.0,
+        surface: "stone",
         notes: [
             note(&[Great(w::LIGHTHOUSE)], "Lighthouse", "A colleague. It works nights too."),
             note(&[Great(w::SEA_ARCH), Great(w::STACK), Great(w::STACK + 1), Great(w::STACK + 2)], "Rock in the sea", "The sea is still carving. It will not say what."),
@@ -84,6 +90,7 @@ pub const LANDS: [Land; 6] = [
         name: "Sakura Lake",
         route: "sakura-lake",
         from: 0.0,
+        surface: "sand",
         notes: [
             note(&[Thing(t::PAGODA)], "Pagoda", "Five roofs, one for each element. The lowest one is for the rain."),
             note(&[Thing(t::TORII), Great(w::LANE_GATE), Great(w::GREAT_TORII), Great(w::ROAD_GATE)], "Vermilion gate", "On the far side of it, the same path. But you came through a gate."),
@@ -96,6 +103,7 @@ pub const LANDS: [Land; 6] = [
         name: "The Otherworld",
         route: "halo-reach",
         from: 500.0,
+        surface: "stone",
         notes: [
             note(&[Thing(t::BELL)], "Bell tree", "It rings when nobody touches it, and stops when somebody does."),
             note(&[Thing(t::CRYSTAL), Great(w::SHARDS), Great(w::LAND_SHARDS)], "Singing crystal", "Put an ear to it. It hums the hour, though not one of ours."),

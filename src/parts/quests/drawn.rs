@@ -96,7 +96,7 @@ impl Quests {
         let t = set.t;
         let followed = self.followed().map(|o| &o.id);
         for s in &self.stages {
-            let Some(on) = self.log.on(&s.id) else {
+            let Some(on) = self.log.on(&s.id).filter(|o| o.step == s.step) else {
                 continue;
             };
             let Some(now) = self.now(on) else { continue };

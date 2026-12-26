@@ -86,7 +86,10 @@ fn skin(
     for i in 0..n {
         let j = (i + 1) % n;
         for k in 0..rows {
-            let q = [(i, k), (j, k), (j, k + 1), (i, k), (j, k + 1), (i, k + 1)];
+            let mut q = [(i, k), (j, k), (j, k + 1), (i, k), (j, k + 1), (i, k + 1)];
+            if sign < 0.0 {
+                q.reverse();
+            }
             for (i, k) in q {
                 m.push(at(i, k), scale(normal(i, k), sign), col(k));
             }

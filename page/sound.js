@@ -69,6 +69,9 @@ const Sound = (() => {
     },
     note: t => { hush(t, 0.22, 0.13, 3200, 4600, 1.2, 0.05); bell(hz(note(9)), t + 0.12, 0.08); },
     out: t => { hush(t, 0.7, 0.25, 2400, 500, 0.8); tone(hz(note(2)), t, 0.8, 0.1, { slide: hz(note(-1)) }); },
+    page: t => hush(t, 0.12, 0.09, 2400, 3800, 1.1, 0.03),
+    quest: t => { hush(t, 0.3, 0.12, 2800, 4400, 1.1, 0.06); [0, 2, 4, 7].forEach((k, i) => bell(hz(note(k + 5)), t + 0.1 + i * 0.16, 0.13)); },
+    sheep: t => { const f = r(300, 380); for (let i = 0; i < 5; i++) tone(f * (i % 2 ? 1.05 : 1), t + i * 0.085, 0.13, 0.05, { type: "triangle", slide: f * 0.93 }); },
   };
   function play(name) {
     if (!ctx || ctx.state !== "running") return;

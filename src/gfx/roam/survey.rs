@@ -2,6 +2,7 @@
 //! worker that builds it, so each is somewhere worth going.
 
 use super::terrain::RouteGeo;
+use super::ways::{Lane, Sign, Village};
 use crate::route::Route;
 use serde::{Deserialize, Serialize};
 
@@ -36,10 +37,10 @@ pub struct Places {
 }
 
 impl Places {
-    /// Where trees are taken away.
+    /// Where trees are taken away. (The villages, where the traders and the
+    /// people are, are clear already.)
     pub fn kept_clear(&self) -> impl Iterator<Item = Place> + '_ {
-        let spots = self.market.iter().chain(&self.folk).map(|s| s.at);
-        spots.chain(self.camps.iter().copied())
+        self.camps.iter().copied()
     }
 }
 
@@ -60,6 +61,16 @@ pub struct Plan {
     pub wisps: Vec<Place>,
     #[serde(default)]
     pub places: Places,
+    /// The branch roads (the first three are the villages' streets), the
+    /// villages, the signposts, and where lamps stand (east and north).
+    #[serde(default)]
+    pub lanes: Vec<Lane>,
+    #[serde(default)]
+    pub villages: Vec<Village>,
+    #[serde(default)]
+    pub signs: Vec<Sign>,
+    #[serde(default)]
+    pub lamps: Vec<[f64; 2]>,
 }
 
 struct Land {
@@ -98,8 +109,8 @@ fn far(a: Place, b: Place) -> f64 {
 
 /// Plan a land for one who arrives `from` metres along `route`.
 pub fn plan(route: &Route, from: f64) -> Plan {
-    let land = Land {
-        geo: RouteGeo::new(route),
+    let mut land = Land {
+        geo: RouteGeo::bare(route),
     };
     let geo = &land.geo;
     let p = route.at(from);
@@ -256,44 +267,63 @@ pub fn plan(route: &Route, from: f64) -> Plan {
         k += 1;
     }
 
+    // The beacons are where they always were; now the roads and villages
+    // are laid round them, and everything stands on the ground as it is then.
+    let mut laid = land.geo.settle();
+    let geo = &land.geo;
+    let ground = |p: &mut Place| p[1] = land.h(p[0], p[2]);
+    let mut beacons = vec![hearth, hill, third, sky, courier, sixth];
+    for (k, b) in beacons.iter_mut().enumerate() {
+        if k != 2 || !afloat {
+            ground(b);
+        }
+    }
+    let mut ember = ember;
+    ground(&mut ember);
+    wisps.iter_mut().for_each(ground);
+    for v in &mut laid.villages {
+        ground(&mut v.at);
+        ground(&mut v.shop.at);
+        for s in v.stands.iter_mut().chain(&mut v.doors) {
+            ground(&mut s.at);
+        }
+    }
+    for s in &mut laid.signs {
+        ground(&mut s.at);
+    }
+    let off_ways = |q: &Place, r: f64| {
+        !geo.ways
+            .near(q[0], q[2])
+            .is_some_and(|n| n.dist < n.half + r)
+            && geo.ways.outside(q[0], q[2]) > r + 4.0
+    };
+
     // Room for the rest of the game, taken in turn so that no two are close.
     let mut taken = vec![hearth, hill, third, sky, ember, courier, sixth, start];
-    let mut beside_road = |d: f64| -> Option<Spot> {
-        let mut best: Option<(f64, Spot)> = None;
-        for k in -5..=5 {
-            for off in [-8.5, 8.5, -11.0, 11.0] {
-                let d = d + 11.0 * k as f64;
-                let (x, z) = beside(d, off);
-                let near = geo.nearest(x, z).dist;
-                if !land.dry(x, z) || !(7.0..16.0).contains(&near) {
-                    continue;
-                }
-                let at = land.on(x, z);
-                if !apart(&at, &taken, 24.0) {
-                    continue;
-                }
-                let drop = (at[1] - route.at(d).ele).abs();
-                let bad = land.steep(x, z, 3.0) + 0.25 * drop + 0.01 * (k as f64).abs();
-                if bad < 1.6 && best.is_none_or(|b| bad < b.0) {
-                    let q = route.at(d);
-                    let facing = (q.x - x).atan2(q.z - z);
-                    best = Some((bad, Spot { at, facing }));
-                }
-            }
-        }
-        let spot = best?.1;
-        taken.push(spot.at);
-        Some(spot)
-    };
     let mut places = Places::default();
-    for d in [95.0, 1000.0, -650.0] {
-        places.market.extend(beside_road(from + d));
-    }
-    for d in [
-        140.0, 330.0, 520.0, 700.0, -200.0, -420.0, 1220.0, -900.0, 1700.0, 2050.0,
+    // Traders and people are in the villages: the first village's first.
+    let spot = |s: &super::ways::Stand| Spot {
+        at: s.at,
+        facing: s.heading,
+    };
+    places.market = laid.villages.iter().map(|v| spot(&v.shop)).collect();
+    for (v, n) in [
+        (0, 0),
+        (1, 0),
+        (0, 1),
+        (2, 0),
+        (0, 2),
+        (1, 1),
+        (2, 1),
+        (1, 2),
+        (2, 2),
+        (0, 3),
     ] {
-        places.folk.extend(beside_road(from + d));
+        places
+            .folk
+            .extend(laid.villages.get(v).map(|v| spot(&v.stands[n])));
     }
+    taken.extend(laid.villages.iter().map(|v| v.at));
     let hollow = |q: &Place, r: f64| {
         let round = (0..8).map(|k| {
             let a = k as f64 * std::f64::consts::TAU / 8.0;
@@ -313,7 +343,7 @@ pub fn plan(route: &Route, from: f64) -> Plan {
         .collect();
     open.sort_by(|a, b| a.0.total_cmp(&b.0));
     for (_, q) in open {
-        if places.camps.len() < 8 && apart(&q, &taken, 95.0) {
+        if places.camps.len() < 8 && off_ways(&q, 14.0) && apart(&q, &taken, 95.0) {
             taken.push(q);
             places.camps.push(q);
         }
@@ -327,7 +357,7 @@ pub fn plan(route: &Route, from: f64) -> Plan {
         .collect();
     high.sort_by(|a, b| b.0.total_cmp(&a.0));
     for (_, q) in high {
-        if places.heights.len() < 10 && apart(&q, &taken, 90.0) {
+        if places.heights.len() < 10 && off_ways(&q, 3.0) && apart(&q, &taken, 90.0) {
             taken.push(q);
             places.heights.push(q);
         }
@@ -357,6 +387,7 @@ pub fn plan(route: &Route, from: f64) -> Plan {
         if land.dry(q[0], q[2])
             && land.steep(q[0], q[2], 2.5) < 0.9
             && geo.nearest(q[0], q[2]).dist > 7.0
+            && off_ways(&q, 3.0)
             && apart(&q, &taken, 12.0)
         {
             places.wild.push(q);
@@ -366,12 +397,16 @@ pub fn plan(route: &Route, from: f64) -> Plan {
     Plan {
         start,
         heading: p.heading,
-        beacons: vec![hearth, hill, third, sky, courier, sixth],
+        beacons,
         afloat,
         rings,
         ember,
         wisps,
         places,
+        lanes: std::mem::take(&mut land.geo.ways.lanes),
+        villages: laid.villages,
+        signs: laid.signs,
+        lamps: std::mem::take(&mut land.geo.ways.lamps),
     }
 }
 

@@ -517,7 +517,7 @@
     });
     $("travel").replaceChildren(el("h2", "Where to?"), el("p", "Each land keeps its own beacons just as you left them. Renown opens the way to the next."), list);
   }
-  const HOW = [["Walk", "[W] [A] [S] [D] or the arrows"], ["Look", "The mouse: click the view, or drag"], ["Jump", "[Space], and again in the air to open the glider"], ["Run, sprint, gust", "[Shift]"], ["Light, take, note", "[E]"], ["Horse", "[F] on and off"], ["Boat", "Wade into deep water"], ["Use what is in hand", "[Q]"], ["Map, bag, notebook, travel", "[M] [B] [N] [T]"], ["Full screen", "[G]"]];
+  const HOW = [["Walk", "[W] [A] [S] [D] or the arrows"], ["Look", "The mouse: click the view, or drag"], ["Jump", "[Space], and again in the air to open the glider"], ["Run, sprint, gust", "[Shift]"], ["Light, take, note", "[E]"], ["Horse", "[F] on and off"], ["Boat", "Wade into deep water"], ["Use what is in hand", "[Q]"], ["Map, quests, bag, notebook, travel", "[M] [J] [B] [N] [T]"], ["Full screen", "[G]"]];
   const HOW_FINGERS = [["Walk", "Left thumb"], ["Look", "Drag on the right"], ["Jump", "Jump, and again in the air to open the glider"], ["Run, sprint, gust", "Fast"], ["Light, take, note", "Act"], ["Boat", "Wade into deep water"]];
   function menu() {
     $("controls").replaceChildren(...(touching ? HOW_FINGERS : HOW).flatMap(([a, b]) => { const d = el("dd"); lettered(d, b); return [el("dt", a), d]; }));
@@ -542,6 +542,8 @@
 
   // --- the other parts ---
   Parts.start({
+    // Let go of the pointer, so that something over the view can be clicked.
+    free: () => { if (locked()) { letGo = true; document.exitPointerLock(); } },
     el, icon, glims, many, lettered, banner, got, tip, ask, pack, open, shut, again, playing,
     say: (text, ms) => say(text, ms), touching: () => touching, told: () => told, land: () => land,
     items: CAT.items, works: CAT.works, ranks: CAT.ranks, opens: CAT.opens, lands: LANDS,
