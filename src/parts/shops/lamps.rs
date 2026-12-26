@@ -3,7 +3,7 @@
 //! asked for; they hang there until your things are good enough, or you are.
 
 use crate::game::{Here, Way};
-use crate::gfx::roam::survey::Place;
+use crate::gfx::roam::survey::{Place, CURRENT_RUNS as RUNS};
 use crate::gfx::roam::wares;
 use crate::parts::{Set, Sign};
 use lamplighter_rules::Reward;
@@ -51,9 +51,8 @@ const PAYS: [Reward; 3] = [
     },
 ];
 
-/// How far out the current runs, where it is strongest, and how strong
-/// (m/s): a little more than the boat as it comes can row.
-const RUNS: f64 = 54.0;
+/// Where the current is strongest, and how strong (m/s): a little more than
+/// the boat as it comes can row.
 const WORST: f64 = 32.0;
 const CURRENT: f64 = 16.8;
 const ARMS: usize = 22;
@@ -69,16 +68,8 @@ impl Lamps {
     pub fn find(here: &Here) -> Lamps {
         let plan = here.plan();
         let p = &plan.places;
+        let clear = |q: Place, r: f64| plan.clear_of_all(q, r);
         let from = |a: Place, b: Place| (a[0] - b[0]).hypot(a[2] - b[2]);
-        let taken: Vec<Place> = plan
-            .beacons
-            .iter()
-            .chain(&plan.rings)
-            .chain([&plan.start, &plan.ember])
-            .copied()
-            .chain(p.market.iter().map(|s| s.at))
-            .collect();
-        let clear = |q: Place, r: f64| taken.iter().all(|t| from(*t, q) > r);
         let mut all = Vec::new();
         let mut add = |k: usize, kind: Kind, at: Place| {
             let key = format!("shops:lamp:{}:{k}", here.land());
@@ -109,10 +100,8 @@ impl Lamps {
         if let Some(at) = best(520.0, low) {
             add(1, Kind::Moored(HIGH), at);
         }
-        let mut deep: Vec<Place> = p.deep.iter().copied().filter(|q| clear(*q, 95.0)).collect();
-        deep.sort_by(|a, b| from(*a, plan.start).total_cmp(&from(*b, plan.start)));
-        if let Some(at) = deep.first() {
-            add(2, Kind::Current, *at);
+        if let Some(at) = plan.current() {
+            add(2, Kind::Current, at);
         }
         Lamps { all }
     }

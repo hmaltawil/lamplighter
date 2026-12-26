@@ -220,6 +220,39 @@ impl Quests {
         }
     }
 
+    /// Beacons lit in another land, perhaps before there was anyone to ask
+    /// for them, are not asked for again from here.
+    fn catch_up(&mut self, here: &mut Here) {
+        let mut moved = false;
+        for k in 0..self.log.on.len() {
+            loop {
+                let on = &self.log.on[k];
+                let land = self.land_of(on);
+                let Some(q) = story::quest(&on.id).filter(|_| land != here.land()) else {
+                    break;
+                };
+                let steps = QUESTS[q].steps;
+                let burns = |b: usize| here.pack().once.contains(&format!("lit:{land}:{b}"));
+                let done = match steps.get(on.step).map(|s| s.task) {
+                    Some(Task::Light(b)) => burns(b),
+                    Some(Task::Lit(n)) => (0..6).filter(|b| burns(*b)).count() >= n,
+                    _ => false,
+                };
+                // (The last step of a quest is seen where it happens.)
+                if !done || on.step + 1 >= steps.len() {
+                    break;
+                }
+                let on = &mut self.log.on[k];
+                on.step += 1;
+                on.got = 0;
+                moved = true;
+            }
+        }
+        if moved {
+            here.save();
+        }
+    }
+
     /// The quest that leads the way: the one chosen, or the story's.
     fn followed(&self) -> Option<&On> {
         let chosen = self.log.follow.as_ref().and_then(|id| self.log.on(id));
@@ -308,7 +341,7 @@ impl Quests {
                 s.puts = all
                     .map(|at| Put {
                         afloat,
-                        ..Put::at(at)
+                        ..Put::at(here.plan().out_of_current(at))
                     })
                     .collect();
             }
@@ -333,7 +366,10 @@ impl Quests {
             }
             Task::Do(at, _) | Task::Carry { to: at, .. } => {
                 let (at, reach) = lay.find(here, at)?;
-                s.reach = reach.max(4.0);
+                // (Great things are looked at from far off. Work is done at them.)
+                let from_afar = matches!(now.task, Task::Do(_, what)
+                    if what.starts_with("Look") || what.starts_with("Bow"));
+                s.reach = reach.clamp(4.0, if from_afar { 80.0 } else { 22.0 });
                 s.puts = vec![Put::at(at)];
                 // (The post's parcels are in the bag already.)
                 if let (Task::Carry { within, .. }, JOB) = (now.task, on.id.as_str()) {
@@ -856,7 +892,7 @@ impl Quests {
                     if w.with_you && home.is_some_and(|h| far(w.at, h) < 9.0) {
                         got |= 1 << i;
                         Self::found(here, got, n);
-                        here.sound("sheep");
+                        here.sound(call_of(here.land()));
                     }
                 }
                 done = got.count_ones() as usize >= n;
@@ -1090,6 +1126,15 @@ fn land_name(land: usize) -> &'static str {
     crate::lands::LANDS[land].name
 }
 
+/// What a land's strays are heard by. (Reindeer click as they walk.)
+fn call_of(land: usize) -> &'static str {
+    if land == 5 {
+        "reindeer"
+    } else {
+        "sheep"
+    }
+}
+
 /// A stray that follows whoever has the light.
 fn stray(here: &mut Here, s: &mut Stray, k: usize) {
     let you = here.at();
@@ -1097,7 +1142,7 @@ fn stray(here: &mut Here, s: &mut Stray, k: usize) {
     if !s.with_you {
         if away < 5.0 {
             s.with_you = true;
-            here.sound("sheep");
+            here.sound(call_of(here.land()));
         }
     } else if away > 45.0 {
         s.with_you = false;
@@ -1174,6 +1219,10 @@ impl Part for Quests {
     }
 
     fn step(&mut self, here: &mut Here) {
+        if let Some(q) = self.next_chapter() {
+            self.begin(here, QUESTS[q].id);
+        }
+        self.catch_up(here);
         if self.lay.is_none() {
             if !here.drawn() {
                 return;
@@ -1190,9 +1239,6 @@ impl Part for Quests {
                 });
             }
             self.lay = Some(lay);
-        }
-        if let Some(q) = self.next_chapter() {
-            self.begin(here, QUESTS[q].id);
         }
         self.stage_all(here);
         if self.frames.is_multiple_of(15) {

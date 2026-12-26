@@ -109,6 +109,7 @@ const Sound = (() => {
     page: t => hush(t, 0.12, 0.09, 2400, 3800, 1.1, 0.03),
     quest: t => { hush(t, 0.3, 0.12, 2800, 4400, 1.1, 0.06); [0, 2, 4, 7].forEach((k, i) => bell(hz(note(k + 5)), t + 0.1 + i * 0.16, 0.13)); },
     sheep: t => { const f = r(300, 380); for (let i = 0; i < 5; i++) tone(f * (i % 2 ? 1.05 : 1), t + i * 0.085, 0.13, 0.05, { type: "triangle", slide: f * 0.93 }); },
+    reindeer: t => { for (let i = 0; i < 6; i++) hush(t + i * 0.17 + (i % 2) * 0.05, 0.022, 0.16, r(1500, 2100), 1100, 5); },
   };
   // Leather.
   function creak(t, vol) {

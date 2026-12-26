@@ -3,7 +3,7 @@
 //! lost, the lamps along the road and the First Lamp.
 
 use super::super::mesh::{Joints, Mesh, MAT_GLOSS, MAT_LAMP, MAT_MATT, MAT_PAPER, VERTEX_STRIDE};
-use super::super::{countryside, japanese};
+use super::super::{countryside, japanese, winter};
 use super::math::*;
 use super::{character, props, Someone};
 use crate::parts::quests::story::{Dress, Hat, Thing};
@@ -1137,8 +1137,24 @@ pub fn first_lamp(m: &mut Mesh, p: V3, whole: f32, lit: f32, t: f32) {
 
 /// One of a land's herd, `gait` through its step.
 pub fn stray(m: &mut Mesh, p: V3, land: usize, heading: f32, gait: f32) {
-    thread_local! { static SHEEP: Mesh = countryside::sheep(); }
+    thread_local! {
+        static SHEEP: Mesh = countryside::sheep();
+        static REINDEER: Mesh = {
+            // (Its colours wait for a coat, grey-brown, by being below nought.)
+            const COAT: V3 = [0.21, 0.165, 0.13];
+            let mut deer = winter::reindeer_watching();
+            for v in deer.v.chunks_exact_mut(VERTEX_STRIDE) {
+                for (c, coat) in v[6..9].iter_mut().zip(COAT) {
+                    if *c < 0.0 {
+                        *c *= -coat;
+                    }
+                }
+            }
+            deer
+        };
+    }
     let hop = [0.0, 0.05 * (gait * TAU).sin().abs(), 0.0];
     // (The model faces +x; heading grows from north towards east.)
-    SHEEP.with(|s| set(m, s, add(p, hop), PI / 2.0 - heading, 1.0));
+    let kind = if land == 5 { &REINDEER } else { &SHEEP };
+    kind.with(|s| set(m, s, add(p, hop), PI / 2.0 - heading, 1.0));
 }
