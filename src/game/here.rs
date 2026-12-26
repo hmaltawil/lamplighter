@@ -301,7 +301,16 @@ impl<'a> Here<'a> {
     pub fn gust(&mut self, n: f64) {
         self.game.you.gusts += n;
     }
-    /// Somewhere else at once, on foot.
+    /// Frighten the horse they are on: it shies away from `from`. Nothing
+    /// if they are not riding.
+    pub fn spook(&mut self, from: Place) {
+        self.game.spook(from);
+    }
+    /// How the horse looks: its coat, its cloth and its tack.
+    pub fn horse(&mut self) -> &mut HorseLook {
+        &mut self.game.look
+    }
+    /// Somewhere else at once, on foot, the horse beside them.
     pub fn move_to(&mut self, x: f64, z: f64) {
         self.game.put(x, z);
     }

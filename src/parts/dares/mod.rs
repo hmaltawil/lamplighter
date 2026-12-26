@@ -280,6 +280,16 @@ impl Dares {
             here.pack_mut().glims = u32::try_from(left).unwrap_or(u32::MAX);
             here.save();
         }
+        if out
+            .say
+            .iter()
+            .any(|e| e == "hurt" || e.starts_with("stolen"))
+        {
+            // (A horse has more sense than its rider.)
+            if let Some(near) = self.shades.nearest(at) {
+                here.spook(near);
+            }
+        }
         tell_on(here, &mut out.say);
         if gone && fighting {
             // It only wants to be let alone: they keep a little light, and
@@ -609,7 +619,11 @@ impl Part for Dares {
             );
         }
         if self.lantern.beam {
-            let tilt = (0.35 * here.looking_up()).clamp(-0.2, 0.25) as f32;
+            // (At its heart, if that is what stands there.)
+            let tilt = match &self.fight {
+                Some(f) => (4.6 / set.away(f.at).max(4.0)).min(0.9),
+                None => (0.35 * here.looking_up()).clamp(-0.2, 0.25),
+            } as f32;
             let (s, c) = (here.looking() as f32).sin_cos();
             let at = set.rel(here.lantern());
             let far = self.power.throw as f32;
@@ -721,13 +735,8 @@ impl Part for Dares {
             })
         });
         let you = here.at();
-        let near = self
-            .shades
-            .all
-            .iter()
-            .filter(|s| flat(s.at, you) < 30.0)
-            .min_by(|a, b| flat(a.at, you).total_cmp(&flat(b.at, you)))
-            .map(|s| [s.at[0], s.at[2]]);
+        let near = self.shades.nearest(you);
+        let near = near.filter(|p| flat(*p, you) < 30.0).map(|p| [p[0], p[2]]);
         if great.is_none() && run.is_none() && near.is_none() && !self.lantern.beam {
             return Value::Null;
         }

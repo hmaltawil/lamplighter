@@ -228,6 +228,7 @@ fn eyes(m: &mut Mesh, head: V3, heading: f32, size: f32, wide: f32, col: V3) {
 }
 
 /// Sparks it goes up in, or the cold motes that trail from it.
+#[allow(clippy::too_many_arguments)]
 fn motes(m: &mut Mesh, p: V3, tall: f32, wide: f32, n: usize, t: f32, seed: f32, c: V3) {
     m.mat = MAT_LAMP;
     for k in 0..n {
@@ -714,14 +715,15 @@ pub fn great(m: &mut Mesh, land: usize, p: V3, g: &Great, t: f32) {
     let lean = scale(f, 0.10 - 0.22 * b.rear + 0.26 * g.down);
     let p = up(p, 0.4 + 0.2 * (t * 0.9).sin() * (1.0 - g.down));
     let robe = [
-        [0.045, 0.036, 0.030],
-        [0.016, 0.042, 0.052],
-        [0.060, 0.075, 0.105],
-        [0.028, 0.034, 0.055],
-        [0.070, 0.030, 0.050],
-        [0.020, 0.014, 0.055],
+        [0.115, 0.088, 0.062],
+        [0.036, 0.092, 0.108],
+        [0.120, 0.140, 0.180],
+        [0.060, 0.076, 0.125],
+        [0.150, 0.062, 0.098],
+        [0.052, 0.040, 0.130],
     ][land.min(5)];
-    let robe = lerp(robe, [0.25, 0.12, 0.06], b.burnt * 0.5);
+    // (Paler where the light is on it, but its own colour still.)
+    let robe = scale(robe, 0.62 + 0.5 * b.burnt);
     cloak(m, p, tall, wide, lean, t * 0.6, b.seed, robe);
     cloak(
         m,
@@ -946,12 +948,24 @@ pub fn grasp(m: &mut Mesh, p: V3, r: f32, due: f32, t: f32) {
 
 /// A thrown clot of dark.
 pub fn bolt(m: &mut Mesh, p: V3, r: f32, t: f32) {
-    m.ellipsoid_in(p, UPRIGHT, [r; 3], 6, 8, LINING);
+    m.ellipsoid_in(p, UPRIGHT, [r * 0.8; 3], 6, 9, LINING);
+    // Cold tongues that lick up round it, and drip.
     m.mat = MAT_LAMP;
-    for k in 0..3 {
-        let a = t * 5.0 + k as f32 * 2.1;
-        let axis = norm([a.sin(), a.cos(), 0.6 * (a * 0.7).sin()]);
-        m.torus(p, axis, r * 1.18, 0.03, 14, 4, scale(COLD, 0.9));
+    for k in 0..7 {
+        let kf = k as f32;
+        let a = kf / 7.0 * TAU + t * 1.6;
+        let out = [a.cos(), 0.0, a.sin()];
+        let sway = 0.25 * r * (t * 9.0 + kf * 1.9).sin();
+        let foot = up(add(p, scale(out, r * 0.72)), -0.45 * r);
+        let mid = up(add(p, scale(out, r * 1.02 + sway)), 0.35 * r);
+        let tip = up(
+            add(p, scale(out, r * 0.45 - sway)),
+            r * (1.5 + 0.45 * (t * 7.0 + kf * 2.3).sin()),
+        );
+        m.tube(foot, mid, 0.10 * r, 0.19 * r, 5, scale(COLD, 0.95));
+        m.tube(mid, tip, 0.19 * r, 0.01, 5, scale(COLD, 0.55));
+        let f = (t * 1.3 + kf * 0.37).fract();
+        speck(m, up(p, -2.2 * r * f), 0.07 * (1.0 - f), COLD);
     }
     m.mat = MAT_MATT;
 }
@@ -967,8 +981,8 @@ pub fn beam(m: &mut Mesh, p: V3, d: V3, far: f32, wide: f32, t: f32) {
     for k in 0..5 {
         let on = |i: usize| {
             let u = i as f32 / TURNS as f32;
-            let a = k as f32 / 5.0 * TAU + t * 5.0 - u * 5.0;
-            let r = wide * (0.05 + 0.75 * u);
+            let a = k as f32 / 5.0 * TAU + t * 2.2 - u * 1.6;
+            let r = wide * (0.04 + 0.5 * u);
             let q = add(scale(side, a.cos() * r), scale(top, a.sin() * r));
             add(add(p, scale(d, far * u)), q)
         };

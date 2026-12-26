@@ -219,7 +219,7 @@ fn race(land: &Land, near: Place) -> Option<Course> {
         start,
         heading: heading(start, places[0]),
         // (A gallop lasts 14 seconds, and lanes bend: the rest is cantered.)
-        par: 3.0 + length(start, &gates) / 10.0,
+        par: 3.0 + length(start, &gates) / 12.2,
         gates,
     })
 }
@@ -249,7 +249,7 @@ fn stage(route: &Route, from: f64) -> Option<Course> {
         start,
         heading: wrap(route.at(begin).heading + PI),
         // (A gallop lasts 14 seconds; the rest is cantered.)
-        par: 2.0 + length(start, &gates) / 10.8,
+        par: 2.0 + length(start, &gates) / 12.6,
         gates,
     })
 }
@@ -295,7 +295,9 @@ fn regatta(land: &Land, raft: Place) -> Option<Course> {
             let (a, b) = (at(k, out[k]), at(next, out[next]));
             let ok = (0..=20).all(|i| {
                 let u = -0.12 + 1.24 * i as f64 / 20.0;
-                clear(a[0] + (b[0] - a[0]) * u, a[2] + (b[2] - a[2]) * u)
+                let (x, z) = (a[0] + (b[0] - a[0]) * u, a[2] + (b[2] - a[2]) * u);
+                let turn = [(0.0, 0.0), (9.0, 0.0), (-9.0, 0.0), (0.0, 9.0), (0.0, -9.0)];
+                turn.iter().all(|t| clear(x + t.0, z + t.1))
             });
             if !ok {
                 dry = true;

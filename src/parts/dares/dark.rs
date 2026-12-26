@@ -385,12 +385,10 @@ impl Hazards {
                 *r += *speed * dt;
                 let d = flat(*at, you);
                 let level = ((here.ground)(at[0], at[2]) - you[1]).abs() < 9.0;
-                if !*spent && level && d > was - 0.35 && d < *r + 0.35 {
-                    if up < 0.55 {
-                        *spent = true;
-                        out.blow(*hurt, *at, you, 7.0);
-                    }
-                    // (Over it: it may still catch their landing.)
+                // (Over it: it may still catch their landing.)
+                if !*spent && level && up < 0.55 && d > was - 0.35 && d < *r + 0.35 {
+                    *spent = true;
+                    out.blow(*hurt, *at, you, 7.0);
                 }
                 *r < *reach
             }

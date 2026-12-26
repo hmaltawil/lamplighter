@@ -1,4 +1,4 @@
-//! The rider and the race bike: textured models made by `tools/figures`
+//! The lamplighter and the horse: textured models made by `tools/figures`
 //! (modelled there, painted onto one atlas each), read here and bent by
 //! bones on the graphics card.
 //!
@@ -61,7 +61,7 @@ pub struct Files {
     mask: &'static [u8],
 }
 
-pub const BIKE: Files = figure_files!("bike");
+pub const HORSE: Files = figure_files!("horse");
 pub const RIDER: Files = figure_files!("rider");
 
 impl Files {
@@ -167,97 +167,6 @@ fn png_rgba(raw: &[u8]) -> Result<Vec<u8>, String> {
     }
     px.truncate(info.buffer_size());
     Ok(px)
-}
-
-// --- the bike's bones and colours ------------------------------------------
-
-/// The bike's hubs, bottom bracket and crank length (`tools/figures/bike.py`
-/// has the same), and how far out its pedals are.
-const HUB_Y: f32 = 0.34;
-const REAR_X: f32 = -0.432;
-const FRONT_X: f32 = 0.57;
-const BB: [f32; 2] = [-0.02, 0.28];
-const CRANK: f32 = 0.17;
-const PEDAL_Z: f32 = 0.1;
-
-/// The bike's bones: what stays still, the front and back wheels, the
-/// cranks, and the right and left pedals.
-pub const BIKE_BONES: usize = 6;
-
-/// Where each of the bike's bones is in the pose `p` with the joints `j`.
-pub fn bike_bones(p: &RiderPose, j: &Joints) -> [M4; BIKE_BONES] {
-    let f = &j.bike;
-    let frame = |x: V3, y: V3, z: V3, o: V3| -> M4 {
-        [
-            x[0], x[1], x[2], 0.0, y[0], y[1], y[2], 0.0, z[0], z[1], z[2], 0.0, o[0], o[1], o[2],
-            1.0,
-        ]
-    };
-    let still = frame(f.fwd, f.up, f.right, f.pos);
-    // Turned by `a` about an axle at `c`, the way wheels roll forward: a
-    // point at the top goes to the front.
-    let turned = |c: [f32; 2], a: f32| {
-        let (s, co) = a.sin_cos();
-        let (x, y) = (
-            sub(scale(f.fwd, co), scale(f.up, s)),
-            add(scale(f.fwd, s), scale(f.up, co)),
-        );
-        let at = f.at(c[0], c[1], 0.0);
-        frame(x, y, f.right, sub(at, add(scale(x, c[0]), scale(y, c[1]))))
-    };
-    let pedal = |k: usize| {
-        let side = [1.0, -1.0][k];
-        let th = p.crank + [0.0, std::f32::consts::PI][k];
-        let at = f.at(
-            BB[0] + CRANK * th.sin(),
-            BB[1] + CRANK * th.cos(),
-            side * PEDAL_Z,
-        );
-        frame(j.foot_fwd[k], j.foot_up[k], f.right, at)
-    };
-    [
-        still,
-        turned([FRONT_X, HUB_Y], p.wheel),
-        turned([REAR_X, HUB_Y], p.wheel),
-        turned(BB, p.crank),
-        pedal(0),
-        pedal(1),
-    ]
-}
-
-/// The bike's colours, and its bottle's cap (linear), from the one chosen
-/// for the frame: the top tube is a deep shade of it, and it is the haze that
-/// the white fork and seat tube run into. On a white frame neither would
-/// show, so the paler it is the more they turn to blue and orange. The name
-/// on the frame and the bottle is black or white, whichever reads.
-pub fn bike_slots(bike: &crate::kit::Bike, cap: V3) -> Slots {
-    let s = |c: [u8; 3]| srgb(c[0], c[1], c[2]);
-    let ink = |c: V3| {
-        if dot(c, [0.21, 0.72, 0.07]) > 0.16 {
-            [0.010, 0.010, 0.012]
-        } else {
-            [0.80, 0.80, 0.80]
-        }
-    };
-    let (frame, bottle) = (s(bike.frame), s(bike.bottle));
-    // (as strong as its weakest part: a yellow or a pink is not pale)
-    let pale = smoothstep(0.35, 0.80, frame[0].min(frame[1]).min(frame[2]));
-    let top = lerp(scale(frame, 0.3), [0.007, 0.168, 0.644], pale);
-    let haze = lerp(frame, [1.0, 0.127, 0.007], pale);
-    [
-        frame,
-        top,
-        haze,
-        ink(frame),
-        bottle,
-        cap,
-        bottle,
-        ink(scale(bottle, 0.7)),
-        [0.0; 3],
-        [0.0; 3],
-        [0.0; 3],
-        [0.0; 3],
-    ]
 }
 
 /// What the rider wears (linear colours): the jersey and the colour it fades

@@ -405,7 +405,6 @@ pub fn plan(route: &Route, from: f64) -> Plan {
         }
     }
 
-    let beacons = vec![hearth, hill, third, sky, courier, sixth];
     let dares = super::courses::lay(&land, route, from, &beacons, afloat, &places);
     Plan {
         start,

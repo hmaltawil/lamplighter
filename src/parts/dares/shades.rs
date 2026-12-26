@@ -212,6 +212,13 @@ impl Shades {
         }
     }
 
+    /// Where the nearest to `p` is.
+    pub fn nearest(&self, p: Place) -> Option<Place> {
+        let away = |s: &&Shade| flat(s.at, p);
+        let all = self.all.iter();
+        all.min_by(|a, b| away(a).total_cmp(&away(b))).map(|s| s.at)
+    }
+
     /// Others find you on the way.
     fn roam(&mut self, here: &Now, dt: f64) {
         let calm = here.dark < 0.2
