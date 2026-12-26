@@ -1065,12 +1065,18 @@ impl Game {
                 };
             }
             self.pose(dt);
-            let figures = self.figures(from, dt);
+            let mut figures = self.figures(from, dt);
             if let Some(steed) = steed {
                 self.steed = steed;
             }
             let y = &mut self.you;
             (y.way, y.heading, y.speed, y.v, y.turning) = was;
+            if show.way != Way::Foot {
+                // (Their lantern is behind or above: lit from this side.)
+                let (e, t) = (camera.eye, camera.target);
+                let mid = |k: usize| 0.55 * e[k] + 0.45 * t[k];
+                figures.3 = [mid(0), mid(1) + 0.9, mid(2)];
+            }
             figures
         } else {
             self.pose(dt);

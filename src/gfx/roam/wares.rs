@@ -606,7 +606,7 @@ pub fn horse_fittings(m: &mut Mesh, at: impl Fn(V3) -> V3, level: u8, burns: V3)
     // Round the neck where it meets the chest, lower in front.
     let ring = |a: f32| {
         let (s, c) = a.sin_cos();
-        at([0.575 - 0.255 * c, 1.42 + 0.235 * c, 0.165 * s])
+        at([0.53 - 0.20 * c, 1.42 + 0.235 * c, 0.165 * s])
     };
     const N: usize = 20;
     let a = |k: usize| k as f32 / N as f32 * TAU;
