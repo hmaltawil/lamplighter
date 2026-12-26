@@ -133,7 +133,8 @@ fn draw(&mut self, here: &mut Here, set: &mut Set) {
 - **Places** come from `Plan::places` (`survey.rs`), worked out from the land:
   `market` for shops, `folk` for quests, `camps` for dares, `wild`, `heights`,
   `shore` and `deep` for finds and dares. A part that needs others adds its own
-  field there. Heights may be a little out: use `here.grounded`.
+  field there. Heights may be a little out: use `here.grounded`. What must be
+  reached by water goes through `Plan::out_of_current`.
 - **Numbers that works change** are read with `here.stat(Stat::Reach)`. Add new
   ones to `Stat` and `BASE`, never a second copy elsewhere.
 - **Cost**: everything in `draw` is sent to the graphics card each frame. Draw

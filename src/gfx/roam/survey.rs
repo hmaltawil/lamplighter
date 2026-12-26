@@ -49,6 +49,42 @@ impl Places {
     }
 }
 
+/// How far from its middle a current runs (m).
+pub const CURRENT_RUNS: f64 = 54.0;
+
+impl Plan {
+    /// Whether a place is `r` away from the beacons, the traders and the
+    /// rest that every land has.
+    pub fn clear_of_all(&self, q: Place, r: f64) -> bool {
+        (self.beacons.iter().chain(&self.rings))
+            .chain([&self.start, &self.ember])
+            .chain(self.places.market.iter().map(|s| &s.at))
+            .all(|t| (t[0] - q[0]).hypot(t[2] - q[2]) > r)
+    }
+
+    /// The middle of the water where a current runs, too strong for the
+    /// first boat, if this land has one.
+    pub fn current(&self) -> Option<Place> {
+        let far = |q: &Place| (q[0] - self.start[0]).hypot(q[2] - self.start[2]);
+        (self.places.deep.iter().copied())
+            .filter(|q| self.clear_of_all(*q, 95.0))
+            .min_by(|a, b| far(a).total_cmp(&far(b)))
+    }
+
+    /// `at`, or the nearest place to it out of the current: for what must be
+    /// reached in any boat.
+    pub fn out_of_current(&self, at: Place) -> Place {
+        let still = CURRENT_RUNS + 8.0;
+        let Some(mid) = self.current() else { return at };
+        let (x, z) = (at[0] - mid[0], at[2] - mid[2]);
+        if x.hypot(z) >= still {
+            return at;
+        }
+        let a = x.atan2(z);
+        [mid[0] + still * a.sin(), at[1], mid[2] + still * a.cos()]
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Plan {
     /// Where you arrive (on the road), and which way it heads there.

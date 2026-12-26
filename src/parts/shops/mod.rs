@@ -1,7 +1,7 @@
 //! Traders, what they buy and sell, having things made better, what is
 //! worn; and the old lamps, which want a better sail or a better boat.
 
-pub mod lamps;
+mod lamps;
 mod traders;
 
 use super::{Part, Set, Sign};

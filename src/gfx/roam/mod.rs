@@ -355,6 +355,10 @@ impl GpuWorld {
     pub fn land(&self) -> Option<Arc<TerrainData>> {
         self.terrain.as_ref().and(self.land.clone())
     }
+    /// Whether the far land has come too, and the great things with it.
+    pub fn all_there(&self) -> bool {
+        self.terrain.is_some() && self.far_there
+    }
     pub fn great_things(&self) -> Arc<Vec<wonders::Wonder>> {
         self.wonders.clone()
     }

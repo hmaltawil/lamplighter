@@ -141,9 +141,10 @@ impl<'a> Here<'a> {
         let (s, c) = q.heading.sin_cos();
         [q.x + right * c, q.ele, q.z - right * s]
     }
-    /// Whether the land about them is there to look at yet.
+    /// Whether the land about them is there to look at yet, and its great
+    /// things, which come a moment later.
     pub fn drawn(&self) -> bool {
-        self.game.world.land().is_some()
+        self.game.world.all_there()
     }
     /// The things of note `n` in the land drawn now, and how near each is
     /// looked at from.

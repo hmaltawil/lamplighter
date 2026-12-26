@@ -3,7 +3,6 @@
 //! jobs in `jobs.rs`, where it all is in `places.rs`, what is seen of it in
 //! `drawn.rs`; how people look is in `src/gfx/roam/people.rs`.
 
-use super::shops::lamps::out_of_current;
 use super::{Goal, Part, Set, Sign};
 use crate::game::{Here, Way};
 use crate::gfx::roam::survey::Place;
@@ -342,7 +341,7 @@ impl Quests {
                 s.puts = all
                     .map(|at| Put {
                         afloat,
-                        ..Put::at(out_of_current(here, at))
+                        ..Put::at(here.plan().out_of_current(at))
                     })
                     .collect();
             }
@@ -367,7 +366,10 @@ impl Quests {
             }
             Task::Do(at, _) | Task::Carry { to: at, .. } => {
                 let (at, reach) = lay.find(here, at)?;
-                s.reach = reach.max(4.0);
+                // (Great things are looked at from far off. Work is done at them.)
+                let from_afar = matches!(now.task, Task::Do(_, what)
+                    if what.starts_with("Look") || what.starts_with("Bow"));
+                s.reach = reach.clamp(4.0, if from_afar { 80.0 } else { 22.0 });
                 s.puts = vec![Put::at(at)];
                 // (The post's parcels are in the bag already.)
                 if let (Task::Carry { within, .. }, JOB) = (now.task, on.id.as_str()) {
@@ -890,7 +892,7 @@ impl Quests {
                     if w.with_you && home.is_some_and(|h| far(w.at, h) < 9.0) {
                         got |= 1 << i;
                         Self::found(here, got, n);
-                        here.sound("sheep");
+                        here.sound(call_of(here.land()));
                     }
                 }
                 done = got.count_ones() as usize >= n;
@@ -1124,6 +1126,15 @@ fn land_name(land: usize) -> &'static str {
     crate::lands::LANDS[land].name
 }
 
+/// What a land's strays are heard by. (Reindeer click as they walk.)
+fn call_of(land: usize) -> &'static str {
+    if land == 5 {
+        "reindeer"
+    } else {
+        "sheep"
+    }
+}
+
 /// A stray that follows whoever has the light.
 fn stray(here: &mut Here, s: &mut Stray, k: usize) {
     let you = here.at();
@@ -1131,7 +1142,7 @@ fn stray(here: &mut Here, s: &mut Stray, k: usize) {
     if !s.with_you {
         if away < 5.0 {
             s.with_you = true;
-            here.sound("sheep");
+            here.sound(call_of(here.land()));
         }
     } else if away > 45.0 {
         s.with_you = false;

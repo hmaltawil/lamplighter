@@ -1644,7 +1644,8 @@ pub const QUESTS: &[Quest] = &[
 /// Whose voice it is that speaks of a step once it is done.
 pub fn voice(quest: usize, step: usize) -> Who {
     match QUESTS[quest].id {
-        "main.north" if step >= 5 => Wren,
+        // (The chalk is hers too.)
+        "main.north" if !matches!(step, 0 | 4) => Wren,
         _ => QUESTS[quest].giver,
     }
 }

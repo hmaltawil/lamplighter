@@ -3,7 +3,7 @@
 //! asked for; they hang there until your things are good enough, or you are.
 
 use crate::game::{Here, Way};
-use crate::gfx::roam::survey::{Place, Plan};
+use crate::gfx::roam::survey::{Place, CURRENT_RUNS as RUNS};
 use crate::gfx::roam::wares;
 use crate::parts::{Set, Sign};
 use lamplighter_rules::Reward;
@@ -51,9 +51,8 @@ const PAYS: [Reward; 3] = [
     },
 ];
 
-/// How far out the current runs, where it is strongest, and how strong
-/// (m/s): a little more than the boat as it comes can row.
-const RUNS: f64 = 54.0;
+/// Where the current is strongest, and how strong (m/s): a little more than
+/// the boat as it comes can row.
 const WORST: f64 = 32.0;
 const CURRENT: f64 = 16.8;
 const ARMS: usize = 22;
@@ -64,47 +63,13 @@ fn current(r: f64) -> f64 {
     CURRENT * (1.0 - off * off).max(0.0)
 }
 
-fn from(a: Place, b: Place) -> f64 {
-    (a[0] - b[0]).hypot(a[2] - b[2])
-}
-
-/// Where a lamp would be in the way of something else.
-fn taken(plan: &Plan) -> Vec<Place> {
-    (plan.beacons.iter())
-        .chain(&plan.rings)
-        .chain([&plan.start, &plan.ember])
-        .copied()
-        .chain(plan.places.market.iter().map(|s| s.at))
-        .collect()
-}
-
-/// The middle of the water where the current runs, if this land has one.
-fn swept(here: &Here) -> Option<Place> {
-    let plan = here.plan();
-    let taken = taken(&plan);
-    (plan.places.deep.iter().copied())
-        .filter(|q| taken.iter().all(|t| from(*t, *q) > 95.0))
-        .min_by(|a, b| from(*a, plan.start).total_cmp(&from(*b, plan.start)))
-}
-
-/// `at`, or the nearest place to it out of the current: for what must be
-/// reached in any boat.
-pub fn out_of_current(here: &Here, at: Place) -> Place {
-    const STILL: f64 = RUNS + 8.0;
-    let Some(mid) = swept(here).filter(|m| from(*m, at) < STILL) else {
-        return at;
-    };
-    let a = (at[0] - mid[0]).atan2(at[2] - mid[2]);
-    [mid[0] + STILL * a.sin(), at[1], mid[2] + STILL * a.cos()]
-}
-
 impl Lamps {
     /// Choose where this land's stand: the same each time it is come to.
     pub fn find(here: &Here) -> Lamps {
         let plan = here.plan();
         let p = &plan.places;
-        let taken = taken(&plan);
-        let clear = |q: Place, r: f64| taken.iter().all(|t| from(*t, q) > r);
+        let clear = |q: Place, r: f64| plan.clear_of_all(q, r);
+        let from = |a: Place, b: Place| (a[0] - b[0]).hypot(a[2] - b[2]);
         let mut all = Vec::new();
         let mut add = |k: usize, kind: Kind, at: Place| {
             let key = format!("shops:lamp:{}:{k}", here.land());
@@ -135,7 +100,7 @@ impl Lamps {
         if let Some(at) = best(520.0, low) {
             add(1, Kind::Moored(HIGH), at);
         }
-        if let Some(at) = swept(here) {
+        if let Some(at) = plan.current() {
             add(2, Kind::Current, at);
         }
         Lamps { all }
