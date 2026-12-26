@@ -3,6 +3,7 @@
 //! jobs in `jobs.rs`, where it all is in `places.rs`, what is seen of it in
 //! `drawn.rs`; how people look is in `src/gfx/roam/people.rs`.
 
+use super::shops::lamps::out_of_current;
 use super::{Goal, Part, Set, Sign};
 use crate::game::{Here, Way};
 use crate::gfx::roam::survey::Place;
@@ -341,7 +342,7 @@ impl Quests {
                 s.puts = all
                     .map(|at| Put {
                         afloat,
-                        ..Put::at(at)
+                        ..Put::at(out_of_current(here, at))
                     })
                     .collect();
             }

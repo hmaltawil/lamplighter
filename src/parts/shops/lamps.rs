@@ -3,7 +3,7 @@
 //! asked for; they hang there until your things are good enough, or you are.
 
 use crate::game::{Here, Way};
-use crate::gfx::roam::survey::Place;
+use crate::gfx::roam::survey::{Place, Plan};
 use crate::gfx::roam::wares;
 use crate::parts::{Set, Sign};
 use lamplighter_rules::Reward;
@@ -64,20 +64,46 @@ fn current(r: f64) -> f64 {
     CURRENT * (1.0 - off * off).max(0.0)
 }
 
+fn from(a: Place, b: Place) -> f64 {
+    (a[0] - b[0]).hypot(a[2] - b[2])
+}
+
+/// Where a lamp would be in the way of something else.
+fn taken(plan: &Plan) -> Vec<Place> {
+    (plan.beacons.iter())
+        .chain(&plan.rings)
+        .chain([&plan.start, &plan.ember])
+        .copied()
+        .chain(plan.places.market.iter().map(|s| s.at))
+        .collect()
+}
+
+/// The middle of the water where the current runs, if this land has one.
+fn swept(here: &Here) -> Option<Place> {
+    let plan = here.plan();
+    let taken = taken(&plan);
+    (plan.places.deep.iter().copied())
+        .filter(|q| taken.iter().all(|t| from(*t, *q) > 95.0))
+        .min_by(|a, b| from(*a, plan.start).total_cmp(&from(*b, plan.start)))
+}
+
+/// `at`, or the nearest place to it out of the current: for what must be
+/// reached in any boat.
+pub fn out_of_current(here: &Here, at: Place) -> Place {
+    const STILL: f64 = RUNS + 8.0;
+    let Some(mid) = swept(here).filter(|m| from(*m, at) < STILL) else {
+        return at;
+    };
+    let a = (at[0] - mid[0]).atan2(at[2] - mid[2]);
+    [mid[0] + STILL * a.sin(), at[1], mid[2] + STILL * a.cos()]
+}
+
 impl Lamps {
     /// Choose where this land's stand: the same each time it is come to.
     pub fn find(here: &Here) -> Lamps {
         let plan = here.plan();
         let p = &plan.places;
-        let from = |a: Place, b: Place| (a[0] - b[0]).hypot(a[2] - b[2]);
-        let taken: Vec<Place> = plan
-            .beacons
-            .iter()
-            .chain(&plan.rings)
-            .chain([&plan.start, &plan.ember])
-            .copied()
-            .chain(p.market.iter().map(|s| s.at))
-            .collect();
+        let taken = taken(&plan);
         let clear = |q: Place, r: f64| taken.iter().all(|t| from(*t, q) > r);
         let mut all = Vec::new();
         let mut add = |k: usize, kind: Kind, at: Place| {
@@ -109,10 +135,8 @@ impl Lamps {
         if let Some(at) = best(520.0, low) {
             add(1, Kind::Moored(HIGH), at);
         }
-        let mut deep: Vec<Place> = p.deep.iter().copied().filter(|q| clear(*q, 95.0)).collect();
-        deep.sort_by(|a, b| from(*a, plan.start).total_cmp(&from(*b, plan.start)));
-        if let Some(at) = deep.first() {
-            add(2, Kind::Current, *at);
+        if let Some(at) = swept(here) {
+            add(2, Kind::Current, at);
         }
         Lamps { all }
     }
