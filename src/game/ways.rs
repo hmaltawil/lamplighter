@@ -59,10 +59,10 @@ impl Game {
         }
         let steps = (y.stride * 2.0).floor() != (old * 2.0).floor();
         if steps && y.grounded && y.speed > 1.0 {
-            let on_road = self.road.off.abs() < 4.6;
+            let paved = self.surface() != "grass";
             self.say(if deep > 0.05 {
                 "sound:splash"
-            } else if on_road {
+            } else if paved {
                 "sound:step"
             } else {
                 "sound:grass"

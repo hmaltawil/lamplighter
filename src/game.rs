@@ -6,6 +6,7 @@ use crate::gfx::roam::character::{self as body, Boat, Cape, Dress, Moves};
 use crate::gfx::roam::math::{add, norm, scale, V3};
 use crate::gfx::roam::survey::{Place, Plan};
 use crate::gfx::roam::terrain::{Group, INSTANCE_STRIDE, OBJECTS};
+use crate::gfx::roam::ways::Ways;
 use crate::gfx::roam::{self, props, Mesh, RiderPose, Roam, MAT_MATT};
 use crate::gfx::{Detail, GpuWorld, Graphics, Quality};
 use crate::kit;
@@ -92,13 +93,17 @@ pub struct Saved {
     pub wisps: Vec<bool>,
 }
 
-/// Where the nearest road is, seen from a place.
+/// Where the nearest road is, seen from a place: the main road or a lane.
 #[derive(Clone, Copy, Default)]
 struct Road {
+    /// How far along the main road (the nearest of it, from a lane).
     d: f64,
-    /// Metres right of its middle.
+    /// Metres right of its middle, and half its width.
     off: f64,
+    half: f64,
     heading: f64,
+    /// Which lane it is, and which of its points comes before.
+    lane: Option<(usize, usize)>,
 }
 
 struct You {
@@ -207,6 +212,7 @@ pub struct Game {
     land: usize,
     route: Route,
     plan: Option<Rc<Plan>>,
+    ways: Ways,
     pub saved: Saved,
     solids: Solids,
     you: You,
@@ -302,6 +308,7 @@ impl Game {
             world,
             land,
             plan: None,
+            ways: Ways::default(),
             solids: Solids::default(),
             you: You {
                 way: Way::Foot,
@@ -410,6 +417,7 @@ impl Game {
         places.extend(plan.places.kept_clear().map(|p| (p[0], p[2])));
         places.extend(plan.dares.kept_clear().into_iter().map(|p| (p[0], p[2])));
         roam::bridge::keep_clear(places);
+        self.ways = Ways::of(&plan);
         self.plan = Some(Rc::new(plan));
     }
 

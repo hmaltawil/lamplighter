@@ -85,7 +85,7 @@ pub(super) fn lay(
 ) -> Dares {
     let mut courses = Vec::new();
     courses.extend(flight(land, beacons));
-    courses.extend(stage(route, from));
+    courses.extend(race(land, beacons[0]).or_else(|| stage(route, from)));
     let water = if afloat {
         regatta(land, beacons[2])
     } else {
@@ -109,7 +109,8 @@ fn flight(land: &Land, beacons: &[Place]) -> Option<Course> {
             let a = k as f64 / n as f64 * TAU + r;
             let q = land.on(hill[0] + r * a.sin(), hill[2] + r * a.cos());
             let apart = beacons.iter().all(|b| far(*b, q) > 26.0);
-            if apart && land.dry(q[0], q[2]) && land.steep(q[0], q[2], 5.0) < 0.8 {
+            let open = apart && land.geo.ways.outside(q[0], q[2]) > 40.0;
+            if open && land.dry(q[0], q[2]) && land.steep(q[0], q[2], 5.0) < 0.8 {
                 tops.push((q[1] - 0.025 * r, q));
             }
         }
@@ -171,7 +172,59 @@ fn heading(a: Place, b: Place) -> f64 {
     (b[0] - a[0]).atan2(b[2] - a[2])
 }
 
-/// A mail rider's stage: back along the road from where you arrive, its
+/// A mail rider's stage along the lanes between the villages.
+fn race(land: &Land, near: Place) -> Option<Course> {
+    let ways = &land.geo.ways;
+    let mut best: Option<(f64, Vec<Place>, f64)> = None;
+    // (The first three are the villages' own streets.)
+    for lane in ways.lanes.iter().skip(3) {
+        for back in [false, true] {
+            let mut points = lane.points.clone();
+            if back {
+                points.reverse();
+            }
+            let open = |p: &Place| ways.outside(p[0], p[2]) > 45.0;
+            let Some(first) = points.iter().position(open) else {
+                continue;
+            };
+            // Gates 72 m apart, till the lane or the stage ends.
+            let mut places = vec![points[first]];
+            let mut gone = 0.0;
+            let mut turned = 0.0;
+            for w in points[first..].windows(3) {
+                let ahead = heading(w[0], w[1]);
+                turned += wrap(heading(w[1], w[2]) - ahead).abs();
+                gone += far(w[0], w[1]);
+                if gone >= 72.0 * places.len() as f64 && places.len() < 15 {
+                    let k = places.len();
+                    let off = [0.5, -0.5, 0.0, 0.5, -0.4, 0.0][k % 6] * (lane.half - 0.6);
+                    let (s, c) = ahead.sin_cos();
+                    places.push([w[1][0] + off * c, w[1][1], w[1][2] - off * s]);
+                }
+            }
+            if places.len() < 9 {
+                continue;
+            }
+            let worth = places.len() as f64 + turned.min(8.0) - far(places[0], near) / 250.0;
+            if best.as_ref().is_none_or(|b| worth > b.0) {
+                best = Some((worth, places, lane.half));
+            }
+        }
+    }
+    let (_, mut places, half) = best?;
+    let start = places.remove(0);
+    let gates = gates(start, &places, half.max(2.4));
+    Some(Course {
+        by: By::Horse,
+        start,
+        heading: heading(start, places[0]),
+        // (A gallop lasts 14 seconds, and lanes bend: the rest is cantered.)
+        par: 3.0 + length(start, &gates) / 10.0,
+        gates,
+    })
+}
+
+/// The same along the main road, where there are no lanes: back along the road from where you arrive, its
 /// gates now to one side and now to the other.
 fn stage(route: &Route, from: f64) -> Option<Course> {
     let begin = from - 70.0;
@@ -326,6 +379,8 @@ fn climb(land: &Land, foot: Place, hill: Place) -> Option<Course> {
 fn arena(land: &Land, by: Place, places: &Places) -> Place {
     let bad = |q: &Place| {
         let mut bad = land.steep(q[0], q[2], 9.0) + land.steep(q[0], q[2], RING);
+        // (Villages are left in peace.)
+        bad += (90.0 - land.geo.ways.outside(q[0], q[2])).max(0.0);
         bad += 0.4 * land.geo.sample(q[0], q[2]).forest.max(0.0);
         for i in 0..10 {
             let a = i as f64 / 10.0 * TAU;
@@ -333,7 +388,8 @@ fn arena(land: &Land, by: Place, places: &Places) -> Place {
             if !land.dry(x, z) {
                 bad += 5.0;
             }
-            if land.geo.nearest(x, z).dist < 9.0 {
+            let lane = land.geo.ways.near(x, z);
+            if land.geo.nearest(x, z).dist < 9.0 || lane.is_some_and(|n| n.dist < 5.0) {
                 bad += 2.0;
             }
         }

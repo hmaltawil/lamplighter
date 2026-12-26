@@ -97,7 +97,8 @@ impl<'a> Here<'a> {
     }
     /// The middles of villages, where nothing comes out of the dark.
     pub fn havens(&self) -> Vec<Place> {
-        Vec::new()
+        let plan = self.game.plan.as_deref();
+        plan.map_or_else(Vec::new, |p| p.villages.iter().map(|v| v.at).collect())
     }
     /// Whether something stands at `p`: a tree, a wall, a house.
     pub fn blocked(&self, p: Place) -> bool {
