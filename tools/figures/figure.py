@@ -247,7 +247,7 @@ class Figure:
     """The body riding, finer than MakeHuman's, and where its parts are."""
 
     def __init__(self):
-        # (the hands closed on the hoods: `grips.py`)
+        # (the hands closed: `grips.json`)
         with open(os.path.join(H.HERE, "grips.json")) as g:
             grip = json.load(g)
         b = H.ride(H.standing(), Hand().fingers(np.array(grip["bend"])), np.array(grip["hand"]))

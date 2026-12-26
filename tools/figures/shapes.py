@@ -1,4 +1,4 @@
-"""Shapes for the bike and rider: solids from signed distance fields, turned
+"""Shapes for the horse and the lamplighter: solids from signed distance fields, turned
 and swept shapes, and flat plates with bevelled edges.
 
 Metres, `x` forward, `y` up, `z` right. A `Part` is one shape with its own
@@ -60,7 +60,7 @@ def move(x=0.0, y=0.0, z=0.0):
 
 
 def turn_z(a, c=(0.0, 0.0)):
-    """Turned by `a` about an axle across the bike, the way wheels roll."""
+    """Turned by `a` about an axle across it, the way wheels roll."""
     m = np.eye(4)
     co, si = np.cos(a), np.sin(a)
     m[:2, :2] = [[co, si], [-si, co]]
@@ -69,7 +69,7 @@ def turn_z(a, c=(0.0, 0.0)):
 
 
 def mirror_z(part):
-    """The same part on the other side of the bike, sharing its texture."""
+    """The same part on the other side, sharing its texture."""
     m = np.diag([1.0, 1.0, -1.0, 1.0])
     return m
 
@@ -370,7 +370,7 @@ def facing(p, n, tri):
 
 def lathe(name, profile, segs, paint, c=(0, 0, 0), start=0.0, sweep=TAU, crease=0.6, closed=False, faces=0, **kw):
     """An outline of (radius, offset to the right) turned about an axle
-    across the bike, `sweep` radians on from `start` (0 at the top, growing
+    across, `sweep` radians on from `start` (0 at the top, growing
     forward). Creased where the outline turns more than `crease` radians.
     It faces away from the axle, whichever way the outline is given; or,
     with `faces` 1 or -1, to the outside of an outline running rightwards,

@@ -1,13 +1,13 @@
-# The rider and the race bike
+# The lamplighter and the horse
 
 What `src/gfx/figure.rs` reads and draws. Made by the scripts in
 `tools/figures` (nothing here is edited by hand):
 
-- `bike.*` by `tools/figures/bike.py`: our own design, modelled and painted
-  from nothing.
-- `rider.*` by `tools/figures/rider.py`: MakeHuman's body, face, hands and
-  skin (see below), shaped as a lean racer and bent into the riding pose;
-  the suit, helmet, glasses, shoes, socks and gloves are our own.
+- `horse.*` by `tools/figures/horse.py`: our own design, modelled and
+  painted from nothing.
+- `rider.*` by `tools/figures/lamplighter.py`: MakeHuman's body, face, hands
+  and skin (see below) in clothes of our own. The travellers on the roads
+  and everyone in the villages are the same figure in other colours.
 
 Each is five files:
 
@@ -26,7 +26,7 @@ See `tools/figures/README.md`.
 
 ## Licence
 
-The bike and the clothes are VeloForge's own, with the rest of its code.
+The horse and the clothes are the game's own, with the rest of its code.
 
 The body, its skeleton and skin weights are MakeHuman's, from commit
 `a8bc2d54ff0ac92e78ff71431b1023eda42bf482` of
@@ -35,5 +35,6 @@ Universal by the project in September 2020 (`LICENSE.md`, section C, and
 `LICENSE.ASSETS.md`). The skin, brows and fine relief come from MakeHuman's
 "Skins 02" pack (`skins02_cc0.zip`,
 https://static.makehumancommunity.org/assets/assetpacks/skins02.html), CC0
-as well; `human.py` checks the zip's SHA-256. No attribution is required;
+as well; they are kept here as VeloForge's rider wore them
+(`tools/figures/skin-colour.jpg`, `skin.npz`). No attribution is required;
 this note records where they come from.

@@ -45,7 +45,7 @@ TARGETS = {
     "macrodetails/universal-male-young-averagemuscle-minweight": _am * _mw,
     "macrodetails/universal-male-young-maxmuscle-averageweight": _xm * _aw,
     "macrodetails/universal-male-young-maxmuscle-minweight": _xm * _mw,
-    # A road cyclist's build: long in the back, slim in the waist and hips.
+    # A lean build: long in the back, slim in the waist and hips.
     "torso/torso-scale-vert-incr": 0.5,
     "measure/measure-waist-circ-decr": 0.5,
     "measure/measure-hips-circ-decr": 0.35,
@@ -287,7 +287,7 @@ def turn_about(o, axis, a):
 
 
 def close_hands(b, fingers):
-    """The fingers closed as `fingers` moves the right hand's (`grips.py`),
+    """The fingers closed as `fingers` moves the right hand's (`grips.json`),
     and the left's the same way, still on the standing body."""
     mirror = np.diag([1.0, 1, -1, 1])
     mats = np.concatenate([[np.eye(4)] * BONES, fingers, mirror @ fingers @ mirror])

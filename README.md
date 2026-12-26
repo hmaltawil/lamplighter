@@ -51,10 +51,13 @@ How the game fits together, its numbers and its look: [DESIGN.md](DESIGN.md).
 - `rules/`: money, what is carried, works and ranks, with their tests
   (`cargo test -p lamplighter-rules`)
 - `src/solid.rs`: what stands in the way, made from the models themselves
+- `src/horse.rs`, `src/outfit.rs`: the coats a horse can have, and the sets
+  of clothes there are to wear
 - `src/lands.rs`: the six lands, their routes and notes
 - `src/lib.rs`: what the page calls
 - `src/gfx/roam/`: the game's part of the 3D world: `character.rs` (the
-  lamplighter's poses, cape, hat, glider and boat), `props.rs` (beacons,
+  lamplighter's poses, dress, cape, hat, glider and boat), `horse.rs` (how
+  the horse moves), `props.rs` (beacons,
   flames, rings), `survey.rs` (where a land's beacons stand, worked out from
   the land; and the map), `bridge.rs` (land built in a web worker and handed
   over)

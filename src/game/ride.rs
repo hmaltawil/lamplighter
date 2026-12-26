@@ -11,6 +11,8 @@ const BESIDE: f64 = 3.4;
 /// How far ahead of its rider the horse's chest is: what is in the way stops
 /// that.
 const CHEST: f64 = 0.75;
+/// How tall a rider is on its back: it stops at a roof lower than this.
+const ASTRIDE: f64 = 2.45;
 /// Water it stands in, and water too deep for it.
 const WADES: f64 = 0.3;
 const DEEP: f64 = 0.8;
@@ -151,9 +153,9 @@ impl Game {
         let was = y.at;
         let front = [was[0] + s * ahead, was[1], was[2] + c * ahead];
         // (Turned into something as it stands, it is let out again.)
-        let room = !self.solids.stop(front, 0.42, 1.7);
+        let room = !self.solids.stop(front, 0.42, ASTRIDE);
         let start = if room { front } else { was };
-        let (to, hit) = self.slide(start, by, 0.42, 1.7);
+        let (to, hit) = self.slide(start, by, 0.42, ASTRIDE);
         self.you.at[0] += to[0] - start[0];
         self.you.at[2] += to[2] - start[2];
         // It takes what is low enough in its stride.
