@@ -190,6 +190,17 @@ pub struct Game {
     slowed: f64,
     shoved: [f64; 2],
     shown_time: Option<f64>,
+    /// The same, for the dares: beacons that will not light yet, whether the
+    /// dark is back over a lit land, light thrown somewhere, a view from
+    /// further off, and the part whose goal comes before the others'.
+    kept_dark: [bool; 6],
+    benighted: bool,
+    thrown: Option<Place>,
+    far_view: bool,
+    pressing: Option<&'static str>,
+    /// Whether [Q] is held down, and where the lantern was last drawn.
+    using: bool,
+    lantern: Place,
     /// Whether the parts know of the land they are in.
     arrived: bool,
     world: GpuWorld,
@@ -352,6 +363,13 @@ impl Game {
             slowed: 1.0,
             shoved: [0.0; 2],
             shown_time: None,
+            kept_dark: [false; 6],
+            benighted: false,
+            thrown: None,
+            far_view: false,
+            pressing: None,
+            using: false,
+            lantern: [p.x, p.ele + 1.0, p.z],
             arrived: false,
         }
     }
@@ -390,6 +408,7 @@ impl Game {
             }
         }
         places.extend(plan.places.kept_clear().map(|p| (p[0], p[2])));
+        places.extend(plan.dares.kept_clear().into_iter().map(|p| (p[0], p[2])));
         roam::bridge::keep_clear(places);
         self.plan = Some(Rc::new(plan));
     }
@@ -491,6 +510,11 @@ impl Game {
             Way::Glide => (8.6 + 0.08 * going, 2.1),
             Way::Boat => (8.2, 1.9),
         };
+        let (back, up) = if self.far_view {
+            (back + 2.6, up + 0.5)
+        } else {
+            (back, up)
+        };
         self.eye_up = ease(self.eye_up, y.at[1] + up, 14.0, dt);
         if (self.eye_up - y.at[1] - up).abs() > 3.0 {
             self.eye_up = y.at[1] + up;
@@ -549,6 +573,10 @@ impl Game {
                 5.0
             };
             let here = far(p, b) < reach && (p[1] - b[1]).abs() < 7.0;
+            if here && self.kept_dark[k] && *trial != Trial::Courier {
+                prompt = Some("Too dark to light: there are shades about".into());
+                continue;
+            }
             match trial {
                 Trial::Courier => {
                     if self.carrying.is_some() && far(p, b) < 9.0 && (p[1] - b[1]).abs() < 9.0 {
@@ -683,6 +711,15 @@ impl Game {
     fn hour_now(&self) -> TimeOfDay {
         if self.turned >= 1.0 {
             self.hour
+        } else {
+            self.hour_due()
+        }
+    }
+
+    /// The hour it is to be: night again while the dark is back.
+    fn hour_due(&self) -> TimeOfDay {
+        if self.benighted {
+            TimeOfDay::Night
         } else {
             hour_for(self.lit())
         }
@@ -890,6 +927,8 @@ impl Game {
         self.offered = prompt;
         self.tool = None;
         (self.held, self.slowed, self.shown_time) = (false, 1.0, None);
+        (self.kept_dark, self.thrown, self.far_view) = ([false; 6], None, false);
+        (self.pressing, self.using) = (None, wish.tool);
         // (What the beacons take up is not also for a part.)
         let act = [
             wish.act && !was.act && self.offered.is_none(),
@@ -901,7 +940,9 @@ impl Game {
         }
         self.with_parts(dt, act, |p, here| p.step(here));
         self.pass_on(0);
+        let n = self.events.len();
         self.keep_light(dt);
+        self.pass_on(n);
     }
 
     /// Let every part hear what has happened from event `from` on, and what
@@ -1027,11 +1068,12 @@ impl Game {
         }
         self.pose(dt);
         let (near, walker, rider, light) = self.figures(from, dt);
+        self.lantern = light;
         let (loose, people) = self.set_out(dt);
         self.pass_by(dt);
 
         // The sky turns from one hour to the next.
-        let now = hour_for(self.lit());
+        let now = self.hour_due();
         if self.turned < 1.0 {
             self.turned += dt / TURNING;
             if self.turned >= 1.0 {
@@ -1255,7 +1297,9 @@ impl Game {
         };
         let goal = self.goal();
         for (k, b) in plan.beacons.iter().enumerate() {
-            let on = if self.saved.lit[k] { 1.0 } else { 0.0 };
+            // (While the dark is back, none of them burns.)
+            let lit = self.saved.lit[k];
+            let on = if lit && !self.benighted { 1.0 } else { 0.0 };
             self.burning[k] = ease32(self.burning[k], on, 1.1, dt);
             let away = far(p, *b);
             let afloat = k == 2 && plan.afloat;
@@ -1267,7 +1311,7 @@ impl Game {
             if away < 1500.0 {
                 props::beacon(&mut m, rel(*b, foot), self.burning[k], afloat, t);
             }
-            if on == 0.0 && away > 25.0 {
+            if !lit && away > 25.0 {
                 let strength = if goal == Some(k) { 1.0 } else { 0.35 };
                 props::shaft(&mut m, rel(*b, foot), t, strength);
             }
@@ -1354,6 +1398,9 @@ impl Game {
     }
 
     fn nearest_fire(&self) -> [f64; 3] {
+        if let Some(at) = self.thrown {
+            return at;
+        }
         let mut best = (f64::MAX, [0.0, -1.0e6, 0.0]);
         if let Some(plan) = &self.plan {
             let burning = plan
@@ -1382,8 +1429,9 @@ impl Game {
         let mut says = serde_json::Map::new();
         if self.plan.is_some() {
             self.with_parts(0.0, [false; 2], |p, here| {
-                if on.is_none() {
-                    on = p.goal(here);
+                let first = here.pressing() == Some(p.id());
+                if on.is_none() || first {
+                    on = p.goal(here).or(on.take());
                 }
                 signs.extend(p.signs(here));
                 let v = p.tell(here);

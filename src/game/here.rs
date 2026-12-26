@@ -95,6 +95,10 @@ impl<'a> Here<'a> {
     pub fn grounded(&self, p: Place) -> Place {
         [p[0], self.ground(p[0], p[2]).unwrap_or(p[1]), p[2]]
     }
+    /// The middles of villages, where nothing comes out of the dark.
+    pub fn havens(&self) -> Vec<Place> {
+        Vec::new()
+    }
     /// Whether something stands at `p`: a tree, a wall, a house.
     pub fn blocked(&self, p: Place) -> bool {
         self.game.solids.stop(p, 0.4, 1.7)
@@ -129,6 +133,11 @@ impl<'a> Here<'a> {
         }
         self.game.tool = Some(label.into());
         self.act[1]
+    }
+
+    /// Whether [Q] is held down.
+    pub fn using(&self) -> bool {
+        self.game.using
     }
 
     // --- the pack ---
@@ -202,6 +211,92 @@ impl<'a> Here<'a> {
             y.aloft = 0.0;
         }
     }
+    /// How they move: metres a second east, up and north.
+    pub fn velocity(&self) -> [f64; 3] {
+        let y = &self.game.you;
+        match y.way {
+            Way::Horse => {
+                let (s, c) = y.heading.sin_cos();
+                [s * y.speed, y.v[1], c * y.speed]
+            }
+            _ => y.v,
+        }
+    }
+    /// Stood at `at` facing `heading`, at rest, by whichever way they are
+    /// to go on: a boat is put on the water, a glider hung in the air.
+    pub fn set_off(&mut self, way: Way, at: Place, heading: f64) {
+        let g = &mut *self.game;
+        let y = &mut g.you;
+        (y.way, y.at, y.heading) = (way, at, heading);
+        (y.v, y.speed, y.turning) = ([0.0; 3], 0.0, 0.0);
+        (y.grounded, y.aloft) = (way != Way::Glide, 0.0);
+        y.gusts = g.stats.get(Stat::Gusts);
+        g.view = [heading, -0.14];
+        g.let_be = 9.0;
+    }
+    /// Quicker by `v` (m/s) the way they are going.
+    pub fn spur(&mut self, v: f64) {
+        let y = &mut self.game.you;
+        if y.way == Way::Foot {
+            let k = 1.0 + v / y.v[0].hypot(y.v[2]).max(4.0);
+            (y.v[0], y.v[2]) = (y.v[0] * k, y.v[2] * k);
+        } else {
+            y.speed += v;
+        }
+    }
+    /// On foot, turned the way the player looks, the lantern held out.
+    pub fn hold_out(&mut self) {
+        let turn = wrap(self.game.view[0] - self.game.you.heading);
+        let y = &mut self.game.you;
+        if y.way == Way::Foot {
+            y.heading += turn * (1.0 - (-14.0 * self.dt).exp());
+            y.reach = y.reach.max(0.75);
+        }
+    }
+
+    // --- the dark; the first four last a frame ---
+
+    /// Beacon `k` will not light just now.
+    pub fn keep_dark(&mut self, k: usize) {
+        self.game.kept_dark[k] = true;
+    }
+    /// Light thrown over the land from `at`, as from a great fire.
+    pub fn throw_light(&mut self, at: Place) {
+        self.game.thrown = Some(at);
+    }
+    /// The view from further off, for something large.
+    pub fn stand_back(&mut self) {
+        self.game.far_view = true;
+    }
+    /// This part's goal comes before the others', and they had best not
+    /// offer anything: see `pressing`.
+    pub fn press(&mut self, part: &'static str) {
+        self.game.pressing = Some(part);
+    }
+    pub fn pressing(&self) -> Option<&'static str> {
+        self.game.pressing
+    }
+    /// Night over the whole land, its beacons out, or its own hour again.
+    pub fn benight(&mut self, on: bool) {
+        let g = &mut *self.game;
+        if g.benighted != on {
+            g.hour = g.hour_due();
+            g.benighted = on;
+            g.turned = 0.0;
+        }
+    }
+    /// Lanterns let go into the sky, as when a land is lit.
+    pub fn rejoice(&mut self) {
+        self.game.freed = Some(self.game.clock);
+    }
+    /// Where the lantern hangs, and how far up the player looks.
+    pub fn lantern(&self) -> Place {
+        self.game.lantern
+    }
+    pub fn looking_up(&self) -> f64 {
+        self.game.view[1]
+    }
+
     pub fn gust(&mut self, n: f64) {
         self.game.you.gusts += n;
     }

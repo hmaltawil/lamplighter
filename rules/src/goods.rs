@@ -182,7 +182,57 @@ pub const COMMON: &[Item] = &[
 pub const SHOPS: &[Item] = &[];
 pub const QUESTS: &[Item] = &[];
 pub const FINDS: &[Item] = &[];
-pub const DARES: &[Item] = &[];
+pub const DARES: &[Item] = &[
+    keepsake(
+        "murkstraw",
+        "Straw from Old Murk",
+        "It went back to being a hat. This was left over.",
+        0,
+    ),
+    keepsake(
+        "clapper",
+        "Clapper of the Drowned Bell",
+        "It says nothing now, and seems the happier for it.",
+        1,
+    ),
+    keepsake(
+        "hornring",
+        "Ring from the Lost Herder's horn",
+        "One for every winter it was out looking.",
+        2,
+    ),
+    keepsake(
+        "falselight",
+        "The Wrecker's glass",
+        "Green, and cold. Good for looking at the sun through.",
+        3,
+    ),
+    keepsake(
+        "mothwing",
+        "Scrap of the Paper Moth",
+        "Somebody had written on it, once: come home before dark.",
+        4,
+    ),
+    keepsake(
+        "nightthread",
+        "Thread of the Long Night",
+        "Black, until you hold it up. Then there are stars in it.",
+        5,
+    ),
+];
+
+/// Left by the great ones: not for selling.
+const fn keepsake(id: &'static str, name: &'static str, says: &'static str, land: usize) -> Item {
+    Item {
+        id,
+        name,
+        says,
+        sort: Sort::Curio,
+        worth: 0,
+        land: Some(land),
+        rare: 2,
+    }
+}
 
 pub fn all() -> impl Iterator<Item = &'static Item> {
     COMMON

@@ -1,1 +1,39 @@
 /* Challenges, and what comes out in the dark */
+#dares-dim { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, #0b102900 42%, #0b1029e6 100%); transition: opacity .5s; }
+.dares-danger #dares-dim { opacity: .4; }
+.dares-met #dares-dim { opacity: .6; }
+#dares-dim.dares-hurt { animation: dares-hurt .7s ease-out; }
+@keyframes dares-hurt { from { opacity: 1; } }
+/* (While something is after it, the light is shown where the eyes are.) */
+.dares-danger #light { opacity: 0; }
+#dares-glow { position: absolute; left: 50%; bottom: calc(var(--b) + 34px); translate: -50% 0; width: 190px; height: 9px; border-radius: 5px; background: #0b102999; box-shadow: 0 0 0 1px #0b102966, 0 0 18px #ff8c2840; opacity: 0; transition: opacity .5s; overflow: hidden; }
+#dares-glow.dares-on { opacity: 1; }
+#dares-glow i { display: block; height: 100%; width: calc(var(--f, 1) * 100%); background: linear-gradient(90deg, var(--ember), var(--flame)); transition: width .15s; }
+#dares-glow.dares-low { box-shadow: 0 0 0 2px #ffb4a0; }
+#dares-run { position: absolute; top: calc(var(--t) + 54px); left: 50%; translate: -50% 0; text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#dares-run b { display: block; font-weight: 500; font-size: 2rem; line-height: 1.05; }
+#dares-run span { font-size: 1rem; margin: 0 .45em; }
+#dares-run .dares-gold { color: #ffc65c; }
+#dares-run .dares-silver { color: #d5e0ea; }
+#dares-run .dares-bronze { color: #eba274; }
+#dares-count { position: absolute; left: 50%; top: 34%; translate: -50% 0; font-size: clamp(4rem, 13vw, 8rem); line-height: 1; font-weight: 500; }
+#dares-count.dares-beat { animation: dares-beat .8s ease-out; }
+@keyframes dares-beat { from { opacity: 0; transform: scale(1.35); } 25% { opacity: 1; transform: none; } }
+#dares-great { position: absolute; top: calc(var(--t) + 52px); left: 50%; translate: -50% 0; width: min(480px, 46vw); text-align: center; }
+#dares-great b { font-weight: 500; font-size: 1.35rem; }
+#dares-great i { --cuts: linear-gradient(90deg, #0000 33%, #0b1029 33% 33.6%, #0000 33.6% 66.4%, #0b1029 66.4% 67%, #0000 67%); display: block; height: 9px; margin-top: .3rem; border-radius: 5px; box-shadow: 0 0 0 1px #a8d8ef66; background: var(--cuts), linear-gradient(var(--cold), var(--cold)) 0 0 / calc(var(--f, 1) * 100%) 100% no-repeat, #0b1029a6; }
+#dares-great.dares-torn i { background: var(--cuts), linear-gradient(var(--flame), var(--flame)) 0 0 / calc(var(--f, 1) * 100%) 100% no-repeat, #0b1029a6; box-shadow: 0 0 0 2px var(--flame); }
+.dares-met #banner { top: 30%; }
+.fingers #dares-glow { bottom: calc(var(--b) + 20px); width: 150px; }
+#dares .dares-list { margin-bottom: 1.8rem; }
+#dares .dares-list > li { display: flex; gap: 1rem; align-items: flex-start; padding-top: .8rem; }
+#dares .dares-list ul { list-style: none; padding: 0; margin-top: .3rem; font-size: .95rem; font-variant-numeric: tabular-nums; }
+#dares .dares-list ul li { border: 0; padding: 0; }
+#dares .dares-had { opacity: .72; }
+#dares .dares-medal { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 2px dashed #1c214580; }
+#dares .dares-medal.dares-bronze { background: #a5592c; border: 4px double var(--paper); }
+#dares .dares-medal.dares-silver { background: #8b96a3; border: 4px double var(--paper); }
+#dares .dares-medal.dares-gold { background: #d6951f; border: 4px double var(--paper); }
+#dares h2 + p { margin-top: .3rem; max-width: 62ch; }
+#dares p + h2 { margin-top: 1.3rem; }
+@media (max-width: 760px) { #dares-run, #dares-great { top: calc(var(--t) + 118px); } }

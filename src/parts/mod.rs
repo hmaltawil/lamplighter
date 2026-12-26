@@ -9,7 +9,7 @@ use crate::gfx::roam::{Mesh, Someone};
 use crate::kit::Worn;
 use serde_json::Value;
 
-mod dares;
+pub mod dares;
 mod finds;
 mod quests;
 mod shops;

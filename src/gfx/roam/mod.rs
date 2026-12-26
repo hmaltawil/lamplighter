@@ -4,6 +4,8 @@
 
 pub mod bridge;
 pub mod character;
+pub mod courses;
+pub mod gloom;
 pub mod props;
 pub mod survey;
 
