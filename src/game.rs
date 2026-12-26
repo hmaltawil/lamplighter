@@ -6,6 +6,7 @@ use crate::gfx::roam::character::{self as body, Boat, Cape, Moves};
 use crate::gfx::roam::math::{add, norm, scale, V3};
 use crate::gfx::roam::survey::{Place, Plan};
 use crate::gfx::roam::terrain::{Group, INSTANCE_STRIDE, OBJECTS};
+use crate::gfx::roam::wares::{self, Looks};
 use crate::gfx::roam::{self, props, Mesh, RiderPose, Roam, MAT_MATT};
 use crate::gfx::{Detail, GpuWorld, Graphics, Quality};
 use crate::kit;
@@ -185,6 +186,9 @@ pub struct Game {
     near_note: Option<(usize, f64)>,
     frames: u64,
     pub detail: Detail,
+    /// What they wear and carry, as drawn.
+    pub looks: Looks,
+    pub wagon: Option<([f64; 3], f64, usize)>,
     /// Whether the player holds the camera's look at a set angle (pictures).
     pub posed: Option<[f64; 5]>,
 }
@@ -292,6 +296,8 @@ impl Game {
                 graphics: Quality::High.graphics(),
                 render_scale: 1.0,
             },
+            looks: Looks::default(),
+            wagon: None,
             posed: None,
             saved,
             route,
@@ -1306,6 +1312,9 @@ impl Game {
             sky_to: clear(now),
             turned: (t * t * (3.0 - 2.0 * t)) as f32,
         };
+        let flame = &wares::FLAMES[self.looks.flame];
+        let reach = wares::REACH[usize::from(self.looks.lantern)];
+        roam::set_lantern(flame.falls, reach);
         let scene = Scene {
             route: &self.route,
             riders: self.others.clone(),
@@ -1415,9 +1424,9 @@ impl Game {
             self.cape.step(&j, by, wind, time, dt as f32);
             self.cape.paint(&mut m);
             body::tunic(&mut m, &j);
-            body::hat(&mut m, &j);
+            body::hat(&mut m, &j, &self.looks, time);
             let hook = j.bike.at(0.62, 0.86, 0.0);
-            let light = body::lantern(&mut m, hook, [0.0; 3], bright);
+            let light = body::lantern(&mut m, hook, [0.0; 3], bright, &self.looks, time);
             return (m.v, None, Some(pose), place(light));
         }
         let moves = Moves {
@@ -1441,22 +1450,23 @@ impl Game {
         if y.sit > 0.02 {
             let mut f = body::frame(heading, y.lean + 0.03 * (time * 1.1).sin());
             f.pos = [0.0, -0.05, 0.0];
+            self.boat.fit(&self.looks);
             self.boat.paint(&mut m, &f);
         }
         if y.glide > 0.04 {
-            body::glider(&mut m, heading, y.lean, y.dive, y.glide, time);
+            body::glider(&mut m, &moves, &self.looks);
         }
         let swing = scale([y.v[0] as f32, 0.0, -y.v[2] as f32], -0.035);
         let hook = body::lantern_hook(&j, &moves);
         let light = if y.sit > 0.5 {
             body::frame(heading, y.lean).at(2.33, 1.3, 0.0)
         } else {
-            body::lantern(&mut m, hook, swing, bright)
+            body::lantern(&mut m, hook, swing, bright, &self.looks, time)
         };
         self.cape.step(&j, by, wind, time, dt as f32);
         self.cape.paint(&mut m);
         body::tunic(&mut m, &j);
-        body::hat(&mut m, &j);
+        body::hat(&mut m, &j, &self.looks, time);
         (m.v, Some(j), None, place(light))
     }
 
@@ -1540,6 +1550,10 @@ impl Game {
                 };
                 props::wisp(&mut m, at, k as f32 * 1.7, t, props::WISP);
             }
+        }
+        if let Some((at, turn, trade)) = self.wagon {
+            let w = wares::wagon(trade);
+            roam::turned(&w.v, rel(at, at[1]), turn as f32, &mut m.v);
         }
         // Lanterns let go over a land that is lit again.
         if let Some(since) = self.freed {

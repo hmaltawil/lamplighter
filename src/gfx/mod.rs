@@ -6185,6 +6185,12 @@ impl GlState {
             ] {
                 p.f1(gl, name, v);
             }
+            #[cfg(target_arch = "wasm32")]
+            {
+                let (colour, reach) = roam::lantern_light();
+                p.v3(gl, "u_lantern_col", colour);
+                p.f1(gl, "u_lantern_reach", reach);
+            }
             if f.world == World::Otherworld {
                 p.v3(gl, "u_rider", f.rider);
                 p.v3(gl, "u_pulse", f.pulse);

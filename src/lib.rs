@@ -171,6 +171,22 @@ impl Play {
         told
     }
 
+    /// For looking at things while building the game.
+    pub fn dress(&mut self, k: &[u32], wagon: Option<Vec<f64>>) {
+        let v = |i: usize| k.get(i).copied().unwrap_or(0);
+        self.game.looks = gfx::roam::wares::Looks {
+            cape: v(0) as usize,
+            hat: v(1) as usize,
+            flame: v(2) as usize,
+            sail: v(3) as usize,
+            lantern: v(4) as u8,
+            glider: v(5) as u8,
+            boat: v(6) as u8,
+            boots: v(7) as u8,
+        };
+        self.game.wagon = wagon.map(|w| ([w[0], w[1], w[2]], w[3], w[4] as usize));
+    }
+
     /// Bring the view round behind the figure.
     pub fn behind(&mut self) {
         self.game.behind();

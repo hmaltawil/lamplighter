@@ -1,0 +1,1084 @@
+//! What the traders sell, as it looks: dyes for the cape, hats, flames,
+//! sails for the glider, what is fitted to the boat; and the traders'
+//! wagon itself.
+
+use super::super::mesh::{
+    Joints, Mesh, MAT_BOARDS, MAT_FABRIC, MAT_GLOSS, MAT_LAMP, MAT_MATT, MAT_WINDOW,
+};
+use super::math::*;
+use std::f32::consts::{PI, TAU};
+
+/// What the lamplighter wears and carries, each a number in its own list
+/// below, and how far each thing they own has been bettered (0 to 3).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Looks {
+    pub cape: usize,
+    pub hat: usize,
+    pub flame: usize,
+    pub sail: usize,
+    pub lantern: u8,
+    pub glider: u8,
+    pub boat: u8,
+    pub boots: u8,
+}
+
+/// A cape's cloth, its hem and collar, and its lining; and whether it has
+/// stars in it.
+pub struct Dye {
+    pub cloth: V3,
+    pub trim: V3,
+    pub lining: V3,
+    pub stars: bool,
+}
+
+const fn dye(cloth: V3, trim: V3, lining: V3) -> Dye {
+    Dye {
+        cloth,
+        trim,
+        lining,
+        stars: false,
+    }
+}
+
+/// Saffron, moss, lake, snow, harbour, blossom, nightfall.
+pub const DYES: [Dye; 7] = [
+    dye([0.80, 0.27, 0.035], [0.86, 0.56, 0.12], [0.32, 0.08, 0.05]),
+    dye([0.16, 0.25, 0.06], [0.62, 0.50, 0.22], [0.26, 0.15, 0.05]),
+    dye([0.02, 0.26, 0.27], [0.66, 0.34, 0.14], [0.03, 0.08, 0.12]),
+    dye([0.66, 0.68, 0.70], [0.10, 0.24, 0.46], [0.30, 0.34, 0.42]),
+    dye([0.03, 0.08, 0.27], [0.80, 0.76, 0.64], [0.45, 0.07, 0.05]),
+    dye([0.78, 0.29, 0.38], [0.86, 0.72, 0.56], [0.36, 0.05, 0.14]),
+    Dye {
+        cloth: [0.060, 0.032, 0.17],
+        trim: [0.42, 0.34, 0.74],
+        lining: [0.02, 0.10, 0.17],
+        stars: true,
+    },
+];
+
+/// The light of a lantern's flame, as it burns and as it falls on things.
+pub struct Flame {
+    pub burns: V3,
+    pub falls: V3,
+}
+
+/// Ember, honey, jade, moonlight, rose, violet.
+pub const FLAMES: [Flame; 6] = [
+    Flame {
+        burns: [1.0, 0.52, 0.13],
+        falls: [1.5, 0.85, 0.36],
+    },
+    Flame {
+        burns: [1.0, 0.74, 0.26],
+        falls: [1.5, 1.08, 0.42],
+    },
+    Flame {
+        burns: [0.24, 0.95, 0.42],
+        falls: [0.55, 1.45, 0.72],
+    },
+    Flame {
+        burns: [0.38, 0.74, 1.0],
+        falls: [0.66, 1.05, 1.62],
+    },
+    Flame {
+        burns: [1.0, 0.36, 0.48],
+        falls: [1.6, 0.68, 0.82],
+    },
+    Flame {
+        burns: [0.64, 0.36, 1.0],
+        falls: [1.06, 0.70, 1.72],
+    },
+];
+
+/// How far the lantern's light falls (m), by how far it has been bettered.
+pub const REACH: [f32; 4] = [16.0, 22.0, 30.0, 40.0];
+
+/// How many kinds of sail and hat there are.
+pub const SAILS: usize = 6;
+pub const HATS: usize = 7;
+
+const SAFFRON: V3 = [0.80, 0.27, 0.035];
+const CREAM: V3 = [0.78, 0.68, 0.48];
+const GILT: V3 = [0.86, 0.56, 0.12];
+const NAVY: V3 = [0.025, 0.07, 0.22];
+const RED: V3 = [0.62, 0.07, 0.04];
+
+/// The colour of a glider's sail `u` across (-1 to 1) and `v` from its
+/// front edge to its back.
+pub fn sail_colour(kind: usize, u: f32, v: f32) -> V3 {
+    let strip = ((u + 1.0) * 7.0).floor();
+    let mid = u.abs() < 0.145;
+    match kind {
+        // Saffron, in strips.
+        0 if mid => CREAM,
+        0 if (strip as i32) % 4 == 1 => GILT,
+        0 => SAFFRON,
+        // Swallow: dark over the back, a red throat, pale at the edge.
+        1 if mid && v < 0.4 => RED,
+        1 if v > 0.78 => CREAM,
+        1 => scale(NAVY, 1.0 + 0.5 * (1.0 - u.abs())),
+        // Meadow: greens, with a daisy chain across.
+        2 if (v - 0.5).abs() < 0.11 => [0.80, 0.74, 0.42],
+        2 if (strip as i32) % 2 == 0 => [0.12, 0.30, 0.06],
+        2 => [0.20, 0.42, 0.10],
+        // Koi: white, with red clouds.
+        3 => {
+            let k = (u * 7.3 + 1.1).sin() * (v * 5.1 + u * 3.0).cos()
+                + 0.55 * (u * 13.0 - v * 7.0).sin();
+            if k > 0.42 {
+                [0.72, 0.10, 0.035]
+            } else {
+                [0.80, 0.76, 0.68]
+            }
+        }
+        // First light: rose at the middle to gold at the tips.
+        4 => {
+            let t = (u.abs() * 0.8 + v * 0.35).min(1.0);
+            lerp([0.74, 0.18, 0.30], [0.95, 0.62, 0.18], t)
+        }
+        // Aurora: green to violet, in curtains.
+        _ => {
+            let t = 0.5 + 0.5 * (u * 5.0 + v * 2.4).sin();
+            lerp([0.05, 0.50, 0.36], [0.30, 0.10, 0.58], t)
+        }
+    }
+}
+
+fn ribbon(m: &mut Mesh, line: &[V3], wide: V3, col: impl Fn(f32) -> V3) {
+    let n = line.len() - 1;
+    for k in 0..n {
+        let w = |k: usize| scale(wide, 1.0 - 0.75 * k as f32 / n as f32);
+        let (a, b) = (line[k], line[k + 1]);
+        let q = [
+            sub(a, w(k)),
+            add(a, w(k)),
+            add(b, w(k + 1)),
+            sub(b, w(k + 1)),
+        ];
+        let c = col(k as f32 / n as f32);
+        m.quad(q[0], q[1], q[2], q[3], c);
+        let down = norm(cross(sub(q[1], q[0]), sub(q[3], q[0])));
+        let q = q.map(|p| add(p, scale(down, -0.006)));
+        m.quad(q[3], q[2], q[1], q[0], scale(c, 0.8));
+    }
+}
+
+/// A streamer behind the glider from `from`, `back` along the wind.
+pub fn streamer(m: &mut Mesh, from: V3, back: V3, up: V3, right: V3, long: f32, t: f32, c: V3) {
+    let line: [V3; 9] = std::array::from_fn(|k| {
+        let s = k as f32 / 8.0;
+        let wave = 0.22 * s * (t * 8.0 - s * 7.5 + from[0]).sin();
+        let fall = -0.25 * s * s;
+        add(from, add(scale(back, long * s), scale(up, wave + fall)))
+    });
+    ribbon(m, &line, scale(right, 0.07), |s| scale(c, 1.0 - 0.35 * s));
+}
+
+// --- hats ------------------------------------------------------------------
+
+/// A shape turned about the head's own upright: rings of (up, radius,
+/// colour), each strip in the colour of its upper ring.
+fn turned(m: &mut Mesh, j: &Joints, rings: &[(f32, f32, V3)], n: usize, tip: f32) {
+    let [f, u, r] = j.head_axes;
+    let at = |up: f32, radius: f32, k: usize| {
+        let a = k as f32 / n as f32 * TAU;
+        // (`tip` pushes it back or forward, further the higher it is.)
+        let c = add(j.head, add(scale(u, up), scale(f, -0.012 + tip * up)));
+        add(
+            c,
+            add(scale(f, a.cos() * radius), scale(r, a.sin() * radius)),
+        )
+    };
+    for w in rings.windows(2) {
+        let ((y0, r0, _), (y1, r1, c)) = (w[0], w[1]);
+        for k in 0..n {
+            let (a, b) = (at(y0, r0, k), at(y0, r0, k + 1));
+            let (d, e) = (at(y1, r1, k), at(y1, r1, k + 1));
+            m.tri(a, e, b, c);
+            m.tri(a, d, e, c);
+        }
+    }
+}
+
+/// The underside of a brim, from its rim in to the head.
+fn under(m: &mut Mesh, j: &Joints, rim: (f32, f32), inner: (f32, f32), n: usize, c: V3) {
+    let [f, u, r] = j.head_axes;
+    let at = |(up, radius): (f32, f32), k: usize| {
+        let a = k as f32 / n as f32 * TAU;
+        let c = add(j.head, add(scale(u, up - 0.007), scale(f, -0.012)));
+        add(
+            c,
+            add(scale(f, a.cos() * radius), scale(r, a.sin() * radius)),
+        )
+    };
+    for k in 0..n {
+        m.quad(
+            at(rim, k),
+            at(rim, k + 1),
+            at(inner, k + 1),
+            at(inner, k),
+            c,
+        );
+    }
+}
+
+/// The hats a trader has besides the lamplighter's own straw one (which is
+/// kind 0, and `character::hat`'s).
+pub fn hat(m: &mut Mesh, j: &Joints, kind: usize, t: f32) {
+    let [f, u, r] = j.head_axes;
+    let at = |x: f32, y: f32, z: f32| add(j.head, add(scale(f, x), add(scale(u, y), scale(r, z))));
+    m.mat = MAT_MATT;
+    match kind {
+        // The miller's felt: green, a band, and a feather.
+        1 => {
+            let felt = [0.085, 0.15, 0.05];
+            turned(
+                m,
+                j,
+                &[
+                    (0.060, 0.225, felt),
+                    (0.072, 0.222, felt),
+                    (0.062, 0.135, scale(felt, 1.15)),
+                    (0.100, 0.130, [0.42, 0.20, 0.06]),
+                    (0.190, 0.112, felt),
+                    (0.225, 0.075, scale(felt, 1.2)),
+                    (0.215, 0.004, scale(felt, 1.1)),
+                ],
+                20,
+                -0.10,
+            );
+            under(m, j, (0.060, 0.225), (0.055, 0.10), 20, scale(felt, 0.6));
+            let line: [V3; 6] = std::array::from_fn(|k| {
+                let s = k as f32 / 5.0;
+                at(
+                    0.03 - 0.20 * s,
+                    0.09 + 0.22 * s - 0.05 * s * s,
+                    0.128 + 0.015 * s,
+                )
+            });
+            ribbon(m, &line, scale(f, 0.022), |s| {
+                if s > 0.7 {
+                    [0.62, 0.10, 0.05]
+                } else {
+                    [0.74, 0.68, 0.52]
+                }
+            });
+        }
+        // Mountain wool: a knitted cap, its bobble, and flaps for the ears.
+        2 => {
+            let wool = [0.60, 0.57, 0.50];
+            let band = [0.50, 0.07, 0.05];
+            turned(
+                m,
+                j,
+                &[
+                    (0.020, 0.108, band),
+                    (0.022, 0.132, band),
+                    (0.062, 0.136, band),
+                    (0.080, 0.130, wool),
+                    (0.110, 0.126, [0.08, 0.16, 0.30]),
+                    (0.130, 0.120, wool),
+                    (0.180, 0.088, wool),
+                    (0.212, 0.004, wool),
+                ],
+                18,
+                -0.05,
+            );
+            m.ellipsoid_in(at(-0.02, 0.235, 0.0), [f, u, r], [0.047; 3], 6, 9, wool);
+            for s in [-1.0f32, 1.0] {
+                m.ellipsoid_in(
+                    at(-0.01, -0.03, 0.105 * s),
+                    [f, u, r],
+                    [0.052, 0.075, 0.018],
+                    6,
+                    8,
+                    band,
+                );
+                m.tube(
+                    at(-0.005, -0.09, 0.105 * s),
+                    at(0.03, -0.23, 0.10 * s),
+                    0.008,
+                    0.006,
+                    4,
+                    wool,
+                );
+            }
+        }
+        // The harbour's oilskin: a sou'wester, long at the back.
+        3 => {
+            let oil = [0.72, 0.46, 0.05];
+            const N: usize = 20;
+            let brim = |k: usize, y: f32| {
+                let a = k as f32 / N as f32 * TAU;
+                let back = (0.5 - 0.5 * a.cos()).powi(2);
+                let radius = 0.172 + 0.115 * back;
+                at(
+                    -0.012 + a.cos() * radius,
+                    y - 0.095 * back + 0.02 * a.cos().max(0.0),
+                    a.sin() * (0.178 + 0.01 * back),
+                )
+            };
+            let ring = |k: usize, y: f32, radius: f32| {
+                let a = k as f32 / N as f32 * TAU;
+                at(-0.012 + a.cos() * radius, y, a.sin() * radius)
+            };
+            m.mat = MAT_GLOSS;
+            for k in 0..N {
+                let (a, b) = (brim(k, 0.035), brim(k + 1, 0.035));
+                let (c, d) = (ring(k + 1, 0.07, 0.133), ring(k, 0.07, 0.133));
+                m.quad(a, d, c, b, oil);
+                m.quad(
+                    brim(k + 1, 0.027),
+                    ring(k + 1, 0.06, 0.12),
+                    ring(k, 0.06, 0.12),
+                    brim(k, 0.027),
+                    scale(oil, 0.45),
+                );
+            }
+            turned(
+                m,
+                j,
+                &[
+                    (0.070, 0.133, oil),
+                    (0.135, 0.120, oil),
+                    (0.185, 0.082, scale(oil, 1.08)),
+                    (0.205, 0.004, scale(oil, 1.1)),
+                ],
+                12,
+                -0.04,
+            );
+        }
+        // A crown of blossom.
+        4 => {
+            const N: usize = 13;
+            m.torus(
+                at(-0.012, 0.072, 0.0),
+                u,
+                0.122,
+                0.012,
+                20,
+                5,
+                [0.09, 0.15, 0.04],
+            );
+            for k in 0..N {
+                let a = k as f32 / N as f32 * TAU;
+                let y = 0.075 + 0.012 * (k as f32 * 2.4).sin();
+                let (s, c) = a.sin_cos();
+                let mid = at(-0.012 + c * 0.128, y, s * 0.128);
+                let out = norm(add(scale(f, c), add(scale(r, s), scale(u, 0.55))));
+                let side = norm(cross(out, u));
+                let top = cross(side, out);
+                let big = 0.034 + 0.012 * (k as f32 * 1.7).cos();
+                let pink = lerp([0.86, 0.42, 0.52], [0.90, 0.74, 0.74], (k % 3) as f32 / 2.0);
+                for p in 0..5 {
+                    let b = p as f32 / 5.0 * TAU + k as f32;
+                    let dir = |b: f32| add(scale(side, b.cos()), scale(top, b.sin()));
+                    let tip = add(mid, add(scale(dir(b), big), scale(out, 0.012)));
+                    let l = add(mid, scale(dir(b - 0.5), big * 0.72));
+                    let q = add(mid, scale(dir(b + 0.5), big * 0.72));
+                    m.tri(mid, l, tip, pink);
+                    m.tri(mid, tip, q, scale(pink, 0.93));
+                    m.tri(mid, tip, l, scale(pink, 0.6));
+                    m.tri(mid, q, tip, scale(pink, 0.6));
+                }
+                m.ellipsoid_in(
+                    add(mid, scale(out, 0.01)),
+                    [f, u, r],
+                    [0.009; 3],
+                    4,
+                    5,
+                    GILT,
+                );
+            }
+        }
+        // A fox's mask, pushed up on the brow, and a hood behind it.
+        5 => {
+            let hood = [0.16, 0.05, 0.03];
+            turned(
+                m,
+                j,
+                &[
+                    (0.045, 0.126, hood),
+                    (0.115, 0.128, hood),
+                    (0.170, 0.094, hood),
+                    (0.200, 0.004, hood),
+                ],
+                16,
+                -0.12,
+            );
+            let white = [0.80, 0.76, 0.68];
+            let mask = |y: f32, z: f32| {
+                let round = 0.145 - 1.6 * z * z;
+                at(
+                    round + 0.03 * (0.10 - (y - 0.10).abs()).max(0.0),
+                    y + 0.012,
+                    z,
+                )
+            };
+            let nose = at(0.205, 0.052, 0.0);
+            let rim = [
+                mask(0.175, 0.0),
+                mask(0.165, 0.055),
+                mask(0.115, 0.082),
+                mask(0.060, 0.050),
+                mask(0.035, 0.0),
+                mask(0.060, -0.050),
+                mask(0.115, -0.082),
+                mask(0.165, -0.055),
+            ];
+            for k in 0..8 {
+                let (a, b) = (rim[k], rim[(k + 1) % 8]);
+                m.tri(nose, b, a, scale(white, 1.0 - 0.04 * (k % 3) as f32));
+                m.tri(nose, a, b, scale(white, 0.5));
+            }
+            for s in [-1.0f32, 1.0] {
+                let (a, b) = (mask(0.150, 0.030 * s), mask(0.125, 0.082 * s));
+                let tip = at(0.10, 0.268, 0.075 * s);
+                let back = at(0.075, 0.150, 0.060 * s);
+                for (p, q, w) in [(a, b, tip), (b, back, tip), (back, a, tip)] {
+                    m.tri(p, q, w, white);
+                    m.tri(p, w, q, RED);
+                }
+                // Eyes and whisker marks, painted.
+                let e = |x: f32, y: f32| at(0.178 + x, y, 0.036 * s);
+                m.tube(
+                    e(-0.012, 0.128),
+                    e(0.004, 0.105),
+                    0.004,
+                    0.009,
+                    4,
+                    [0.03; 3],
+                );
+                m.tube(
+                    at(0.168, 0.078, 0.036 * s),
+                    at(0.142, 0.078, 0.062 * s),
+                    0.005,
+                    0.002,
+                    4,
+                    RED,
+                );
+            }
+            m.ellipsoid_in(nose, [f, u, r], [0.010; 3], 4, 6, [0.03; 3]);
+        }
+        // Stars that go round, with nothing holding them.
+        6 => {
+            m.torus(
+                at(-0.012, 0.085, 0.0),
+                u,
+                0.118,
+                0.007,
+                22,
+                5,
+                [0.30, 0.26, 0.44],
+            );
+            m.mat = MAT_LAMP;
+            for k in 0..7 {
+                let a = k as f32 / 7.0 * TAU + t * 0.5;
+                let y = 0.155 + 0.018 * (t * 1.3 + k as f32 * 1.9).sin();
+                let mid = at(-0.012 + 0.150 * a.cos(), y, 0.150 * a.sin());
+                let big = 0.020 + 0.008 * (k % 2) as f32;
+                let c = lerp([0.50, 0.75, 1.0], [0.85, 0.6, 1.0], (k % 3) as f32 / 2.0);
+                star(m, mid, big, [f, u, r], c);
+            }
+            m.mat = MAT_MATT;
+        }
+        _ => {}
+    }
+    m.mat = MAT_MATT;
+}
+
+/// A star of six points.
+fn star(m: &mut Mesh, p: V3, r: f32, axes: [V3; 3], c: V3) {
+    let ends: [V3; 6] =
+        std::array::from_fn(|k| scale(axes[k / 2], if k % 2 == 0 { r } else { -r }));
+    let thin = 0.3;
+    for k in 0..6 {
+        let tip = add(p, scale(ends[k], 1.5));
+        let others: Vec<V3> = [(k / 2 + 1) % 3, (k / 2 + 2) % 3]
+            .iter()
+            .flat_map(|a| [scale(axes[*a], r * thin), scale(axes[*a], -r * thin)])
+            .collect();
+        let round = [others[0], others[2], others[1], others[3]];
+        for i in 0..4 {
+            let (a, b) = (add(p, round[i]), add(p, round[(i + 1) % 4]));
+            m.tri(a, b, tip, c);
+            m.tri(b, a, tip, c);
+        }
+    }
+}
+
+// --- the lantern -----------------------------------------------------------
+
+/// What a bettered lantern has besides: a hood of glass, a crown, and last
+/// a ring of sparks that go round it. `at` is a place down from its hook.
+pub fn lantern_fittings(m: &mut Mesh, at: impl Fn(f32) -> V3, level: u8, burns: V3, t: f32) {
+    let up = [0.0, 1.0, 0.0];
+    let brass = [0.50, 0.31, 0.08];
+    if level >= 1 {
+        m.mat = MAT_GLOSS;
+        m.torus(at(0.15), up, 0.092, 0.010, 14, 5, brass);
+        m.torus(at(0.315), up, 0.090, 0.010, 14, 5, brass);
+    }
+    if level >= 2 {
+        m.mat = MAT_GLOSS;
+        for k in 0..6 {
+            let a = k as f32 / 6.0 * TAU;
+            let o = [a.cos() * 0.095, 0.0, a.sin() * 0.095];
+            let out = [a.cos() * 0.145, 0.0, a.sin() * 0.145];
+            m.tube(
+                add(at(0.15), o),
+                add(at(0.075), out),
+                0.010,
+                0.002,
+                4,
+                brass,
+            );
+        }
+    }
+    if level >= 3 {
+        m.mat = MAT_LAMP;
+        for k in 0..5 {
+            let a = k as f32 / 5.0 * TAU + t * 1.6;
+            let p = add(
+                at(0.235),
+                [0.20 * a.cos(), 0.05 * (a * 2.0 + t).sin(), 0.20 * a.sin()],
+            );
+            star(
+                m,
+                p,
+                0.016,
+                [[1.0, 0.0, 0.0], up, [0.0, 0.0, 1.0]],
+                scale(burns, 0.9),
+            );
+        }
+    }
+    m.mat = MAT_MATT;
+}
+
+// --- the boat --------------------------------------------------------------
+
+/// What is fitted to the boat: copper along her hull, then a mast and a
+/// sail, then a kite's rig and lights along it. In the boat's own terms:
+/// x forward, y up, z right.
+pub fn boat_fittings(level: u8, sail: usize) -> Mesh {
+    let mut m = Mesh::default();
+    let wood = [0.2, 0.1, 0.045];
+    if level >= 1 {
+        m.mat = MAT_GLOSS;
+        let copper = [0.52, 0.20, 0.09];
+        for s in [-1.0f32, 1.0] {
+            let side = |t: f32| {
+                let wide = if t < 0.0 {
+                    1.0 - 0.38 * t * t
+                } else {
+                    (1.0 - t.powf(2.3)).max(0.02)
+                };
+                let h = 0.42 * (1.0 + 0.45 * t.max(0.0).powi(2) + 0.12 * t * t);
+                [2.3 * t, h * 0.72, s * (0.72 * wide * 0.93 + 0.02)]
+            };
+            for k in 0..12 {
+                let t = |k: usize| -1.0 + 2.0 * k as f32 / 12.0;
+                m.tube(side(t(k)), side(t(k + 1)), 0.035, 0.035, 5, copper);
+            }
+        }
+    }
+    if level >= 2 {
+        m.mat = MAT_MATT;
+        let tall = if level >= 3 { 5.2 } else { 4.3 };
+        m.tube([0.75, 0.1, 0.0], [0.75, tall, 0.0], 0.05, 0.03, 7, wood);
+        m.tube([0.75, 1.55, 0.0], [-1.75, 1.6, 0.45], 0.035, 0.028, 6, wood);
+        // The sail, in the glider's own cloth.
+        let p = |i: usize, k: usize| {
+            let (u, v) = (i as f32 / 6.0, k as f32 / 8.0);
+            let foot = lerp([0.70, 1.62, 0.0], [-1.72, 1.66, 0.45], u);
+            let head = [0.72, tall - 0.12, 0.0];
+            let q = lerp(foot, head, v);
+            let belly = 0.42 * (PI * u).sin() * (1.0 - v) * (0.5 + v);
+            add(q, [0.0, 0.0, belly])
+        };
+        m.mat = MAT_FABRIC;
+        for i in 0..6 {
+            for k in 0..8 {
+                let q = [p(i, k), p(i + 1, k), p(i + 1, k + 1), p(i, k + 1)];
+                let c = sail_colour(
+                    sail,
+                    (i as f32 + 0.5) / 6.0 * 1.6 - 0.6,
+                    (k as f32 + 0.5) / 8.0,
+                );
+                m.quad(q[0], q[1], q[2], q[3], c);
+                let q = q.map(|a| add(a, [0.0, 0.0, 0.012]));
+                m.quad(q[3], q[2], q[1], q[0], c);
+            }
+        }
+        m.mat = MAT_MATT;
+    }
+    if level >= 3 {
+        // Lights up the forestay.
+        let (a, b) = ([0.75, 5.1, 0.0], [2.0, 1.5, 0.0]);
+        m.tube(a, b, 0.008, 0.008, 3, wood);
+        for k in 1..6 {
+            let q = lerp(a, b, k as f32 / 6.0);
+            m.mat = MAT_LAMP;
+            m.ellipsoid_in(
+                add(q, [0.0, -0.10, 0.0]),
+                [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                [0.055, 0.075, 0.055],
+                5,
+                7,
+                [1.0, 0.50, 0.14],
+            );
+            m.mat = MAT_MATT;
+        }
+    }
+    m
+}
+
+// --- the traders' wagon ----------------------------------------------------
+
+/// The wagon, its side let down as a counter towards +z, facing the road:
+/// about 5 m long. `trade` is the land's own (its colours, and what hangs
+/// from the eaves).
+pub fn wagon(trade: usize) -> Mesh {
+    let mut m = Mesh::default();
+    let wood = [0.22, 0.105, 0.045];
+    let dark = [0.12, 0.055, 0.028];
+    let body = [
+        [0.10, 0.20, 0.07],
+        [0.02, 0.17, 0.19],
+        [0.36, 0.06, 0.04],
+        [0.04, 0.10, 0.26],
+        [0.45, 0.10, 0.12],
+        [0.12, 0.07, 0.28],
+    ][trade % 6];
+    let trim = [0.70, 0.46, 0.13];
+    let (long, deep) = (2.15f32, 1.0f32);
+    let (floor, eaves) = (0.95f32, 2.85f32);
+
+    // Wheels, their spokes and hubs.
+    for x in [-1.35f32, 1.35] {
+        for z in [-deep - 0.10, deep + 0.10] {
+            let c = [x, 0.58, z];
+            m.mat = MAT_MATT;
+            m.torus(c, [0.0, 0.0, 1.0], 0.56, 0.055, 22, 6, dark);
+            m.torus(c, [0.0, 0.0, 1.0], 0.47, 0.022, 22, 4, trim);
+            for k in 0..8 {
+                let a = k as f32 / 8.0 * TAU;
+                m.tube(
+                    c,
+                    add(c, [a.cos() * 0.54, a.sin() * 0.54, 0.0]),
+                    0.035,
+                    0.026,
+                    5,
+                    trim,
+                );
+            }
+            m.ellipsoid_in(
+                c,
+                [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                [0.11, 0.11, 0.10],
+                6,
+                9,
+                wood,
+            );
+        }
+        m.tube([x, 0.58, -deep], [x, 0.58, deep], 0.05, 0.05, 6, dark);
+    }
+    // The bed, and the shafts resting on the ground ahead.
+    m.mat = MAT_BOARDS;
+    m.cuboid([-long, floor - 0.16, -deep], [long, floor, deep], wood);
+    m.mat = MAT_MATT;
+    for z in [-0.45f32, 0.45] {
+        m.tube(
+            [long, floor - 0.08, z],
+            [long + 1.75, 0.10, z * 0.85],
+            0.045,
+            0.035,
+            6,
+            wood,
+        );
+    }
+    // Back and ends, boarded; the front open above the counter.
+    m.mat = MAT_BOARDS;
+    m.cuboid([-long, floor, -deep], [long, eaves, -deep + 0.07], body);
+    for s in [-1.0f32, 1.0] {
+        let x = s * long;
+        let (a, b) = (x.min(x - s * 0.07), x.max(x - s * 0.07));
+        m.cuboid([a, floor, -deep], [b, eaves, deep], body);
+        m.mat = MAT_WINDOW;
+        let out = x + s * 0.012;
+        m.cuboid(
+            [out.min(x), 1.75, -0.32],
+            [out.max(x), 2.35, 0.32],
+            [0.95, 0.58, 0.22],
+        );
+        m.mat = MAT_MATT;
+        for (lo, hi) in [
+            ([1.69, -0.38], [1.75, 0.38]),
+            ([2.35, -0.38], [2.41, 0.38]),
+            ([1.69, -0.38], [2.41, -0.32]),
+            ([1.69, 0.32], [2.41, 0.38]),
+            ([1.75, -0.02], [2.35, 0.02]),
+        ] {
+            let far = x + s * 0.03;
+            m.cuboid([far.min(x), lo[0], lo[1]], [far.max(x), hi[0], hi[1]], trim);
+        }
+        m.mat = MAT_BOARDS;
+    }
+    m.cuboid([-long, floor, deep - 0.07], [long, 1.55, deep], body);
+    m.mat = MAT_MATT;
+    // Corner posts and rails, gilt.
+    for x in [-long, long] {
+        for z in [-deep, deep] {
+            m.tube(
+                [x, floor - 0.1, z],
+                [x, eaves + 0.05, z],
+                0.055,
+                0.055,
+                7,
+                trim,
+            );
+        }
+    }
+    for z in [-deep, deep] {
+        m.tube([-long, eaves, z], [long, eaves, z], 0.045, 0.045, 6, trim);
+        m.tube([-long, floor, z], [long, floor, z], 0.035, 0.035, 6, trim);
+    }
+    // The counter, on its brackets, and what is laid out on it.
+    m.mat = MAT_BOARDS;
+    m.cuboid(
+        [-long + 0.12, 1.53, deep - 0.05],
+        [long - 0.12, 1.59, deep + 0.62],
+        [0.36, 0.20, 0.09],
+    );
+    m.mat = MAT_MATT;
+    for x in [-1.6f32, 0.0, 1.6] {
+        m.tube(
+            [x, 1.12, deep],
+            [x, 1.52, deep + 0.5],
+            0.028,
+            0.028,
+            5,
+            wood,
+        );
+    }
+    goods(&mut m, trade, 1.59, deep + 0.28);
+    // Shelves of jars behind, lit from within.
+    let ids = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    for (y, n) in [(1.85f32, 9), (2.32, 8)] {
+        m.cuboid([-1.9, y - 0.03, -deep + 0.08], [1.9, y, -deep + 0.36], wood);
+        for k in 0..n {
+            let x = -1.7 + 3.4 * k as f32 / (n - 1) as f32;
+            let h = 0.10 + 0.03 * ((k * 7 + n) % 3) as f32;
+            let glow = FLAMES[(k * 5 + trade + n) % 6].burns;
+            m.mat = MAT_LAMP;
+            m.ellipsoid_in(
+                [x, y + h, -deep + 0.22],
+                ids,
+                [0.075, h, 0.075],
+                6,
+                8,
+                scale(glow, 0.55),
+            );
+            m.mat = MAT_MATT;
+            m.tube(
+                [x, y + 2.0 * h - 0.03, -deep + 0.22],
+                [x, y + 2.0 * h + 0.03, -deep + 0.22],
+                0.05,
+                0.05,
+                6,
+                dark,
+            );
+        }
+    }
+    // A bowed canvas roof, striped, and its awning over the counter.
+    m.mat = MAT_FABRIC;
+    let n = 14;
+    let bow = |k: usize| {
+        let a = PI * k as f32 / n as f32;
+        [eaves + 0.72 * a.sin(), -(deep + 0.16) * a.cos()]
+    };
+    let strips = 12;
+    for i in 0..strips {
+        let x = |i: usize| -long - 0.14 + (2.0 * long + 0.28) * i as f32 / strips as f32;
+        let c = if i % 2 == 0 { scale(body, 1.9) } else { CREAM };
+        for k in 0..n {
+            let ([y0, z0], [y1, z1]) = (bow(k), bow(k + 1));
+            let q = [
+                [x(i), y0, z0],
+                [x(i), y1, z1],
+                [x(i + 1), y1, z1],
+                [x(i + 1), y0, z0],
+            ];
+            m.quad(q[0], q[1], q[2], q[3], c);
+            let q = q.map(|p| [p[0], p[1] - 0.014, p[2] * 0.985]);
+            m.quad(q[3], q[2], q[1], q[0], scale(c, 0.7));
+        }
+        // The awning, its hem cut in scallops.
+        let (y0, z0) = (eaves - 0.02, deep + 0.10);
+        let (y1, z1) = (2.50, deep + 1.15);
+        let q = [
+            [x(i), y0, z0],
+            [x(i), y1, z1],
+            [x(i + 1), y1, z1],
+            [x(i + 1), y0, z0],
+        ];
+        m.quad(q[0], q[1], q[2], q[3], c);
+        let low = q.map(|p| [p[0], p[1] - 0.014, p[2]]);
+        m.quad(low[3], low[2], low[1], low[0], scale(c, 0.7));
+        let mid = (x(i) + x(i + 1)) / 2.0;
+        for (a, b) in [(x(i), mid), (mid, x(i + 1))] {
+            let drop =
+                |x: f32| y1 - 0.10 - 0.09 * (1.0 - ((x - mid) / (mid - q[0][0])).powi(2)).max(0.0);
+            let p = [[a, y1, z1], [a, drop(a), z1], [b, drop(b), z1], [b, y1, z1]];
+            m.quad(p[0], p[1], p[2], p[3], c);
+            let p = p.map(|v| [v[0], v[1], v[2] - 0.012]);
+            m.quad(p[3], p[2], p[1], p[0], scale(c, 0.7));
+        }
+    }
+    // The ends of the roof.
+    for s in [-1.0f32, 1.0] {
+        let x = s * (long + 0.02);
+        m.mat = MAT_BOARDS;
+        for k in 0..n {
+            let ([y0, z0], [y1, z1]) = (bow(k), bow(k + 1));
+            let mid = [x, eaves - 0.05, 0.0];
+            let (a, b) = ([x, y0, z0 * 0.98], [x, y1, z1 * 0.98]);
+            if s > 0.0 {
+                m.tri(mid, a, b, body);
+            } else {
+                m.tri(mid, b, a, body);
+            }
+        }
+    }
+    m.mat = MAT_MATT;
+    for x in [-long + 0.2, long - 0.2] {
+        m.tube(
+            [x, 1.0, deep + 1.12],
+            [x, 2.52, deep + 1.12],
+            0.028,
+            0.028,
+            6,
+            wood,
+        );
+        m.tube(
+            [x, -0.6, deep + 1.12],
+            [x, 1.0, deep + 1.12],
+            0.028,
+            0.028,
+            6,
+            wood,
+        );
+    }
+    // Lanterns along the awning, and one on a tall crook to be seen from
+    // far down the road.
+    for k in 0..5 {
+        let x = -1.7 + 3.4 * k as f32 / 4.0;
+        hung(&mut m, [x, 2.38, deep + 1.05], 0.10, FLAMES[0].burns);
+    }
+    m.tube(
+        [-long - 0.25, -0.6, deep + 0.5],
+        [-long - 0.25, 4.6, deep + 0.5],
+        0.05,
+        0.035,
+        7,
+        wood,
+    );
+    m.tube(
+        [-long - 0.25, 4.6, deep + 0.5],
+        [-long - 0.25, 4.85, deep + 0.95],
+        0.035,
+        0.028,
+        6,
+        wood,
+    );
+    m.tube(
+        [-long - 0.25, 4.85, deep + 0.95],
+        [-long - 0.25, 4.7, deep + 1.3],
+        0.028,
+        0.022,
+        6,
+        wood,
+    );
+    hung(
+        &mut m,
+        [-long - 0.25, 4.62, deep + 1.3],
+        0.24,
+        FLAMES[0].burns,
+    );
+    m
+}
+
+/// A paper lantern hung from `p`.
+fn hung(m: &mut Mesh, p: V3, r: f32, glow: V3) {
+    let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let c = [p[0], p[1] - 1.5 * r, p[2]];
+    let black = [0.03, 0.022, 0.018];
+    m.mat = MAT_LAMP;
+    m.ellipsoid_in(c, axes, [r, r * 1.15, r], 7, 10, scale(glow, 0.85));
+    m.mat = MAT_MATT;
+    m.tube(p, [p[0], c[1] + r, p[2]], 0.012, 0.012, 4, black);
+    for s in [-1.0f32, 1.0] {
+        let y = c[1] + s * r * 1.08;
+        m.tube(
+            [c[0], y - 0.05 * r, c[2]],
+            [c[0], y + 0.2 * r, c[2]],
+            r * 0.5,
+            r * 0.5,
+            8,
+            black,
+        );
+    }
+}
+
+/// What lies on the counter: each land's own trade.
+fn goods(m: &mut Mesh, trade: usize, y: f32, z: f32) {
+    let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let brass = [0.46, 0.27, 0.07];
+    // Bolts of dyed cloth, at one end of every counter.
+    for (k, d) in [(0usize, trade + 1), (1, trade + 3), (2, trade + 5)] {
+        let c = DYES[d % 7].cloth;
+        let (x, up) = ([-1.75, -1.53, -1.64][k], [0.08, 0.08, 0.22][k]);
+        m.mat = MAT_FABRIC;
+        m.tube(
+            [x, y + up, z - 0.24],
+            [x, y + up, z + 0.24],
+            0.08,
+            0.08,
+            10,
+            c,
+        );
+        for s in [-1.0f32, 1.0] {
+            m.disc(
+                [x, y + up, z + 0.24 * s],
+                0.08,
+                [0.0, 0.0, s],
+                10,
+                scale(c, 0.8),
+            );
+        }
+    }
+    m.mat = MAT_MATT;
+    match trade % 6 {
+        // Horseshoes and a saddler's straps; the boatwright's rope and
+        // blocks; the sailmaker's needles and reels; lamps; hats; and a
+        // stone that has not made its mind up.
+        0 => {
+            for k in 0..3 {
+                let c = [-0.7 + 0.45 * k as f32, y + 0.025, z];
+                for i in 0..9 {
+                    let a = |i: usize| 0.7 + 4.9 * i as f32 / 9.0;
+                    let p = |i: usize| add(c, [a(i).sin() * 0.11, 0.0, a(i).cos() * 0.13]);
+                    m.tube(p(i), p(i + 1), 0.022, 0.022, 5, [0.20, 0.20, 0.22]);
+                }
+            }
+        }
+        1 => {
+            for k in 0..4 {
+                m.torus(
+                    [-0.6, y + 0.03 + 0.045 * k as f32, z],
+                    [0.0, 1.0, 0.0],
+                    0.19 - 0.012 * k as f32,
+                    0.028,
+                    16,
+                    5,
+                    [0.52, 0.40, 0.22],
+                );
+            }
+            for x in [0.1f32, 0.4] {
+                m.ellipsoid_in(
+                    [x, y + 0.09, z],
+                    axes,
+                    [0.09, 0.09, 0.05],
+                    6,
+                    10,
+                    [0.30, 0.15, 0.06],
+                );
+            }
+        }
+        2 => {
+            for k in 0..5 {
+                let x = -0.8 + 0.28 * k as f32;
+                m.tube([x, y, z], [x, y + 0.17, z], 0.055, 0.055, 9, DYES[k].cloth);
+                m.tube(
+                    [x, y + 0.17, z],
+                    [x, y + 0.20, z],
+                    0.075,
+                    0.075,
+                    9,
+                    [0.40, 0.24, 0.11],
+                );
+            }
+        }
+        3 => {
+            for k in 0..3 {
+                let x = -0.75 + 0.5 * k as f32;
+                m.mat = MAT_GLOSS;
+                m.tube([x, y, z], [x, y + 0.06, z], 0.10, 0.08, 9, brass);
+                m.tube([x, y + 0.24, z], [x, y + 0.32, z], 0.09, 0.02, 9, brass);
+                m.mat = MAT_LAMP;
+                m.ellipsoid_in(
+                    [x, y + 0.15, z],
+                    axes,
+                    [0.05, 0.09, 0.05],
+                    6,
+                    8,
+                    scale(FLAMES[k * 2 % 6].burns, 0.8),
+                );
+                m.mat = MAT_MATT;
+            }
+        }
+        4 => {
+            for k in 0..3 {
+                let x = -0.75 + 0.5 * k as f32;
+                let c = [[0.56, 0.40, 0.17], [0.085, 0.15, 0.05], [0.45, 0.10, 0.12]][k];
+                m.tube([x, y, z], [x, y + 0.05, z], 0.21, 0.13, 14, c);
+                m.tube(
+                    [x, y + 0.05, z],
+                    [x, y + 0.17, z],
+                    0.11,
+                    0.06,
+                    12,
+                    scale(c, 1.1),
+                );
+                m.disc([x, y + 0.17, z], 0.06, [0.0, 1.0, 0.0], 12, c);
+            }
+        }
+        _ => {
+            m.mat = MAT_LAMP;
+            for (x, h) in [(-0.8f32, 0.16f32), (-0.5, 0.26), (-0.2, 0.12), (0.1, 0.20)] {
+                m.tube(
+                    [x, y, z],
+                    [x + 0.03, y + h, z],
+                    0.06,
+                    0.004,
+                    5,
+                    [0.22, 0.40, 0.70],
+                );
+            }
+            m.mat = MAT_MATT;
+        }
+    }
+    // Scales, for weighing coins.
+    m.mat = MAT_GLOSS;
+    m.tube([1.15, y, z], [1.15, y + 0.42, z], 0.02, 0.014, 6, brass);
+    m.tube(
+        [0.85, y + 0.40, z],
+        [1.45, y + 0.36, z],
+        0.011,
+        0.011,
+        5,
+        brass,
+    );
+    for (x, h) in [(0.85f32, 0.40f32), (1.45, 0.36)] {
+        m.tube([x, y + h, z], [x, y + h - 0.24, z], 0.004, 0.004, 3, brass);
+        m.tube(
+            [x, y + h - 0.27, z],
+            [x, y + h - 0.24, z],
+            0.03,
+            0.10,
+            10,
+            brass,
+        );
+    }
+    m.mat = MAT_MATT;
+}

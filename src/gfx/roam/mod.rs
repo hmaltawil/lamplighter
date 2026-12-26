@@ -6,6 +6,7 @@ pub mod bridge;
 pub mod character;
 pub mod props;
 pub mod survey;
+pub mod wares;
 
 pub(crate) use super::math;
 pub use super::mesh::{Frame, Joints, Mesh, RiderPose, MAT_GLOSS, MAT_LAMP, MAT_MATT};
@@ -63,6 +64,20 @@ fn moved(from: &[f32], by: V3, to: &mut Vec<f32>) {
     for v in from.chunks_exact(mesh::VERTEX_STRIDE) {
         to.extend_from_slice(&[v[0] + by[0], v[1] + by[1], v[2] + by[2]]);
         to.extend_from_slice(&v[3..]);
+    }
+}
+
+/// Add triangles turned to face `heading` (their own +z towards it) and
+/// moved to `at`.
+pub fn turned(from: &[f32], at: V3, heading: f32, to: &mut Vec<f32>) {
+    let (s, c) = heading.sin_cos();
+    // (+z goes to (s, 0, -c), +x to its left's other side.)
+    let turn = |x: f32, z: f32| [-c * x + s * z, -s * x - c * z];
+    to.reserve(from.len());
+    for v in from.chunks_exact(mesh::VERTEX_STRIDE) {
+        let ([x, z], [nx, nz]) = (turn(v[0], v[2]), turn(v[3], v[5]));
+        to.extend_from_slice(&[x + at[0], v[1] + at[1], z + at[2], nx, v[4], nz]);
+        to.extend_from_slice(&v[6..]);
     }
 }
 
@@ -137,7 +152,9 @@ pub(super) fn by_lantern(source: &str) -> String {
         return source.to_string();
     };
     let to = from + source[from..].find("\n}\n").expect("the end of lamp_light") + 3;
-    let ours = "vec3 glow_from(vec3 at, vec3 p, vec3 n, float reach, vec3 col) {
+    let ours = "uniform vec3 u_lantern_col;
+uniform float u_lantern_reach;
+vec3 glow_from(vec3 at, vec3 p, vec3 n, float reach, vec3 col) {
     vec3 l = at - p;
     float d2 = dot(l, l);
     float near = max(1.0 - d2 / (reach * reach), 0.0);
@@ -146,11 +163,25 @@ pub(super) fn by_lantern(source: &str) -> String {
 }
 vec3 lamp_light(vec3 p, vec3 n) {
     if (u_lamp <= 0.0) return vec3(0.0);
-    return u_lamp * (glow_from(u_lamp_pos, p, n, 16.0, vec3(1.5, 0.85, 0.36))
+    return u_lamp * (glow_from(u_lamp_pos, p, n, u_lantern_reach, u_lantern_col)
                    + glow_from(u_lamp_dir, p, n, 70.0, vec3(5.0, 2.4, 0.85)));
 }
 ";
     format!("{}{ours}{}", &source[..from], &source[to..])
+}
+
+thread_local! {
+    /// The colour of the lantern's light, and how far it falls (m).
+    static LANTERN: std::cell::Cell<(V3, f32)> =
+        const { std::cell::Cell::new(([1.5, 0.85, 0.36], 16.0)) };
+}
+
+pub fn set_lantern(colour: V3, reach: f32) {
+    LANTERN.set((colour, reach));
+}
+
+pub(super) fn lantern_light() -> (V3, f32) {
+    LANTERN.get()
 }
 
 /// The light part of the way from one hour's to another's.
