@@ -583,7 +583,8 @@ fn hold(m: &mut Mesh, j: &Joints, held: Held, time: f32) {
     match held {
         Held::Nothing => {}
         Held::Lantern => {
-            character::lantern(m, g, [0.02 * (time * 1.2).sin(), 0.0, 0.0], 0.8);
+            let sway = [0.02 * (time * 1.2).sin(), 0.0, 0.0];
+            character::lantern(m, g, sway, 0.8, &character::Dress::default());
         }
         Held::Broom => {
             let (foot, _) = stick(m, g[1] - 0.28, 0.55, 0.014);

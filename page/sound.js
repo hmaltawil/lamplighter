@@ -61,6 +61,11 @@ const Sound = (() => {
     land: t => { hush(t, 0.14, 0.24, 600, 220); tone(90, t, 0.12, 0.25, { slide: 50 }); },
     sail: t => { hush(t, 0.35, 0.3, 500, 1400, 0.7, 0.05); hush(t + 0.05, 0.08, 0.4, 260, 200); },
     gust: t => hush(t, 1.2, 0.5, 350, 1700, 0.9, 0.18),
+    bought: t => { [9, 11, 12].forEach((k, i) => bell(hz(note(k)), t + i * 0.07, 0.07)); hush(t, 0.12, 0.08, 1800, 900); },
+    better: t => {
+      for (const d of [0, 0.24]) { tone(1240, t + d, 0.5, 0.09, { type: "triangle" }); hush(t + d, 0.05, 0.22, 2600, 1200); }
+      [4, 6, 9].forEach((k, i) => bell(hz(note(k)), t + 0.5 + i * 0.12, 0.11));
+    },
     leap: t => { hush(t, 0.22, 0.12, 420, 1100, 0.7, 0.05); tone(80, t, 0.1, 0.16, { slide: 45 }); },
     mount: t => { creak(t, 0.05); creak(t + 0.17, 0.035); hush(t + 0.08, 0.12, 0.12, 420, 200); },
     snort: t => { for (let i = 0; i < 9; i++) hush(t + i * 0.042, 0.05, 0.11 * Math.sin((i + 1) / 10 * Math.PI), r(520, 700), 320, 0.9); },

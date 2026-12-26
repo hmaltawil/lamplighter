@@ -15,6 +15,18 @@ pub struct Here<'a> {
     act: [bool; 2],
 }
 
+/// The figure as it is shown to someone trying things on.
+#[derive(Clone, Copy, Debug)]
+pub struct Show {
+    /// Which way the view looks (from north, towards east).
+    pub yaw: f64,
+    /// How far the figure stands left of the middle of the view, and above
+    /// it, as a share of how far off it is.
+    pub left: f64,
+    pub above: f64,
+    pub way: Way,
+}
+
 /// How far off a slope or roof still counts as the same height.
 const LEVEL: f64 = 7.0;
 
@@ -352,6 +364,9 @@ impl<'a> Here<'a> {
         self.game.view[1]
     }
 
+    pub fn gusts(&self) -> f64 {
+        self.game.you.gusts
+    }
     pub fn gust(&mut self, n: f64) {
         self.game.you.gusts += n;
     }
@@ -367,6 +382,21 @@ impl<'a> Here<'a> {
     /// Somewhere else at once, on foot, the horse beside them.
     pub fn move_to(&mut self, x: f64, z: f64) {
         self.game.put(x, z);
+    }
+
+    /// While a page is open over the view: the figure turned to be looked at,
+    /// and nothing else going on. `None` goes back to playing.
+    pub fn show(&mut self, show: Option<Show>) {
+        if show.is_none() && self.game.showing.is_some() {
+            self.game.you.glide = 0.0;
+            if self.game.you.way != Way::Horse {
+                self.game.you.ride = 0.0;
+            }
+        }
+        self.game.showing = show;
+    }
+    pub fn shown(&self) -> Option<Show> {
+        self.game.showing
     }
 
     // --- telling the page ---

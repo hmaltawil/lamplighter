@@ -385,7 +385,7 @@
   }
 
   // --- the sheet of paper ---
-  const leaves = {};
+  const leaves = {}, lives = new Set();
   function open(leaf) {
     if (view === "title" || !$(leaf)) return;
     view = "sheet"; held.clear(); stick = [0, 0];
@@ -549,17 +549,18 @@
   Parts.start({
     // Let go of the pointer, so that something over the view can be clicked.
     free: () => { if (locked()) { letGo = true; document.exitPointerLock(); } },
-    el, icon, glims, many, lettered, banner, got, tip, ask, pack, open, shut, again, playing,
+    el, icon, glims, many, lettered, banner, got, tip, ask, pack, open, shut, again, playing, glance: () => { once = true; },
     say: (text, ms) => say(text, ms), touching: () => touching, told: () => told, land: () => land,
     items: CAT.items, works: CAT.works, ranks: CAT.ranks, opens: CAT.opens, lands: LANDS,
     lacks: id => play.lacks(id), asks: id => play.asks(id), set, hud: $("hud"), sound: Sound,
   });
   for (const part of Parts.all()) {
     Object.assign(ICON, part.icons);
-    for (const { id, name, draw, nav } of part.leaves || []) {
+    for (const { id, name, draw, nav, live } of part.leaves || []) {
       const node = el("div", null, "leaf"); node.id = id;
       $("menu").before(node);
       leaves[id] = () => draw(node);
+      if (live) lives.add(id);
       if (nav) { const b = el("button", name); b.dataset.open = id; b.addEventListener("click", () => open(id)); document.querySelector('.paper nav [data-open="travel"]').before(b); }
     }
   }
@@ -587,10 +588,12 @@
     requestAnimationFrame(tick);
     if (stopped || failed) return;
     const ms = last ? now - last : 16; last = now;
-    if (view === "sheet" && there && !once) return;
+    // (Behind some pages the view is part of the page, and stays alive.)
+    const live = view === "sheet" && lives.has($("sheet").dataset.leaf);
+    if (view === "sheet" && there && !once && !live) return;
     const idle = view !== "play";
     const w = idle ? [0, 0, view === "title" && there && !still ? 0.00007 * Math.min(ms, 60) : 0, 0, 0, 0, 0, 0] : wish(Math.min(ms, 60) / 1000);
-    frame(view === "sheet" ? 0 : Math.min(ms, 100) / 1000, w);
+    frame(view === "sheet" && !live ? 0 : Math.min(ms, 100) / 1000, w);
     once = false;
     if (there) { for (const e of told.events) happened(e); if (told.events.includes("save")) save(); if (view === "play") { write(told); pace(ms); if (set.fps) count_frame(now); } }
     Sound.tick(() => play.heard(), visit);

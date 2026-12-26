@@ -13,17 +13,16 @@ use super::super::mesh::{
 use super::bones;
 use super::horse::{self, Stance};
 use super::math::*;
+use super::wares::{self, Looks};
 use std::f32::consts::{PI, TAU};
 
 /// The ankle's height over the ground, the foot flat on it.
 const ANKLE: f32 = 0.088;
 
 pub const SAFFRON: V3 = [0.80, 0.27, 0.035];
-const CREAM: V3 = [0.78, 0.68, 0.48];
 const TRIM: V3 = [0.86, 0.56, 0.12];
 const STRAW: V3 = [0.56, 0.40, 0.17];
 const LINING: V3 = [0.32, 0.08, 0.05];
-const FLAME: V3 = [1.0, 0.52, 0.13];
 
 /// The colours someone goes about in.
 #[derive(Debug, Clone, Copy)]
@@ -37,8 +36,10 @@ pub struct Dress {
     pub shirt: V3,
     pub hat: V3,
     pub band: V3,
-    /// The glider's sail: its cloth, its middle and its stripes.
-    pub sail: [V3; 3],
+    /// Points of light woven into the cape.
+    pub stars: bool,
+    /// What they wear and carry besides, and how far it has been bettered.
+    pub fit: Looks,
 }
 
 impl Default for Dress {
@@ -51,7 +52,8 @@ impl Default for Dress {
             shirt: super::colour([26, 74, 78]),
             hat: STRAW,
             band: SAFFRON,
-            sail: [SAFFRON, CREAM, TRIM],
+            stars: false,
+            fit: Looks::default(),
         }
     }
 }
@@ -399,6 +401,16 @@ fn mounted(m: &Moves) -> Pose {
 pub fn crook(on: &Frame, s: &Stance) -> V3 {
     let p = s.at(bones::LOIN, bones::CROOK);
     on.at(p[0], p[1], p[2])
+}
+
+/// What better tack has put round its neck.
+pub fn collar(m: &mut Mesh, on: &Frame, s: &Stance, dress: &Dress) {
+    let at = |p: V3| {
+        let p = s.at(bones::NECK_1, p);
+        on.at(p[0], p[1], p[2])
+    };
+    let burns = wares::FLAMES[dress.fit.flame].burns;
+    wares::horse_fittings(m, at, dress.fit.tack, burns);
 }
 
 /// The reins, from the bit to the rider's hands, or lying on its neck.
@@ -800,6 +812,39 @@ impl Cape {
             let (a, b) = (self.now[0][c], self.now[0][c + 1]);
             m.tube(a, b, 0.021, 0.021, 6, dress.trim);
         }
+        if dress.stars {
+            self.paint_stars(m, n);
+        }
+    }
+
+    /// Points of light woven in, on the outside; `n` is which way each
+    /// point of the cloth faces.
+    fn paint_stars(&self, m: &mut Mesh, n: impl Fn(usize, usize) -> V3) {
+        m.mat = MAT_LAMP;
+        for r in 1..ROWS - 1 {
+            for c in 0..COLS - 1 {
+                let k = (r * 7 + c * 11) % 5;
+                if k > 2 {
+                    continue;
+                }
+                let n = n(r, c);
+                let to = |a: usize, b: usize| sub(self.now[r + a][c + b], self.now[r][c]);
+                let off = add(scale(to(1, 0), 0.2 * k as f32), scale(to(0, 1), 0.3));
+                let at = add(add(self.now[r][c], off), scale(n, 0.012));
+                let (x, y) = (norm(to(0, 1)), norm(to(1, 0)));
+                let big = 0.006 + 0.003 * k as f32;
+                let p = [
+                    add(at, scale(x, big)),
+                    add(at, scale(y, big)),
+                    sub(at, scale(x, big)),
+                    sub(at, scale(y, big)),
+                ];
+                let light = [0.55, 0.66, 1.0];
+                m.quad(p[0], p[1], p[2], p[3], light);
+                m.quad(p[3], p[2], p[1], p[0], light);
+            }
+        }
+        m.mat = MAT_MATT;
     }
 }
 
@@ -892,6 +937,10 @@ pub fn tunic(m: &mut Mesh, j: &Joints, dress: &Dress) {
 
 /// A wide straw hat, down over the ears.
 pub fn hat(m: &mut Mesh, j: &Joints, dress: &Dress) {
+    if dress.fit.hat > 0 {
+        wares::hat(m, j, dress.fit.hat);
+        return;
+    }
     let straw = dress.hat;
     let [f, u, r] = j.head_axes;
     let at = |up: f32| add(j.head, add(scale(u, up), scale(f, -0.012)));
@@ -931,7 +980,9 @@ pub fn hat(m: &mut Mesh, j: &Joints, dress: &Dress) {
 }
 
 /// The lantern, hung from `from`: where its light is.
-pub fn lantern(m: &mut Mesh, from: V3, swing: V3, bright: f32) -> V3 {
+pub fn lantern(m: &mut Mesh, from: V3, swing: V3, bright: f32, dress: &Dress) -> V3 {
+    let looks = &dress.fit;
+    let burns = wares::FLAMES[looks.flame].burns;
     let down = norm(add([0.0, -1.0, 0.0], swing));
     let at = |d: f32| add(from, scale(down, d));
     let brass = [0.42, 0.25, 0.07];
@@ -946,7 +997,7 @@ pub fn lantern(m: &mut Mesh, from: V3, swing: V3, bright: f32) -> V3 {
         m.tube(add(at(0.15), o), add(at(0.31), o), 0.006, 0.006, 4, brass);
     }
     m.mat = MAT_LAMP;
-    let glow = scale(FLAME, 0.75 * bright);
+    let glow = scale(burns, 0.75 * bright);
     m.ellipsoid_in(
         at(0.235),
         [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
@@ -956,20 +1007,17 @@ pub fn lantern(m: &mut Mesh, from: V3, swing: V3, bright: f32) -> V3 {
         glow,
     );
     m.mat = MAT_MATT;
+    wares::lantern_fittings(m, at, looks.lantern, burns, looks.time);
     at(0.235)
 }
 
 /// The glider: a sail of cloth over their head, `open` from 0 to 1.
-pub fn glider(
-    m: &mut Mesh,
-    heading: f32,
-    lean: f32,
-    dive: f32,
-    open: f32,
-    time: f32,
-    dress: &Dress,
-) {
-    let [cloth, middle, stripes] = dress.sail;
+/// Wider, then swept like a swallow, then with streamers, as it is bettered.
+pub fn glider(m: &mut Mesh, moves: &Moves, dress: &Dress) {
+    let looks = &dress.fit;
+    let (lean, dive, open, time) = (moves.lean, moves.dive, moves.glide, moves.time);
+    let heading = moves.heading;
+    let level = f32::from(looks.glider);
     let f = frame(heading, lean);
     let bar = |z: f32| f.at(BAR[0], BAR[1], z);
     let wood = [0.2, 0.1, 0.045];
@@ -977,14 +1025,18 @@ pub fn glider(
     m.tube(bar(-0.62), bar(0.62), 0.018, 0.018, 6, wood);
     const N: usize = 14;
     const K: usize = 5;
-    let tip = (0.1 + 0.9 * open) * 2.35;
+    let tip = (0.1 + 0.9 * open) * (2.35 + 0.22 * level);
+    // Swept further back at the tips, and forked behind.
+    let sweep = 0.75 + 0.2 * (level - 1.0).max(0.0);
+    let fork = 0.32 * (level - 1.0).clamp(0.0, 1.0);
     let (ds, dc) = (0.10 + 0.35 * dive).sin_cos();
     let sail = |i: usize, k: usize| -> V3 {
         let u = i as f32 / N as f32 * 2.0 - 1.0;
         let v = k as f32 / K as f32;
         // Swept back to its tips, bellied along its depth.
-        let chord = 1.55 * (1.0 - 0.62 * u * u);
-        let x = 0.75 - 0.75 * u * u - chord * v;
+        let notch = fork * ((1.0 - 3.0 * u.abs()).max(0.0) - 0.8 * (PI * u).sin().powi(2));
+        let chord = 1.55 * (1.0 - 0.62 * u * u) - notch;
+        let x = 0.75 - sweep * u * u - chord * v;
         let belly = 0.20 * (PI * v.min(0.98)).sin() * (1.0 - 0.5 * u * u);
         let flap = 0.025 * v * (time * 13.0 + u * 7.0).sin();
         let y = 0.78 - 0.55 * u * u + belly + flap;
@@ -995,12 +1047,9 @@ pub fn glider(
         )
     };
     for i in 0..N {
-        let stripe = match i {
-            _ if i == N / 2 || i == N / 2 - 1 => middle,
-            _ if i % 4 == 1 => stripes,
-            _ => cloth,
-        };
         for k in 0..K {
+            let across = (i as f32 + 0.5) / N as f32 * 2.0 - 1.0;
+            let stripe = wares::sail_colour(looks.sail, across, (k as f32 + 0.5) / K as f32);
             let (a, b, c, d) = (
                 sail(i, k),
                 sail(i + 1, k),
@@ -1029,31 +1078,67 @@ pub fn glider(
     for i in 0..N {
         m.tube(sail(i, 0), sail(i + 1, 0), 0.022, 0.022, 5, wood);
     }
+    if looks.glider >= 2 {
+        let c = dress.trim;
+        let back = scale(f.fwd, -1.0);
+        for i in [0, N] {
+            let long = open * (1.3 + 0.5 * (level - 2.0));
+            wares::streamer(m, sail(i, K), [f.right, f.up, back], long, time, c);
+        }
+    }
+    if looks.glider >= 3 {
+        // Lights at its tips and along its front edge.
+        m.mat = MAT_LAMP;
+        let burns = wares::FLAMES[looks.flame].burns;
+        for i in [0, 3, N - 3, N] {
+            let at = sail(i, 0);
+            m.ellipsoid_in(at, [f.fwd, f.up, f.right], [0.045; 3], 5, 7, burns);
+        }
+        m.mat = MAT_MATT;
+    }
 }
 
 /// The boat, with a lantern at its bow: made once, turned as it floats.
 pub struct Boat {
     hull: Mesh,
+    fit: Looks,
 }
 
 impl Default for Boat {
     fn default() -> Self {
+        Boat::fitted(&Dress::default())
+    }
+}
+
+impl Boat {
+    /// The boat as she is with what has been bought for her.
+    fn fitted(dress: &Dress) -> Boat {
+        let fit = dress.fit;
         let mut hull = lakeside::rowboat();
         hull.mat = MAT_MATT;
         let wood = [0.2, 0.1, 0.045];
         hull.tube([1.7, 0.45, 0.0], [1.95, 1.5, 0.0], 0.03, 0.022, 6, wood);
         hull.tube([1.95, 1.5, 0.0], [2.35, 1.55, 0.0], 0.022, 0.016, 6, wood);
-        lantern(&mut hull, [2.33, 1.54, 0.0], [0.0; 3], 1.0);
+        lantern(&mut hull, [2.33, 1.54, 0.0], [0.0; 3], 1.0, dress);
         // A pennant at the stern.
         hull.tube([-2.0, 0.45, 0.0], [-2.1, 1.9, 0.0], 0.02, 0.014, 6, wood);
         let [a, b, c] = [[-2.1, 1.88, 0.0], [-2.1, 1.6, 0.0], [-2.85, 1.72, 0.04]];
-        hull.tri(a, b, c, SAFFRON);
-        hull.tri(a, c, b, scale(SAFFRON, 0.8));
-        Boat { hull }
+        hull.tri(a, b, c, dress.cape);
+        hull.tri(a, c, b, scale(dress.cape, 0.8));
+        hull.v.extend(wares::boat_fittings(fit.boat, fit.sail).v);
+        Boat { hull, fit }
     }
-}
 
-impl Boat {
+    /// Made afresh when what is fitted to her has changed.
+    pub fn fit(&mut self, dress: &Dress) {
+        let same = |a: &Looks, b: &Looks| {
+            (a.boat, a.sail, a.flame, a.lantern) == (b.boat, b.sail, b.flame, b.lantern)
+        };
+        if !same(&self.fit, &dress.fit) {
+            *self = Boat::fitted(dress);
+        }
+    }
+
     pub fn paint(&self, m: &mut Mesh, f: &Frame) {
         for v in self.hull.v.chunks_exact(VERTEX_STRIDE) {
             let p = f.at(v[0], v[1], v[2]);

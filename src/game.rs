@@ -6,6 +6,7 @@ use crate::gfx::roam::character::{self as body, Boat, Cape, Dress, Moves, Seat};
 use crate::gfx::roam::math::{scale, V3};
 use crate::gfx::roam::survey::{Place, Plan};
 use crate::gfx::roam::terrain::{Group, INSTANCE_STRIDE, OBJECTS};
+use crate::gfx::roam::wares;
 use crate::gfx::roam::ways::Ways;
 use crate::gfx::roam::{self, props, Mesh, Roam, MAT_MATT};
 use crate::gfx::{Detail, GpuWorld, Graphics, Quality};
@@ -27,7 +28,7 @@ mod ground;
 mod here;
 mod ride;
 mod ways;
-pub use here::Here;
+pub use here::{Here, Show};
 
 /// The six beacons of a land, by what lighting them takes.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -197,6 +198,7 @@ pub struct Game {
     /// What parts asked for: what this frame offers, to be held still, to
     /// go slower, to be pushed, and a time to show.
     offered: Option<String>,
+    showing: Option<Show>,
     tool: Option<String>,
     held: bool,
     slowed: f64,
@@ -372,6 +374,7 @@ impl Game {
             parts: Vec::new(),
             dress: Dress::default(),
             offered: None,
+            showing: None,
             tool: None,
             held: false,
             slowed: 1.0,
@@ -1066,7 +1069,8 @@ impl Game {
         }
         let from = self.you.at;
         let mut prompt = None;
-        if there && self.posed.is_none() {
+        self.dress.fit.time = (self.clock % 3600.0) as f32;
+        if there && self.posed.is_none() && self.showing.is_none() {
             // In short steps, so a slow frame falls through nothing.
             let n = (dt / 0.017).ceil().max(1.0) as usize;
             let was = self.was;
@@ -1127,8 +1131,43 @@ impl Game {
         // (Never the back of their own head.)
         let seen =
             self.posed.is_none() && (self.watched.is_none() || far(self.eye, self.you.at) > 1.1);
-        self.pose(dt);
-        let (near, walker, mut horses, light) = self.figures(from, dt);
+        let mut view = self.view;
+        let (near, walker, mut horses, light) = if let Some(show) = self.showing {
+            (camera, view) = self.show(&show);
+            // (Set back as they were once drawn.)
+            let y = &mut self.you;
+            let was = (y.way, y.heading, y.speed, y.v, y.turning);
+            let sway = 0.5 * (self.clock * 0.55).sin();
+            y.way = show.way;
+            y.heading = wrap(show.yaw + PI + 0.35 + sway);
+            (y.speed, y.v, y.turning) = (0.0, [0.0; 3], 0.0);
+            let steed = (show.way == Way::Horse).then(|| self.steed.clone());
+            if steed.is_some() {
+                self.steed = Steed {
+                    at: self.you.at,
+                    heading: self.you.heading,
+                    grounded: true,
+                    ..Steed::default()
+                };
+            }
+            self.pose(dt);
+            let mut figures = self.figures(from, dt);
+            if let Some(steed) = steed {
+                self.steed = steed;
+            }
+            let y = &mut self.you;
+            (y.way, y.heading, y.speed, y.v, y.turning) = was;
+            if show.way != Way::Foot {
+                // (Their lantern is behind or above: lit from this side.)
+                let (e, t) = (camera.eye, camera.target);
+                let mid = |k: usize| 0.55 * e[k] + 0.45 * t[k];
+                figures.3 = [mid(0), mid(1) + 0.9, mid(2)];
+            }
+            figures
+        } else {
+            self.pose(dt);
+            self.figures(from, dt)
+        };
         self.lantern = light;
         let (loose, people, others) = self.set_out(dt);
         horses.extend(others);
@@ -1164,8 +1203,8 @@ impl Game {
             d: self.road.d,
             at: y.at,
             eye: camera.eye,
-            yaw: self.view[0],
-            pitch: self.view[1],
+            yaw: view[0],
+            pitch: view[1],
             fovy: (fovy * tall).min(92.0).to_radians(),
             velocity: [y.v[0] as f32, y.v[1] as f32, -y.v[2] as f32],
             walker: walker.filter(|_| seen),
@@ -1174,6 +1213,7 @@ impl Game {
             jersey: self.dress.shirt,
             people,
             shine: self.shine(),
+            flame: wares::FLAMES[self.dress.fit.flame].falls,
             near: if seen { near } else { Vec::new() },
             base: (base[0], base[2]),
             loose,
@@ -1206,6 +1246,32 @@ impl Game {
         );
         self.world.draw(painter, rect, &scene, self.detail, &[]);
         self.tell(prompt, camera, fovy * tall, size)
+    }
+
+    /// The view of someone trying things on, and which way it looks.
+    fn show(&self, show: &Show) -> (Camera, [f64; 2]) {
+        let (back, up) = match show.way {
+            Way::Foot => (3.7, 1.0),
+            Way::Horse => (5.2, 1.15),
+            Way::Glide => (6.4, 1.75),
+            Way::Boat => (7.0, 1.4),
+        };
+        let pitch: f64 = -0.07;
+        let (s, c) = show.yaw.sin_cos();
+        let p = self.you.at;
+        let target = [
+            p[0] + c * show.left * back,
+            p[1] + up - show.above * back,
+            p[2] - s * show.left * back,
+        ];
+        let mut eye = [
+            target[0] - s * pitch.cos() * back,
+            target[1] - pitch.sin() * back,
+            target[2] - c * pitch.cos() * back,
+        ];
+        let least = self.ground(eye[0], eye[2]).unwrap_or(p[1]) + 0.35;
+        eye[1] = eye[1].max(least);
+        (Camera { eye, target }, [show.yaw, pitch])
     }
 
     fn pose(&mut self, dt: f64) {
@@ -1295,6 +1361,7 @@ impl Game {
                     -(self.steed.at[2] - y.at[2]) as f32,
                 ];
                 body::reins(&mut m, &there, &stance, None, tack);
+                body::collar(&mut m, &there, &stance, &dress);
             }
         }
         let seat = if mounted { seat } else { y.seat };
@@ -1326,10 +1393,11 @@ impl Game {
         if y.sit > 0.02 {
             let mut f = body::frame(heading, y.lean + 0.03 * (time * 1.1).sin());
             f.pos = [0.0, -0.05, 0.0];
+            self.boat.fit(&dress);
             self.boat.paint(&mut m, &f);
         }
         if y.glide > 0.04 {
-            body::glider(&mut m, heading, y.lean, y.dive, y.glide, time, &dress);
+            body::glider(&mut m, &moves, &dress);
         }
         let swing = scale([y.v[0] as f32, 0.0, -y.v[2] as f32], -0.035);
         let hook = body::lantern_hook(&j, &moves);
@@ -1339,11 +1407,11 @@ impl Game {
                 * (TAU * self.steed.stride).sin() as f32
                 * (y.speed as f32 / 9.0).clamp(0.0, 1.0);
             let back = scale(frame.fwd, sway - 0.012 * y.speed as f32);
-            body::lantern(&mut m, body::crook(&frame, &stance), back, bright)
+            body::lantern(&mut m, body::crook(&frame, &stance), back, bright, &dress)
         } else if y.sit > 0.5 {
             body::frame(heading, y.lean).at(2.33, 1.3, 0.0)
         } else {
-            body::lantern(&mut m, hook, swing, bright)
+            body::lantern(&mut m, hook, swing, bright, &dress)
         };
         self.cape.step(&j, by, wind, time, dt as f32);
         self.cape.paint(&mut m, &dress);
@@ -1351,6 +1419,7 @@ impl Game {
         body::hat(&mut m, &j, &dress);
         if mounted {
             body::reins(&mut m, &frame, &stance, Some(j.grip), tack);
+            body::collar(&mut m, &frame, &stance, &dress);
         }
         let light = place(light);
         self.you.seat = seat;

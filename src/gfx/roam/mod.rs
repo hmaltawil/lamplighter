@@ -14,6 +14,7 @@ pub mod horse;
 pub mod people;
 pub mod props;
 pub mod survey;
+pub mod wares;
 pub mod ways;
 #[allow(clippy::approx_constant)]
 mod ways_table;
@@ -53,6 +54,8 @@ pub struct Roam {
     pub people: Vec<Someone>,
     /// How far the lantern shines, 1 as it comes.
     pub shine: f32,
+    /// The colour of its light.
+    pub flame: V3,
     /// Triangles about `at` (x east, y up, z south).
     pub near: Vec<f32>,
     /// Triangles about `base` (east, north), with their true height.
@@ -203,7 +206,8 @@ pub(super) fn by_lantern(source: &str) -> String {
         return source.to_string();
     };
     let to = from + source[from..].find("\n}\n").expect("the end of lamp_light") + 3;
-    let ours = "uniform float u_shine;
+    let ours = "uniform vec3 u_lantern_col;
+uniform float u_shine;
 vec3 glow_from(vec3 at, vec3 p, vec3 n, float reach, vec3 col) {
     vec3 l = at - p;
     float d2 = dot(l, l);
@@ -213,7 +217,7 @@ vec3 glow_from(vec3 at, vec3 p, vec3 n, float reach, vec3 col) {
 }
 vec3 lamp_light(vec3 p, vec3 n) {
     if (u_lamp <= 0.0) return vec3(0.0);
-    return u_lamp * (glow_from(u_lamp_pos, p, n, 16.0 * u_shine, vec3(1.5, 0.85, 0.36) * min(u_shine, 1.6))
+    return u_lamp * (glow_from(u_lamp_pos, p, n, 16.0 * u_shine, u_lantern_col * min(u_shine, 1.6))
                    + glow_from(u_lamp_dir, p, n, 70.0, vec3(5.0, 2.4, 0.85)));
 }
 ";
