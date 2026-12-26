@@ -3,7 +3,9 @@
 //! have parts reach into the game.
 
 use super::*;
+use crate::gfx::roam::terrain::TerrainData;
 use crate::parts::Speaker;
+use std::sync::Arc;
 
 pub struct Here<'a> {
     game: &'a mut Game,
@@ -106,6 +108,14 @@ impl<'a> Here<'a> {
     /// `p` brought down (or up) to the ground there.
     pub fn grounded(&self, p: Place) -> Place {
         [p[0], self.ground(p[0], p[2]).unwrap_or(p[1]), p[2]]
+    }
+    /// The land drawn now, for a part that sets things out over it.
+    pub fn terrain(&self) -> Option<Arc<TerrainData>> {
+        self.game.world.land()
+    }
+    /// The land's lanes and villages.
+    pub fn ways(&self) -> &Ways {
+        &self.game.ways
     }
     /// Whether something stands at `p`: a tree, a wall, a house.
     pub fn blocked(&self, p: Place) -> bool {
