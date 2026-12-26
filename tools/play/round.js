@@ -27,6 +27,8 @@ if(plan.rings.length){const r=await E(async()=>{const R=stage.plan.rings,B=stage
     const T=await step([Math.max(-1,Math.min(1,e*2)),y,0,0,0,(dy>6&&stage.told.gusts>=1&&t%2<.1)?1:0,0,0]);best=Math.min(best,Math.hypot(d,dy));if(evs.some(x=>x.startsWith('ring:'+(k+1)))||(Math.abs(e)>1.7&&d<40)){log.push(k+':'+best.toFixed(1)+'@'+Math.round(stage.told.up));best=1e9;k++}}
   return log.join(' ')+' t='+Math.round(t)+' '+evs.splice(0).filter(e=>e.startsWith('ring')).join(' ')+' way '+stage.told.way});console.log(' rings',r)}
 // fly on / walk to the sky one
+// (come down first: over the beacon and still flying there is nothing to press)
+await E(async()=>{const b=stage.plan.beacons[3];await walk(b,8,60);for(let i=0;i<300&&stage.told.way=='glide';i++)await step([0,.6,0,0,0,0,0,0])});
 await go(3,4,120);
 // courier
 console.log(' ember',JSON.stringify(await E(async()=>{stage.play.put(stage.plan.ember[0]-3,stage.plan.ember[2]);for(let i=0;i<80;i++){await step([0,0,0,0,0,0,0,0]);await new Promise(r=>setTimeout(r,20))}return await act()})));

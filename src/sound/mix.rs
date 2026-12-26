@@ -23,8 +23,6 @@ pub struct Sounds {
     /// Wind in leaves, and running water nearby (0 to 1).
     pub leaves: f32,
     pub brook: f32,
-    /// Otherworld's own: the air hums, and each ring of light has a note.
-    pub hum: bool,
     /// Who calls by day, at sunset and at night, and how long it is on
     /// average between one call of theirs and the next (s).
     pub callers: [&'static [(Caller, f32)]; 3],
@@ -251,22 +249,6 @@ impl Echo {
     }
 }
 
-/// One of the tones of Otherworld's hum.
-struct Tone {
-    freq: f32,
-    turn: [f32; 2],
-    level: Level,
-    drift: Drift,
-}
-
-/// Otherworld's chords, by day, at sunset and at night: steps in half
-/// tones from the D two octaves below middle C's.
-const CHORDS: [[i32; 6]; 3] = [
-    [0, 7, 12, 16, 21, 26],
-    [0, 7, 14, 17, 21, 24],
-    [-3, 9, 12, 16, 19, 26],
-];
-
 pub struct Mixer {
     r: Rng,
     // How loud each part is now, on its way to what is asked for.
@@ -301,8 +283,6 @@ pub struct Mixer {
     tyre_sound: TyreSound,
     hub: Hub,
     waves: [f32; 2],
-    hum: Vec<Tone>,
-    hum_on: Ease,
     voices: Vec<Voice>,
     /// Sounds being worked out on threads of their own (a long call takes
     /// longer than a block), to join `voices` when they are ready.
@@ -332,17 +312,6 @@ impl Mixer {
         let mut bed = || Bed::new(r.bits());
         let (wind, rumble, tyres, grit, leaves) = (bed(), bed(), bed(), bed(), bed());
         let (brook, surf, lap, rain) = ([bed(), bed()], [bed(), bed()], bed(), bed());
-        let hum = (0..18)
-            .map(|i| {
-                let semitones = CHORDS[i / 6][i % 6];
-                Tone {
-                    freq: 73.42 * (semitones as f32 / 12.0).exp2(),
-                    turn: [0.0, 0.3],
-                    level: Level::default(),
-                    drift: Drift::new(5.0 + (i % 6) as f32 * 0.7),
-                }
-            })
-            .collect();
         Mixer {
             bike: Ease(0.0),
             chain_loud: Ease(0.0),
@@ -375,8 +344,6 @@ impl Mixer {
             tyre_sound: TyreSound::default(),
             hub: Hub::new(!seed),
             waves: [0.0, 0.45],
-            hum,
-            hum_on: Ease(0.0),
             voices: Vec::new(),
             making: Vec::new(),
             patient: false,
@@ -509,12 +476,10 @@ impl Mixer {
         self.play(heard, bike, land, out, &mut far);
 
         // The echo runs on after what made it.
-        let otherworld = heard.is_some_and(|h| h.sounds.hum);
-        let keep = if otherworld { 0.9 } else { 0.72 };
         if self.far {
             let mut loudest = 0.0f32;
             for (o, x) in out.iter_mut().zip(&far) {
-                let e = self.echo.run(*x, keep);
+                let e = self.echo.run(*x, 0.72);
                 o[0] += 0.5 * e[0];
                 o[1] += 0.5 * e[1];
                 loudest = loudest.max(e[0].abs());
@@ -675,34 +640,6 @@ impl Mixer {
         let wet = land * f32::from(u8::from(h.rain));
         self.rain.add(out, 5200.0, 0.4, 9000.0, wet * 0.08, 0.0);
         self.drops.add(out, wet, &mut self.r);
-
-        // Otherworld hums a chord, its notes coming and going.
-        let hum = self.hum_on.to(if s.hum { land } else { 0.0 }, 1.5);
-        if hum > 1e-4 {
-            for (i, t) in self.hum.iter_mut().enumerate() {
-                let v = t.drift.step(&mut self.r);
-                let on = f32::from(u8::from(i / 6 == h.hour.min(2)));
-                let target = hum * on * [0.02, 0.022, 0.024, 0.021, 0.018, 0.013][i % 6];
-                // The chord changes over a second or so.
-                let goal = target * (0.25 + 0.75 * v);
-                let was = t.level.was;
-                t.level.set(was + (goal - was) * (BLOCK_SECS / 0.8));
-                if t.level.silent() {
-                    continue;
-                }
-                for o in out.iter_mut() {
-                    let g = t.level.next();
-                    for (k, o) in o.iter_mut().enumerate() {
-                        // The sides a hair apart, so it slowly turns.
-                        let f = t.freq * [0.9991, 1.0009][k];
-                        t.turn[k] = (t.turn[k] + f / RATE).fract();
-                        let a = (t.turn[k] * TAU).sin();
-                        // Rounder than a pure tone: small speakers carry it.
-                        *o += g * (a + 0.35 * a * a * a);
-                    }
-                }
-            }
-        }
     }
 
     /// Whoever's turn it is to call.
@@ -839,7 +776,6 @@ impl Mixer {
 const NOWHERE: Sounds = Sounds {
     leaves: 0.0,
     brook: 0.0,
-    hum: false,
     callers: [&[]; 3],
 };
 

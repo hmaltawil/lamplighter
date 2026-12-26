@@ -532,7 +532,7 @@
     });
     $("notes").replaceChildren(el("h2", `Things seen in ${LANDS[land].name}`), el("p", `${count(found)} of 5 here, ${all} of 30 in all the lands.`), page);
   }
-  const TINT = ["#55702f,#26381c", "#2f7a7c,#17394a", "#8a7f86,#3b3f5c", "#2f7fa6,#1d3d63", "#b4637c,#4a2a4d", "#6a4fb0,#241a55"];
+  const TINT = ["#55702f,#26381c", "#2f7a7c,#17394a", "#8a7f86,#3b3f5c", "#2f7fa6,#1d3d63", "#b4637c,#4a2a4d", "#5a7fb0,#1c2f55"];
   function travel() {
     const list = el("div", null, "lands");
     LANDS.forEach((l, k) => {

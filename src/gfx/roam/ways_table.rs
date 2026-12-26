@@ -569,7 +569,7 @@ pub const NETS: [Net; 6] = [
             (4183, -7620, &[(4.64, "TANIDA")]),
         ],
     },
-    // Otherworld
+    // Midwinter
     Net {
         villages: [
             ("Hearthby", 183.2, 446.2, 0.8727),

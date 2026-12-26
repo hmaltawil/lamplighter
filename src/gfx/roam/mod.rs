@@ -256,8 +256,8 @@ pub(super) fn between(a: &Look, b: &Look, t: f32) -> Look {
         tint_light: v(a.tint_light, b.tint_light),
         grass: std::array::from_fn(|k| v(a.grass[k], b.grass[k])),
         wind: f(a.wind, b.wind),
-        life: f(a.life, b.life),
-        planet: f(a.planet, b.planet),
+        aurora: f(a.aurora, b.aurora),
+        snowfall: f(a.snowfall, b.snowfall),
     }
 }
 

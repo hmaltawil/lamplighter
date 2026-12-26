@@ -195,16 +195,13 @@ pub struct Solids {
 /// Great things that no one runs into: afloat and moving, or only light.
 fn passes(k: usize) -> bool {
     use wonders::*;
-    k == FILM
-        || k == FALL
-        || k == JELLY
-        || k == LANTERNS
+    k == LANTERNS
         || k == LILIES
         || k == FESTOON
         || k == SWANS
         || k == LANE_LAMPS
         || k >= FISHER
-        || [BOAT, ROWBOAT, SAILBOAT].contains(&k)
+        || [BOAT, ROWBOAT, SAILBOAT, FAERING].contains(&k)
 }
 
 impl Solids {

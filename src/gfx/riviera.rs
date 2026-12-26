@@ -10,11 +10,10 @@
 use super::buildings::{self, Side};
 use super::math::*;
 use super::mesh::{
-    hued, rnd, rough, tinted, Crown, Mesh, MAT_COAST_PLASTER, MAT_COAST_TILES, MAT_FABRIC,
-    MAT_FLAGS, MAT_GLOSS, MAT_LAMP, MAT_LEAF, MAT_LIMESTONE, MAT_LOUVRE, MAT_MATT, MAT_PAINTED,
-    MAT_WINDOW, VERTEX_STRIDE,
+    hued, noise3, rnd, rough, sheet, tinted, Crown, Mesh, MAT_COAST_PLASTER, MAT_COAST_TILES,
+    MAT_FABRIC, MAT_FLAGS, MAT_GLOSS, MAT_LAMP, MAT_LEAF, MAT_LIMESTONE, MAT_LOUVRE, MAT_MATT,
+    MAT_PAINTED, MAT_WINDOW, VERTEX_STRIDE,
 };
-use super::otherworld::{noise3, sheet};
 use std::f32::consts::TAU;
 
 const PINE_BARK: V3 = [0.17, 0.095, 0.06];

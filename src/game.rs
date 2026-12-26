@@ -430,6 +430,13 @@ impl Game {
             }
         }
         places.extend(plan.places.kept_clear().map(|p| (p[0], p[2])));
+        // (The First Lamp's ring is wider than the rest.)
+        if let Some(ring) = plan.places.ring {
+            places.extend((0..8).map(|k| {
+                let (s, c) = (f64::from(k) * std::f64::consts::TAU / 8.0).sin_cos();
+                (ring[0] + 9.0 * s, ring[2] + 9.0 * c)
+            }));
+        }
         places.extend(plan.dares.kept_clear().into_iter().map(|p| (p[0], p[2])));
         places.extend(plan.hoard.places().map(|p| (p[0], p[2])));
         roam::bridge::keep_clear(places);

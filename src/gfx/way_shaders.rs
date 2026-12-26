@@ -174,10 +174,31 @@ vec3 way_surface(vec2 w, float a, float wide, float big, float mid, float dcam, 
         vec2 p = near > 0.0 ? way_shed(w * 11.0, lie) : vec2(0.0);
         c = mix(c, vec3(0.8, 0.4, 0.52) * (0.8 + 0.3 * fine), mix(lie * 0.3, p.x, near));
     } else {
-        // The sixth land: snow, packed where sledges run.
-        c = vec3(0.74, 0.79, 0.88) * (0.84 + 0.12 * mid + 0.1 * grit);
-        c *= 1.0 - 0.12 * rut;
-        h = 0.03 * grit - 0.09 * rut;
+        // Midwinter: snow packed grey and brown by hooves and boots, the
+        // grooves of the sledges polished to ice, clean where it was cleared
+        // to the sides.
+        vec3 packed_ = mix(vec3(0.5, 0.52, 0.56), vec3(0.4, 0.36, 0.32), smoothstep(0.35, 0.75, mid));
+        packed_ *= 0.86 + 0.2 * grit + 0.16 * (fine - 0.5);
+        float used = 1.0 - smoothstep(0.55, 0.95, at / max(wide, 0.01)) * lane;
+        c = mix(vec3(0.74, 0.79, 0.88) * (0.88 + 0.08 * mid + 0.08 * grit), packed_, used * 0.8);
+        h = 0.02 * grit + 0.05 * edge * grit - 0.04 * rut;
+        if (close > 0.0) {
+            float s = abs(abs(a + 0.16 * (mid - 0.5) - 0.44 * wide) - 0.21);
+            float groove = lane * smoothstep(0.075, 0.03, s) * close;
+            c = mix(c, vec3(0.2, 0.27, 0.36), groove * 0.55);
+            gloss = 0.5 * groove;
+            h -= 0.02 * groove;
+        }
+        if (near > 0.0) {
+            // Prints, going every way.
+            vec2 cell = floor(w * 2.6);
+            vec2 to = (fract(w * 2.6) - 0.5 - 0.4 * (vec2(hash12(cell + 2.3), hash12(cell + 6.1)) - 0.5)) / 2.6;
+            float turn = hash12(cell + 4.7) * 6.28;
+            to = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * to;
+            float print_ = smoothstep(0.085, 0.055, length(to * vec2(1.0, 0.72))) * step(hash12(cell), 0.75 * used) * near;
+            c *= 1.0 - 0.3 * print_;
+            h -= 0.015 * print_;
+        }
     }
     return c;
 }
