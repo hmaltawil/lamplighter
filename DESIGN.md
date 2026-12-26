@@ -171,7 +171,9 @@ on, with the figure as `Here::show` sets it.
   foot where there is no water. Gold is a clean run with nothing made better.
 - **Shades** keep every beacon but the first dark after nightfall until the
   lantern's light lets them go, and find you on the way at dusk and by night.
-  None come within 75 m of a village's middle or 55 m of a lit beacon.
+  None come within 75 m of a village's middle or 55 m of a lit beacon. Those let
+  go stay gone, and each time they put the light out near a beacon one more of
+  its keepers does not come back: nobody is shut out for good.
 - **[Q]**: a tap bursts the light round you, holding it throws a beam. Both
   spend light. What the lantern is made better with (`Stat::Light`, `Shine`)
   makes both stronger.
@@ -183,7 +185,8 @@ on, with the figure as `Here::show` sets it.
   `stand_back`, `press`, `set_off`, `havens`.
 - `node tools/play/dares.js 0 3` runs the trials, drives off shades and meets
   the great one by itself, and says how each went (`WORKS='{"lantern":2}'`
-  with what is made better, `ONLY=trials` for a part of it).
+  with what is made better, `ONLY=trials` for a part of it, `MEEK=1` for one
+  who never throws light).
 
 ## Whose files
 

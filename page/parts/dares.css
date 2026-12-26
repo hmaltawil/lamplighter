@@ -19,7 +19,7 @@
 #dares-count { position: absolute; left: 50%; top: 34%; translate: -50% 0; font-size: clamp(4rem, 13vw, 8rem); line-height: 1; font-weight: 500; }
 #dares-count.dares-beat { animation: dares-beat .8s ease-out; }
 @keyframes dares-beat { from { opacity: 0; transform: scale(1.35); } 25% { opacity: 1; transform: none; } }
-#dares-great { position: absolute; top: calc(var(--t) + 52px); left: 50%; translate: -50% 0; width: min(480px, 46vw); text-align: center; }
+#dares-great { position: absolute; top: calc(var(--t) + 52px); left: 50%; translate: -50% 0; width: min(480px, 40vw); text-align: center; }
 #dares-great b { font-weight: 500; font-size: 1.35rem; }
 #dares-great i { --cuts: linear-gradient(90deg, #0000 33%, #0b1029 33% 33.6%, #0000 33.6% 66.4%, #0b1029 66.4% 67%, #0000 67%); display: block; height: 9px; margin-top: .3rem; border-radius: 5px; box-shadow: 0 0 0 1px #a8d8ef66; background: var(--cuts), linear-gradient(var(--cold), var(--cold)) 0 0 / calc(var(--f, 1) * 100%) 100% no-repeat, #0b1029a6; }
 #dares-great.dares-torn i { background: var(--cuts), linear-gradient(var(--flame), var(--flame)) 0 0 / calc(var(--f, 1) * 100%) 100% no-repeat, #0b1029a6; box-shadow: 0 0 0 2px var(--flame); }
