@@ -4,6 +4,7 @@
 #sheet[data-leaf="stall"] .paper, #sheet[data-leaf="wardrobe"] .paper { width: min(620px, 58%); height: min(760px, 100%); }
 #sheet[data-leaf="stall"] .paper nav button, #sheet[data-leaf="wardrobe"] .paper nav button { padding: .4rem .7rem; }
 #sheet[data-leaf="stall"] .paper nav [data-open] { display: none; }
+#sheet[data-leaf="stall"] #close { flex: none; }
 #sheet[data-leaf="stall"] .paper nav { border: 0; padding: 4px 6px 0; justify-content: flex-end; }
 #stall { padding: 0 1.4rem 1.4rem; }
 #stall .shops-head { display: flex; justify-content: space-between; gap: 1rem; padding: 0 0 .8rem; }
