@@ -44,6 +44,7 @@ Parts.add("quests", game => {
     const fresh = !was; was = key;
     talk.hidden = !t; document.body.classList.toggle("quests-talking", !!t);
     if (!t) return;
+    talk.className = `quests-talk ${t.kind}`; talk.scrollTop = 0;
     who.replaceChildren(el("b", t.name), el("span", t.does));
     text.textContent = t.text;
     text.style.animation = "none"; void text.offsetWidth; text.style.animation = "";
@@ -54,7 +55,7 @@ Parts.add("quests", game => {
       x.addEventListener("pointermove", () => { if (picked !== i) pick(i); });
       return x;
     }));
-    game.lettered(more, t.choices.length ? "" : game.touching() ? "Tap to go on" : t.more ? "[E] Go on" : "[E] Goodbye");
+    game.lettered(more, t.choices.length ? "" : t.kind === "letter" ? (game.touching() ? "Tap: " : "[E] ") + (t.more ? "turn it over" : "take your lantern and go") : game.touching() ? "Tap to go on" : t.more || t.kind ? "[E] Go on" : "[E] Goodbye");
     pick(0);
     if (fresh) wasLocked = false;
     // (Answers can be clicked, so the pointer is let go.)
@@ -102,7 +103,7 @@ Parts.add("quests", game => {
   let story = null;
   function log(node) {
     story ||= ask({ told: true }).said;
-    const { on, done, jobs, post, next: left, people } = ask({ log: true }).said, out = [];
+    const { on, done, jobs, post, next: left, people, read, after } = ask({ log: true }).said, out = [];
     const quest = id => story.quests.find(q => q.id === id), main = story.quests.filter(q => q.main);
     const held = main.map(q => done.includes(q.id));
     const lantern = el("ol", null, "pieces");
@@ -138,9 +139,12 @@ Parts.add("quests", game => {
     }
     out.push(el("h2", "The post"), el("p", jobs ? `${post}. ${jobs} job${jobs === 1 ? "" : "s"} done.${left ? ` ${left} more and it pays better.` : ""}` : "Every land has a post, and the post always has work. It is paid on the spot, as often as you like."));
     if (left) { const m = el("div", null, "meter"), i = el("i"); i.style.width = (5 - left) * 20 + "%"; m.append(i); out.push(m); }
+    const hers = el("ol", null, "hers");
+    for (const [at, words] of read) { const li = el("li"); li.append(el("small", at), el("p", words)); hers.append(li); }
+    out.push(el("h2", "In Orsolya\u2019s hand"), hers);
     if (done.length) {
       const old = el("ul", null, "shelf");
-      for (const id of [...done].reverse()) { const q = quest(id); if (!q) continue; const li = el("li"); li.append(el("b", q.name), el("small", ` ${game.lands[q.land].name}`), el("p", q.after)); old.append(li); }
+      for (const id of [...done].reverse()) { const q = quest(id); if (!q) continue; const li = el("li"); li.append(el("b", q.name), el("small", ` ${game.lands[q.land].name}`), el("p", after[id] ?? q.after)); old.append(li); }
       out.push(el("h2", "Seen to"), old);
     }
     node.replaceChildren(...out);

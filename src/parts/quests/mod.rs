@@ -1,6 +1,7 @@
 //! The people of the lands and what they ask: talk, the story's steps, side
 //! quests and the post's jobs. What they say and want is in `story.rs`, the
-//! jobs in `jobs.rs`, where it all is in `places.rs`, what is seen of it in
+//! letters, choices and what is remembered in `voices.rs`, the jobs in
+//! `jobs.rs`, where it all is in `places.rs`, what is seen of it in
 //! `drawn.rs`; how people look is in `src/gfx/roam/people.rs`.
 
 use super::{Goal, Part, Set, Sign};
@@ -13,11 +14,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::f64::consts::{PI, TAU};
 use story::{person, Spot, Task, Who, QUESTS, VILLAGES};
+use voices::{Said, Visit, Written, QUESTIONS};
 
 mod drawn;
 mod jobs;
 mod places;
 pub mod story;
+mod voices;
 
 /// Beacons lit that make it day.
 const DAY: usize = 4;
@@ -43,6 +46,10 @@ struct Log {
     jobs: u32,
     /// Offers the post has made, so that the next ones differ.
     turn: u32,
+    /// What was answered when it was asked.
+    said: Said,
+    /// Whether the letter that begins it all was read.
+    read: bool,
 }
 
 impl Log {
@@ -55,6 +62,9 @@ impl Log {
 }
 
 const JOB: &str = "job";
+
+/// The deed the whole story comes to.
+const LAMP_LIT: Task = Task::Do(Spot::First, "Light the First Lamp");
 
 /// A step as it is played: from the story, or made up by the post.
 #[derive(Clone)]
@@ -112,17 +122,72 @@ enum Answer {
     Take(usize),
     Work(Job),
     Drop,
+    /// To one of the story's questions.
+    Say(usize, usize),
     Leave,
 }
 
+/// Someone speaking, or something to read.
 struct Talk {
-    who: Who,
+    who: Option<Who>,
+    /// What stands over the words: a name, and what they do.
+    over: [&'static str; 2],
+    /// "letter" or "chalk", for something to read.
+    kind: &'static str,
     lines: Vec<String>,
     at: usize,
     choices: Vec<(String, String, Answer)>,
     /// The story step this talk is.
     step: Option<String>,
     eye: Option<Place>,
+}
+
+impl Talk {
+    fn by(who: Who) -> Talk {
+        let p = person(who);
+        Talk {
+            who: Some(who),
+            ..Talk::read("", [p.name, p.does], Vec::new())
+        }
+    }
+
+    fn read(kind: &'static str, over: [&'static str; 2], lines: Vec<String>) -> Talk {
+        Talk {
+            who: None,
+            over,
+            kind,
+            lines,
+            at: 0,
+            choices: Vec::new(),
+            step: None,
+            eye: None,
+        }
+    }
+
+    /// Something in chalk.
+    fn chalk(w: &Written) -> Talk {
+        Talk::read("chalk", [w.place, "Orsolya Wren"], vec![w.text.into()])
+    }
+
+    /// End with one of the story's questions.
+    fn ask(&mut self, q: usize) {
+        self.lines
+            .extend(QUESTIONS[q].asks.iter().map(|l| l.to_string()));
+        let answers = QUESTIONS[q].answers.iter().enumerate();
+        self.choices = answers
+            .map(|(k, a)| (a.says.into(), String::new(), Answer::Say(q, k)))
+            .collect();
+    }
+}
+
+/// Someone on their way to the First Lamp.
+struct Coming {
+    visit: &'static Visit,
+    to: Place,
+    /// Seconds before they set out.
+    wait: f64,
+    gait: f64,
+    speed: f64,
 }
 
 /// Someone of this land, where they stand.
@@ -134,6 +199,22 @@ struct Stander {
     placed: bool,
     /// How far into speaking they are.
     talk: f32,
+    /// From another land, come to see the First Lamp.
+    coming: Option<Coming>,
+}
+
+impl Stander {
+    fn new(who: Who, at: Place, faces: f64) -> Stander {
+        Stander {
+            who,
+            at,
+            faces,
+            heading: faces,
+            placed: false,
+            talk: 0.0,
+            coming: None,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -145,6 +226,16 @@ pub struct Quests {
     talk: Option<Talk>,
     /// When the last talk ended.
     parted: f64,
+    /// Chalk passed in the air, to be read once they are down.
+    unread: Option<&'static Written>,
+    /// How often each has been spoken to since the land was reached.
+    spoken: Vec<(Who, usize)>,
+    /// Whether those who come to the First Lamp have set out.
+    called: bool,
+    /// Seconds since it was lit, while that is looked at, and from where.
+    lighting: Option<(f64, Place)>,
+    /// Whether every beacon is out, while the last ember is in the lantern.
+    night: bool,
     /// How bright each lamp set by a quest burns, by where it is.
     lamps: Vec<(Place, f32)>,
     /// How whole the First Lamp is, and how lit.
@@ -180,11 +271,32 @@ impl Quests {
             return Some(self.work(self.log.job?)?.now);
         }
         let s = QUESTS[story::quest(&on.id)?].steps.get(on.step)?;
-        Some(Now {
+        let mut now = Now {
             task: s.task,
             goal: s.goal.into(),
             hint: s.hint.into(),
-        })
+        };
+        if let Some(t) = voices::turn(&on.id, Some(on.step), &self.log.said) {
+            (now.goal, now.hint) = (t.goal.into(), t.hint.into());
+            if let (Task::Do(at, _), Some(deed)) = (now.task, t.deed) {
+                now.task = Task::Do(at, deed);
+            }
+        }
+        Some(now)
+    }
+
+    /// What is said of a step, with all that is remembered.
+    fn words(&self, q: usize, step: usize) -> Vec<String> {
+        let id = QUESTS[q].id;
+        match voices::turn(id, Some(step), &self.log.said) {
+            Some(t) => t.lines.iter().map(|l| l.to_string()).collect(),
+            None => voices::lines(id, step, QUESTS[q].steps[step].lines, &self.log.said),
+        }
+    }
+
+    /// The question a step ends with, if it was not answered yet.
+    fn question(&self, on: &On) -> Option<usize> {
+        voices::question(&on.id, on.step).filter(|q| !self.log.said.contains_key(QUESTIONS[*q].id))
     }
 
     fn work(&self, j: Job) -> Option<Work> {
@@ -264,7 +376,7 @@ impl Quests {
     /// Bring people and things to firm ground as the land comes in.
     fn settle(&mut self, here: &mut Here) {
         for f in &mut self.folk {
-            if f.placed || here.away(f.at) > 700.0 {
+            if f.placed || f.coming.is_some() || here.away(f.at) > 700.0 {
                 continue;
             }
             if let Some(at) = clear_spot(here, f.at[0], f.at[2], 4.0) {
@@ -463,8 +575,8 @@ impl Quests {
         if !matches!(s.task, Task::Talk(_) | Task::Bring(..)) {
             // Whoever it is for says something of it, wherever they are: a
             // lantern carries a voice.
-            for line in s.lines {
-                here.say(Some(person(story::voice(q, step)).name), line);
+            for line in self.words(q, step) {
+                here.say(Some(person(story::voice(q, step)).name), &line);
             }
         }
         if step + 1 < quest.steps.len() {
@@ -473,6 +585,9 @@ impl Quests {
             on.got = 0;
             here.sound("note");
             here.event(format!("quests:step:{id}"));
+            if quest.steps[step].task == LAMP_LIT {
+                self.lighting = Some((0.0, here.eye()));
+            }
             // What is handed over is in hand at once.
             self.set_going(here, id);
         } else {
@@ -484,10 +599,11 @@ impl Quests {
             here.give_once(&format!("quests:{id}"), &quest.pays, quest.name);
             here.sound("quest");
             here.event(format!("quests:done:{id}"));
+            let after = voices::after(id, &self.log.said).unwrap_or(quest.after);
             if quest.main {
-                here.banner(quest.name, quest.after);
+                here.banner(quest.name, after);
             } else {
-                here.say(None, quest.after);
+                here.say(None, after);
             }
         }
         here.save();
@@ -535,6 +651,19 @@ impl Quests {
         let Some(&(_, _, answer)) = t.choices.get(k) else {
             return;
         };
+        if let Answer::Say(q, k) = answer {
+            // The talk goes on with what is said to that, and then the step
+            // is done.
+            let Some(t) = &mut self.talk else { return };
+            let q = &QUESTIONS[q];
+            t.lines = q.answers[k].back.iter().map(|l| l.to_string()).collect();
+            t.choices.clear();
+            t.at = 0;
+            self.log.said.insert(q.id.into(), k);
+            here.sound("note");
+            here.save();
+            return;
+        }
         self.end_talk(here);
         match answer {
             Answer::Take(q) => {
@@ -560,7 +689,7 @@ impl Quests {
                 self.stages.retain(|s| s.id != JOB);
                 here.save();
             }
-            Answer::Leave => {}
+            Answer::Say(..) | Answer::Leave => {}
         }
     }
 
@@ -584,14 +713,16 @@ impl Quests {
     /// Speak to someone: the story first, then what else they have.
     fn speak(&mut self, here: &mut Here, who: Who) {
         let p = person(who);
-        let mut talk = Talk {
-            who,
-            lines: Vec::new(),
-            at: 0,
-            choices: Vec::new(),
-            step: None,
-            eye: None,
-        };
+        let mut talk = Talk::by(who);
+        if p.land != here.land() {
+            // (Come a long way, and not to ask for anything.)
+            let come = self.folk.iter().filter(|f| f.who == who);
+            let says = come.filter_map(|f| Some(f.coming.as_ref()?.visit.says));
+            talk.lines = says.map(String::from).collect();
+            here.sound("page");
+            self.talk = Some(talk);
+            return;
+        }
         let on = self.log.on.clone();
         // The one followed first, where there are two.
         let first = self.followed().map(|o| o.id.clone());
@@ -608,15 +739,17 @@ impl Quests {
             Task::Bring(item, n, w) if w == who => Some((item, n)),
             _ => None,
         });
-        let own = |s: &[&str]| s.iter().map(|l| l.to_string()).collect::<Vec<_>>();
         if let Some(o) = waiting {
             let q = story::quest(&o.id).expect("a quest under way");
             let s = &QUESTS[q].steps[o.step];
             if let Task::Bring(item, n, _) = s.task {
                 here.take(item, n);
             }
-            talk.lines = own(s.lines);
+            talk.lines = self.words(q, o.step);
             talk.step = Some(o.id.clone());
+            if let Some(q) = self.question(o) {
+                talk.ask(q);
+            }
         } else if let Some(o) = again {
             let id = o.id.clone();
             here.say(
@@ -628,7 +761,8 @@ impl Quests {
         } else if let Some(q) = self.offers(here, who) {
             let quest = &QUESTS[q];
             let worth = (f64::from(quest.pays.glims) * RICHER[here.land()]).round();
-            talk.lines = own(quest.asks);
+            let asks = voices::turn(quest.id, None, &self.log.said).map_or(quest.asks, |t| t.lines);
+            talk.lines = asks.iter().map(|l| l.to_string()).collect();
             talk.choices = vec![
                 (
                     "I'll see to it".into(),
@@ -641,7 +775,7 @@ impl Quests {
                 ("Not just now".into(), String::new(), Answer::Leave),
             ];
         } else if p.post {
-            self.counter(here, &mut talk);
+            self.counter(here, who, &mut talk);
         } else if let Some((item, n)) = wanting {
             let name = lamplighter_rules::goods::item(item).map_or(item, |i| i.name);
             let has = here.pack().has(item);
@@ -649,18 +783,36 @@ impl Quests {
                 "{name}: that makes {has}, and {n} would do it. There is no hurry. It is not as if I am going anywhere."
             )];
         } else {
-            let lines = if lit(here) >= DAY { p.lit } else { p.dark };
-            let k = (here.clock() / 7.0) as usize % lines.len();
-            talk.lines = vec![lines[k].into()];
+            let line = self.passing(here, who);
+            talk.lines = vec![line.into()];
         }
         here.sound("page");
         self.talk = Some(talk);
     }
 
+    /// What someone says when there is nothing to be said: the newest first,
+    /// and then on through what they have.
+    fn passing(&mut self, here: &Here, who: Who) -> &'static str {
+        let p = person(who);
+        let usual = if lit(here) >= DAY { p.lit } else { p.dark };
+        let all = voices::passing(who, usual, &self.log.said, &self.log.done);
+        let n = match self.spoken.iter_mut().find(|s| s.0 == who) {
+            Some(s) => {
+                s.1 += 1;
+                s.1
+            }
+            None => {
+                self.spoken.push((who, 0));
+                0
+            }
+        };
+        all[n % all.len()]
+    }
+
     /// A side quest someone has to offer.
     fn offers(&self, here: &Here, who: Who) -> Option<usize> {
         // (No one asks favours of a stranger in the dark.)
-        if !here.lit()[0] {
+        if !here.lit()[0] || person(who).land != here.land() {
             return None;
         }
         QUESTS.iter().position(|q| {
@@ -673,8 +825,7 @@ impl Quests {
     }
 
     /// The post's counter.
-    fn counter(&self, here: &Here, talk: &mut Talk) {
-        let p = person(talk.who);
+    fn counter(&mut self, here: &Here, who: Who, talk: &mut Talk) {
         if let Some(j) = self.log.job {
             let away = if j.land == here.land() {
                 String::new()
@@ -694,8 +845,7 @@ impl Quests {
             ];
             return;
         }
-        let line = if lit(here) >= DAY { p.lit } else { p.dark }[0];
-        talk.lines = vec![line.to_string()];
+        talk.lines = vec![self.passing(here, who).into()];
         if !here.lit()[0] {
             talk.lines.push(
                 "Light the first beacon and I can read the labels. Then there is paid work.".into(),
@@ -724,11 +874,11 @@ impl Quests {
     /// Over the shoulder, at whoever is speaking.
     fn watch(&mut self, here: &mut Here) {
         let Some(t) = &mut self.talk else { return };
-        let Some(f) = self.folk.iter().find(|f| f.who == t.who) else {
+        let Some(f) = self.folk.iter().find(|f| Some(f.who) == t.who) else {
             return;
         };
         let you = here.at();
-        let tall = f64::from(person(t.who).dress.tall);
+        let tall = f64::from(person(f.who).dress.tall);
         let head = [f.at[0], f.at[1] + 1.52 * tall, f.at[2]];
         let a = (you[0] - f.at[0]).atan2(you[2] - f.at[2]);
         let best = [0.62f64, -0.62, 1.0, -1.0, 0.3]
@@ -786,7 +936,7 @@ impl Quests {
     /// own.
     fn news(&self, here: &Here, who: Who) -> Option<bool> {
         for o in &self.log.on {
-            if self.waits_for(here, o, who) {
+            if self.land_of(o) == here.land() && self.waits_for(here, o, who) {
                 return Some(story::quest(&o.id).is_some_and(|q| QUESTS[q].main));
             }
         }
@@ -908,17 +1058,199 @@ impl Quests {
         if again {
             self.set_going(here, &on.id);
         } else if done {
-            self.step_done(here, &on.id);
+            self.deed_done(here, on);
         } else if late {
             self.too_late(here, &on.id);
+        }
+    }
+
+    /// What a step asked for is done. There may be something to answer
+    /// first, or to read.
+    fn deed_done(&mut self, here: &mut Here, on: &On) {
+        let down = here.way() != Way::Glide;
+        let mut talk = None;
+        if let Some(q) = self.question(on).filter(|_| down) {
+            let mut t = Talk::by(QUESTIONS[q].who);
+            t.ask(q);
+            talk = Some(t);
+        } else if let Some(w) = voices::written(&on.id, on.step) {
+            if down {
+                talk = Some(Talk::chalk(w));
+            } else {
+                self.unread = Some(w);
+            }
+        }
+        match talk {
+            Some(t) => {
+                here.sound("page");
+                self.talk = Some(Talk {
+                    step: Some(on.id.clone()),
+                    ..t
+                });
+            }
+            None => self.step_done(here, &on.id),
+        }
+    }
+
+    /// What is to be read with nobody by: the letter it all begins with, and
+    /// chalk gone past in the air. Whether there is.
+    fn read(&mut self, here: &mut Here) -> bool {
+        let first = |o: &On| o.id == QUESTS[story::chapter(0)].id && o.step == 0;
+        if !self.log.read && self.log.on.iter().any(first) && lit(here) == 0 && here.land() == 0 {
+            self.log.read = true;
+            let over = ["A letter", "for you, by the first post in a year"];
+            let lines = vec![voices::LETTER.into(), voices::POSTMARK.into()];
+            self.talk = Some(Talk::read("letter", over, lines));
+            return true;
+        }
+        if here.on_ground() && here.way() != Way::Glide {
+            if let Some(w) = self.unread.take() {
+                here.sound("page");
+                self.talk = Some(Talk::chalk(w));
+                return true;
+            }
+        }
+        false
+    }
+
+    // --- who comes to the First Lamp ----------------------------------------
+
+    /// Once it is lit they come up the road with lanterns, and stand round
+    /// it. Afterwards there are always a few.
+    fn call(&mut self, here: &Here) {
+        let Some(lamp) = self.lay.as_ref().and_then(|l| l.first) else {
+            return;
+        };
+        if self.called || self.at_first_lamp() < 3 || here.away(lamp) > 600.0 {
+            return;
+        }
+        // (Not before the ground there is drawn.)
+        let ground = here.ground(lamp[0] + 40.0, lamp[2]);
+        if ground.is_none() || here.ground(lamp[0] - 40.0, lamp[2]).is_none() {
+            return;
+        }
+        self.called = true;
+        let mut come: Vec<_> = voices::visits(&self.log.said, &self.log.done).collect();
+        let since = self.log.is_done("main.north");
+        if since {
+            // (Others than last time, as things go on being done.)
+            let n = come.len().max(1);
+            come.rotate_left((self.log.jobs as usize * 3 + self.log.done.len()) % n);
+            come.truncate(4);
+        }
+        let you = here.at();
+        // From behind whoever lit it, so that they are seen on turning round,
+        // to all round the lamp but where Orsolya is.
+        let back = (you[0] - lamp[0]).atan2(you[2] - lamp[2]);
+        let wren = self.stand(Who::Wren);
+        let n = come.len();
+        for (k, visit) in come.into_iter().enumerate() {
+            let side = if k % 2 == 0 { 1.0 } else { -1.0 };
+            let a = back + side * (0.35 + 2.3 * (k / 2) as f64 / (n as f64 / 2.0).max(1.0));
+            let r = 9.0 + 1.6 * f64::from(k as u32 % 3);
+            let Some(to) = clear_spot(here, lamp[0] + r * a.sin(), lamp[2] + r * a.cos(), 0.0)
+            else {
+                continue;
+            };
+            let near = |p: Place| far(p, to) < 1.8;
+            if wren.is_some_and(near) || self.folk.iter().any(|f| near(f.at)) {
+                continue;
+            }
+            let b = back + side * 0.12 * f64::from(k as u32 % 4);
+            let from = 24.0 + 2.6 * k as f64;
+            let at = [lamp[0] + from * b.sin(), to[1], lamp[2] + from * b.cos()];
+            let faces = (lamp[0] - to[0]).atan2(lamp[2] - to[2]);
+            let mut f = Stander::new(visit.who, here.grounded(if since { to } else { at }), faces);
+            f.placed = true;
+            f.heading = (to[0] - f.at[0]).atan2(to[2] - f.at[2]);
+            f.coming = Some(Coming {
+                visit,
+                to,
+                wait: if since { 0.0 } else { 0.7 * k as f64 },
+                gait: 0.37 * k as f64,
+                speed: 0.0,
+            });
+            self.folk.push(f);
+        }
+    }
+
+    /// All the beacons took their fire from the First Lamp: they go out as
+    /// its last ember is moved, and come back once it burns.
+    fn last_ember(&mut self, here: &mut Here) {
+        let lamp = self.lay.as_ref().and_then(|l| l.first);
+        let near = lamp.is_some_and(|l| here.away(l) < if self.night { 320.0 } else { 160.0 });
+        let on = self.log.on("main.north").map(|o| o.step);
+        let night = match self.lighting {
+            Some((t, _)) => t < 6.0,
+            None => near && matches!(on, Some(6 | 7)),
+        };
+        if night != self.night {
+            self.night = night;
+            here.benight(night);
+            if self.lighting.is_some() {
+                here.rejoice();
+            }
+        }
+    }
+
+    /// The First Lamp as it catches, and past it the road and who is on it.
+    /// Whether that is still looked at.
+    fn look_on(&mut self, here: &mut Here) -> bool {
+        let lamp = self.lay.as_ref().and_then(|l| l.first);
+        let (Some((t, from)), Some(lamp)) = (self.lighting, lamp) else {
+            return false;
+        };
+        let (t, you) = (t + here.dt, here.at());
+        here.hold();
+        if t > 14.0 || (here.answer() && t > 1.0) {
+            self.lighting = None;
+            return false;
+        }
+        let a = (you[0] - lamp[0]).atan2(you[2] - lamp[2]);
+        let at =
+            |a: f64, r: f64, up: f64| [lamp[0] + r * a.sin(), lamp[1] + up, lamp[2] + r * a.cos()];
+        // (Slowly round, on the far side of it from where they come.)
+        let mut best = at(a + PI - 0.70 + 0.02 * t, 16.5, 3.6);
+        if let Some(g) = here.ground(best[0], best[2]) {
+            best[1] = best[1].max(g + 2.0);
+        }
+        let eye = std::array::from_fn(|k| ease(from[k], best[k], 1.6, here.dt));
+        here.watch(eye, at(a, 6.0, 3.0));
+        self.lighting = Some((t, eye));
+        true
+    }
+
+    /// The last stretch of their road.
+    fn walk(f: &mut Stander, here: &Here) {
+        let Some(c) = &mut f.coming else { return };
+        let dt = here.dt;
+        c.wait -= dt;
+        let left = far(f.at, c.to);
+        let want = if c.wait > 0.0 || left < 0.15 {
+            0.0
+        } else {
+            (left * 1.2).min(2.3)
+        };
+        c.speed = ease(c.speed, want, 5.0, dt);
+        if left > 0.15 && c.speed > 0.02 {
+            let by = (c.speed * dt).min(left);
+            let to = [(c.to[0] - f.at[0]) / left, (c.to[2] - f.at[2]) / left];
+            f.at = here.grounded([f.at[0] + by * to[0], f.at[1], f.at[2] + by * to[1]]);
+            c.gait += by / 1.45;
+            let turn = wrap(to[0].atan2(to[1]) - f.heading);
+            f.heading += turn * (1.0 - (-6.0 * dt).exp());
         }
     }
 
     /// What eases from frame to frame: who turns to whom, and what glows.
     fn breathe(&mut self, here: &Here) {
         let you = here.at();
-        let speaker = self.talk.as_ref().map(|t| t.who);
+        let speaker = self.talk.as_ref().and_then(|t| t.who);
         for f in &mut self.folk {
+            Self::walk(f, here);
+            if f.coming.as_ref().is_some_and(|c| c.speed > 0.3) {
+                continue;
+            }
             // They turn to whoever comes up to them.
             let want = if here.away(f.at) < 9.0 {
                 (you[0] - f.at[0]).atan2(you[2] - f.at[2])
@@ -980,15 +1312,29 @@ impl Quests {
         json!({
             "on": on,
             "done": self.log.done,
+            "after": self.log.done.iter()
+                .filter_map(|id| Some((id.as_str(), voices::after(id, &self.log.said)?)))
+                .collect::<std::collections::BTreeMap<_, _>>(),
             "jobs": jobs,
             "post": jobs::NAMES[jobs::standing(jobs)],
             "next": (jobs < jobs::RISE * 5).then(|| jobs::RISE - jobs % jobs::RISE),
-            "people": self.folk.iter().filter(|f| self.is_here(f.who)).map(|f| {
+            "read": self.chalked(),
+            "people": self.folk.iter().filter(|f| f.coming.is_none() && self.is_here(f.who)).map(|f| {
                 let p = person(f.who);
                 json!({ "name": p.name, "does": p.does, "news": self.news(here, f.who).is_some(),
                         "in": self.village(f.who) })
             }).collect::<Vec<_>>(),
         })
+    }
+
+    /// All that Orsolya has written that was read so far: where, and what.
+    fn chalked(&self) -> Vec<[&'static str; 2]> {
+        let past = |w: &&Written| {
+            self.log.is_done(w.quest) || self.log.on(w.quest).is_some_and(|o| o.step > w.step)
+        };
+        std::iter::once(["The letter", voices::LETTER])
+            .chain((voices::WRITTEN.iter().filter(past)).map(|w| [w.place, w.text]))
+            .collect()
     }
 
     /// The village someone lives in.
@@ -1192,6 +1538,8 @@ impl Part for Quests {
             job: read(&kept, "job"),
             jobs: read(&kept, "jobs"),
             turn: read(&kept, "turn"),
+            said: read(&kept, "said"),
+            read: read(&kept, "read"),
         };
         if log.job.is_some_and(|j| j.land >= 6) {
             log.job = None;
@@ -1229,14 +1577,7 @@ impl Part for Quests {
             }
             let lay = Lay::new(here);
             for &(who, at, faces) in lay.people() {
-                self.folk.push(Stander {
-                    who,
-                    at,
-                    faces,
-                    heading: faces,
-                    placed: false,
-                    talk: 0.0,
-                });
+                self.folk.push(Stander::new(who, at, faces));
             }
             self.lay = Some(lay);
         }
@@ -1245,6 +1586,8 @@ impl Part for Quests {
             self.settle(here);
         }
         self.frames = self.frames.wrapping_add(1);
+        self.last_ember(here);
+        self.call(here);
         self.breathe(here);
         if self.talk.is_some() {
             here.hold();
@@ -1254,7 +1597,7 @@ impl Part for Quests {
             self.watch(here);
             return;
         }
-        if self.meet(here) {
+        if self.look_on(here) || self.read(here) || self.meet(here) {
             return;
         }
         for on in self.log.on.clone() {
@@ -1280,10 +1623,8 @@ impl Part for Quests {
             self.choose(here, k as usize);
         } else if what["leave"].is_boolean() {
             // (What is being told is heard out; an offer can be left.)
-            let last = (self.talk.as_ref())
-                .filter(|t| !t.choices.is_empty())
-                .map(|t| t.choices.len() - 1);
-            if last.is_some() {
+            let offer = |t: &Talk| !t.choices.is_empty() && t.step.is_none();
+            if self.talk.as_ref().is_some_and(offer) {
                 self.end_talk(here);
             }
         } else if let Some(id) = what["follow"].as_str() {
@@ -1308,7 +1649,7 @@ impl Part for Quests {
 
     fn signs(&mut self, here: &mut Here) -> Vec<Sign> {
         (self.folk.iter())
-            .filter(|f| self.is_here(f.who))
+            .filter(|f| f.coming.is_none() && self.is_here(f.who))
             .filter_map(|f| {
                 let p = person(f.who);
                 let kind = match self.news(here, f.who) {
@@ -1338,14 +1679,14 @@ impl Part for Quests {
 
     fn tell(&mut self, here: &mut Here) -> Value {
         let talk = self.talk.as_ref().map(|t| {
-            let p = person(t.who);
             let more = t.at + 1 < t.lines.len();
             let choices: Vec<_> = (t.choices.iter())
                 .filter(|_| !more)
                 .map(|(a, b, _)| (a, b))
                 .collect();
             json!({
-                "name": p.name, "does": p.does, "more": more, "choices": choices,
+                "name": t.over[0], "does": t.over[1], "kind": t.kind,
+                "more": more, "choices": choices,
                 "text": t.lines.get(t.at),
             })
         });

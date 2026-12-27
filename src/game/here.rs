@@ -109,10 +109,14 @@ impl<'a> Here<'a> {
     pub fn grounded(&self, p: Place) -> Place {
         [p[0], self.ground(p[0], p[2]).unwrap_or(p[1]), p[2]]
     }
-    /// The middles of villages, where nothing comes out of the dark.
+    /// The middles of villages, and the First Lamp's ring of stones: where
+    /// nothing comes out of the dark.
     pub fn havens(&self) -> Vec<Place> {
         let plan = self.game.plan.as_deref();
-        plan.map_or_else(Vec::new, |p| p.villages.iter().map(|v| v.at).collect())
+        plan.map_or_else(Vec::new, |p| {
+            let homes = p.villages.iter().map(|v| v.at);
+            homes.chain(p.places.ring).collect()
+        })
     }
     /// The land drawn now, for a part that sets things out over it.
     pub fn terrain(&self) -> Option<Arc<TerrainData>> {

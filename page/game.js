@@ -634,9 +634,11 @@
     if (!there) return;
     Sound.start(); view = "play"; last = 0; body.classList.remove("title"); play.behind(); canvas.focus();
     if (matchMedia("(pointer: coarse)").matches) fingers(true);
-    welcome();
-    setTimeout(() => tip("start", touching ? "Left thumb to walk, right to look round. The blue light marks the first beacon." : "[W] [A] [S] [D] to walk, the mouse to look, [Shift] to run. The blue light marks the first beacon."), 5600);
+    when_quiet(welcome, 0);
+    when_quiet(() => tip("start", touching ? "Left thumb to walk, right to look round. The blue light marks the first beacon." : "[W] [A] [S] [D] to walk, the mouse to look, [Shift] to run. The blue light marks the first beacon."), 5600);
   });
+  // Said once nobody is speaking and nothing is being read.
+  const when_quiet = (then, ms) => setTimeout(() => body.classList.contains("quests-talking") ? when_quiet(then, 700) : then(), ms);
   document.addEventListener("visibilitychange", () => { last = 0; if (document.hidden) { Sound.hush(); if (view !== "title") save(); } else Sound.wake(); });
   addEventListener("pagehide", () => { if (view !== "title") save(); });
 
