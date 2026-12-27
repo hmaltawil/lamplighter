@@ -760,7 +760,7 @@ impl Game {
             self.turned = 0.0;
         }
         self.say(format!("lit:{k}:{n}"));
-        self.say("sound:light");
+        self.say(format!("sound:beacon{n}"));
         self.give_once(&format!("lit:{}:{k}", self.land), &pack::BEACON[k], "");
         self.say("save");
         if n == plan.beacons.len() {
@@ -1737,34 +1737,67 @@ impl Game {
         serde_json::to_string(&told).unwrap_or_default()
     }
 
-    /// What there is to hear: see `sound::Ears::hear`.
-    pub fn heard(&self) -> [f32; 5] {
+    /// What there is to hear, as `sound::Ears::hear` has it, then how high
+    /// and fast they fly and whether at a gallop, for the music.
+    pub fn heard(&self) -> [f32; 9] {
         let y = &self.you;
-        let near = self.water().map_or(0.0, |w| {
-            let ahead = (0..8)
-                .filter(|k| {
-                    let a = *k as f64 * TAU / 8.0;
-                    [18.0, 45.0].iter().any(|r| {
-                        self.ground(y.at[0] + r * a.sin(), y.at[2] + r * a.cos())
-                            .is_some_and(|g| g < w)
-                    })
-                })
-                .count();
+        // To the right of the view (1) or the left (-1).
+        let side = |a: f64| wrap(a - self.view[0]).sin();
+        let (mut wet, mut wet_side) = (0.0, 0.0);
+        if let Some(w) = self.water() {
             let up = ((y.at[1] - w) / 40.0).clamp(0.0, 1.0);
-            ahead as f64 / 8.0 * (1.0 - up)
-        });
+            for k in 0..8 {
+                let a = f64::from(k) * TAU / 8.0;
+                let ahead = |r: &f64| {
+                    let g = self.ground(y.at[0] + r * a.sin(), y.at[2] + r * a.cos());
+                    g.is_some_and(|g| g < w)
+                };
+                if [18.0, 45.0].iter().any(ahead) {
+                    wet += (1.0 - up) / 8.0;
+                    wet_side += side(a) / 3.0;
+                }
+            }
+        }
         let sea = self.world.land().is_some_and(|l| l.sea);
+        let high = y.at[1] - self.floor(y.at);
+        let plan = self.plan.as_deref();
+        let near = |d: f64, all: f64, none: f64| ((none - d) / (none - all)).clamp(0.0, 1.0);
+        let village = plan.map_or(0.0, |p| {
+            let far_off = p.villages.iter().map(|v| far(y.at, v.at));
+            near(
+                far_off.fold(f64::MAX, f64::min) + 0.5 * high.max(0.0),
+                40.0,
+                120.0,
+            )
+        });
+        let fire = self.nearest_fire();
+        let d = far(y.at, fire).hypot(fire[1] - y.at[1]);
+        let fire_side = side((fire[0] - y.at[0]).atan2(fire[2] - y.at[2])) * (d / 6.0).min(1.0);
+        let speed = y.v[0].hypot(y.v[2]).max(y.speed.abs());
+        let soar = if y.way == Way::Glide {
+            (0.35 + high / 60.0 + speed / 60.0).min(1.0)
+        } else {
+            0.0
+        };
+        let gallop = if self.riding() {
+            near(speed, 11.0, 7.0)
+        } else {
+            0.0
+        };
         [
-            y.v[0].hypot(y.v[2]).max(y.speed.abs()) as f32,
-            // (The app's bike, and its cadence.)
-            0.0,
-            0.0,
+            speed as f32,
             match self.hour_now() {
                 TimeOfDay::Day => 0.0,
                 TimeOfDay::Evening => 1.0,
                 TimeOfDay::Night => 2.0,
             },
-            near as f32 * if sea { 1.0 } else { -1.0 },
+            wet as f32 * if sea { 1.0 } else { -1.0 },
+            wet_side.clamp(-1.0, 1.0) as f32,
+            village as f32,
+            near(d, 3.0, 42.0).powi(2) as f32,
+            fire_side as f32,
+            soar as f32,
+            gallop as f32,
         ]
     }
 

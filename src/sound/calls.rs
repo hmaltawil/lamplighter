@@ -78,8 +78,8 @@ impl Caller {
             Caller::Gull => (0.090, 30.0, 110.0, 0.35),
             Caller::BushWarbler => (0.117, 25.0, 80.0, 0.6),
             Caller::EveningCicada => (0.054, 25.0, 70.0, 0.5),
-            Caller::BellCricket => (0.032, 8.0, 30.0, 0.2),
-            Caller::Cricket => (0.032, 8.0, 35.0, 0.1),
+            Caller::BellCricket => (0.024, 8.0, 30.0, 0.2),
+            Caller::Cricket => (0.021, 8.0, 35.0, 0.1),
             Caller::Frogs => (0.059, 20.0, 60.0, 0.3),
             Caller::Owl => (0.135, 60.0, 150.0, 0.8),
             Caller::Cowbells => (0.090, 40.0, 120.0, 0.4),
@@ -120,12 +120,12 @@ impl Rng {
 
 /// A stretch of sound being put together.
 #[derive(Default)]
-struct Strip(Vec<f32>);
+pub(super) struct Strip(pub Vec<f32>);
 
 impl Strip {
     /// Add a tone from `at`, `secs` long: its pitch (Hz) and loudness at
     /// each point of it (0 to 1), and how strong its overtones are.
-    fn tone(
+    pub(super) fn tone(
         &mut self,
         at: f32,
         secs: f32,
@@ -151,7 +151,7 @@ impl Strip {
     }
 
     /// A whistled note gliding from `f0` to `f1`.
-    fn whistle(&mut self, at: f32, secs: f32, f0: f32, f1: f32, loud: f32) {
+    pub(super) fn whistle(&mut self, at: f32, secs: f32, f0: f32, f1: f32, loud: f32) {
         self.tone(
             at,
             secs,
@@ -163,7 +163,7 @@ impl Strip {
 
     /// Something struck: tones at `parts` times `pitch`, each with its
     /// loudness and how long it takes to die away (s, to a third).
-    fn struck(&mut self, at: f32, pitch: f32, loud: f32, parts: &[(f32, f32, f32)]) {
+    pub(super) fn struck(&mut self, at: f32, pitch: f32, loud: f32, parts: &[(f32, f32, f32)]) {
         for &(times, share, dies) in parts {
             let f = pitch * times;
             if f > RATE * 0.4 {
@@ -188,7 +188,7 @@ impl Strip {
     }
 
     /// As loud as it should be: peaking at 1.
-    fn done(mut self) -> Vec<f32> {
+    pub(super) fn done(mut self) -> Vec<f32> {
         let peak = self.0.iter().fold(0.0f32, |m, v| m.max(v.abs()));
         if peak > 1e-6 {
             for v in &mut self.0 {
@@ -200,7 +200,7 @@ impl Strip {
 }
 
 /// Up quickly and away softly, for a note.
-fn swell(u: f32) -> f32 {
+pub(super) fn swell(u: f32) -> f32 {
     let up = (u * 6.0).min(1.0);
     let down = ((1.0 - u) * 3.0).min(1.0);
     let v = up * down;
@@ -527,7 +527,7 @@ pub fn call(who: Caller, r: &mut Rng) -> Vec<f32> {
 
 /// A hoarse voice: a buzz at the pitch, shaped by two resonances (Hz).
 #[allow(clippy::too_many_arguments)]
-fn rasp(
+pub(super) fn rasp(
     s: &mut Strip,
     at: f32,
     secs: f32,
@@ -557,98 +557,6 @@ fn rasp(
     }
 }
 
-/// Glass, struck: what a beacon's notes sound like.
-const GLASS: [(f32, f32, f32); 4] = [
-    (1.0, 1.0, 0.55),
-    (2.003, 0.28, 0.35),
-    (2.76, 0.16, 0.14),
-    (5.4, 0.07, 0.05),
-];
-
-/// The beacons' scale: step `k` from the D above middle C, five steps to
-/// the octave, so that any two of its notes go together.
-pub fn note(k: i32) -> f32 {
-    const STEPS: [i32; 5] = [0, 2, 4, 7, 9];
-    let semitones = 12 * k.div_euclid(5) + STEPS[k.rem_euclid(5) as usize];
-    293.66 * (semitones as f32 / 12.0).exp2()
-}
-
-/// The note a ring of light sets out with, step `k` of the scale.
-pub fn chime(k: i32) -> Vec<f32> {
-    let mut s = Strip::default();
-    s.struck(0.0, note(k), 1.0, &GLASS);
-    // A breath of the octave below, to round it.
-    s.tone(0.0, 1.2, |_| note(k) * 0.5, |u| 0.3 * swell(u), &[]);
-    s.done()
-}
-
-/// A beacon taking light: a chord that swells, is loudest `GATE_LEAD`
-/// seconds in, and rings away.
-pub fn gate() -> Vec<f32> {
-    let mut s = Strip::default();
-    for (i, k) in [0, 3, 5, 7, 8, 10, 12].into_iter().enumerate() {
-        let late = GATE_LEAD - 0.42 + 0.07 * i as f32;
-        s.struck(late, note(k), 0.5, &GLASS);
-        let len = GATE_LEAD + 2.2;
-        let peak = GATE_LEAD / len;
-        s.tone(
-            0.0,
-            len,
-            |_| note(k) * (1.0 + 0.0015 * i as f32),
-            |u| {
-                let v = if u < peak {
-                    u / peak
-                } else {
-                    (1.0 - u) / (1.0 - peak)
-                };
-                0.16 * v * v * v
-            },
-            &[0.2],
-        );
-    }
-    s.done()
-}
-
-pub const GATE_LEAD: f32 = 1.1;
-
-/// The bell rung at the line for each lap.
-pub fn lap_bell() -> Vec<f32> {
-    let bell = [
-        (0.5, 0.25, 0.7),
-        (1.0, 1.0, 0.6),
-        (1.19, 0.4, 0.4),
-        (1.5, 0.35, 0.35),
-        (2.0, 0.6, 0.35),
-        (2.52, 0.25, 0.18),
-        (3.01, 0.25, 0.14),
-        (4.1, 0.15, 0.07),
-    ];
-    let mut s = Strip::default();
-    for (k, loud) in [1.0, 0.75, 0.95, 0.7, 0.85].into_iter().enumerate() {
-        s.struck(k as f32 * 0.21, 1046.5, loud, &bell);
-    }
-    s.done()
-}
-
-/// A gear changing: the chain climbing over, and landing.
-pub fn shift(r: &mut Rng) -> Vec<f32> {
-    let n = (0.16 * RATE) as usize;
-    let mut out = vec![0.0; n];
-    let clack = [(620.0, 7.0), (1750.0, 9.0), (3300.0, 9.0)].map(|(f, q)| Tuning::new(f, q));
-    for (at, loud) in [(0.0, 0.5), (0.028, 0.35), (0.066, 1.0)] {
-        let first = (at * RATE) as usize;
-        let mut body = [Filter::default(); 3];
-        for (i, o) in out[first..].iter_mut().enumerate() {
-            let t = i as f32 / RATE;
-            let x = r.noise() * (-t / 0.0012).exp();
-            for (b, c) in body.iter_mut().zip(&clack) {
-                *o += loud * b.run(x, c).band;
-            }
-        }
-    }
-    Strip(out).done()
-}
-
 /// How a `Filter` is set.
 #[derive(Debug, Clone, Copy)]
 pub struct Tuning {
@@ -660,7 +568,11 @@ pub struct Tuning {
 impl Tuning {
     /// Around `freq` (Hz), the narrower the higher `q` is.
     pub fn new(freq: f32, q: f32) -> Tuning {
-        let g = (std::f32::consts::PI * freq.clamp(10.0, RATE * 0.45) / RATE).tan();
+        Tuning::at(freq, q, RATE)
+    }
+    /// The same for sound of `rate` samples a second.
+    pub fn at(freq: f32, q: f32, rate: f32) -> Tuning {
+        let g = (std::f32::consts::PI * freq.clamp(10.0, rate * 0.45) / rate).tan();
         let k = 1.0 / q;
         Tuning {
             g,

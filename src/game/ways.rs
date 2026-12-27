@@ -59,14 +59,9 @@ impl Game {
         }
         let steps = (y.stride * 2.0).floor() != (old * 2.0).floor();
         if steps && y.grounded && y.speed > 1.0 {
-            let paved = self.surface() != "grass";
-            self.say(if deep > 0.05 {
-                "sound:splash"
-            } else if paved {
-                "sound:step"
-            } else {
-                "sound:grass"
-            });
+            let on = if deep > 0.05 { "water" } else { self.surface() };
+            let loud = (2.0 + self.you.speed * 0.9).min(9.0).round();
+            self.say(format!("sound:step-{on}-{loud}"));
         }
         if ride && self.you.grounded && deep < 0.6 {
             self.mount();

@@ -84,7 +84,7 @@
     else if (data.map) { chart = data.map; road = play.road(); }
     else if (data.built) waiting.push(data.built);
   };
-  listener.onmessage = ({ data }) => { if (data.sound) Sound.got(data.sound); };
+  listener.onmessage = ({ data }) => Sound.got(data);
   digger.onerror = listener.onerror = e => console.error("worker", e.message);
   Sound.worker = listener;
   let plan = null, road = null, told = null;
@@ -94,7 +94,7 @@
     if (!first) play.go_to(k, JSON.stringify(kept.lands[k] || {}));
     digger.postMessage({ job: "land", land: k, visit });
     listener.postMessage({ job: "ears", land: k });
-    Sound.land = k; Sound.voices = count(progress(k).lit);
+    Sound.travel(k, count(progress(k).lit));
     kept.land = k; keep();
   }
 
@@ -344,11 +344,11 @@
   function given({ why, given: g }) {
     const line = [];
     if (why) line.push(why);
-    if (g.glims) line.push(glims(g.glims));
+    if (g.glims) { line.push(glims(g.glims)); Sound.play("glims", g.glims); }
     if (g.renown) line.push(`+${g.renown} renown`);
     if (line.length > (why ? 1 : 0)) got(...line);
     for (const [id, n] of g.items) got(many(id, n));
-    if (g.rank) setTimeout(() => banner(CAT.ranks[g.rank - 1][1], `Rank ${g.rank}. ${g.opened.length ? "The way to " + g.opened.map(k => LANDS[k].name).join(" and ") + " is open." : "Word of your light goes ahead of you."}`, 7000), g.renown > 30 ? 9000 : 5600);
+    if (g.rank) setTimeout(() => { Sound.play("rank"); banner(CAT.ranks[g.rank - 1][1], `Rank ${g.rank}. ${g.opened.length ? "The way to " + g.opened.map(k => LANDS[k].name).join(" and ") + " is open." : "Word of your light goes ahead of you."}`, 7000); }, g.renown > 30 ? 9000 : 5600);
   }
   // Ask the game for something on behalf of a part: { said, no }, `no` being
   // why not.
@@ -364,13 +364,14 @@
     if (what === "save") return;
     Parts.each("happened", () => [what, rest, e]);
     if (what === "given") return given(JSON.parse(rest));
+    if (what === "sold" || what === "bought") return Sound.play("coins");
     if (what === "got") return got(many(a, +b));
     if (what === "said") { const { who, text } = JSON.parse(rest); return say(who ? `${who}: ${text}` : text, 3000 + 55 * text.length); }
     if (what === "banner") { const { title, text } = JSON.parse(rest); return banner(title, text); }
     if (what === "oil") return say("The lantern drinks a flask of oil.");
     if (what === "snuffed") return banner("The light went out", +a ? `You wake by the last fire you lit, ${a} glims lighter.` : "You wake by the last fire you lit.");
     if (what === "lit") {
-      const n = +b; Sound.voices = n;
+      const n = +b; Sound.lit = n;
       if (n === 1) banner("The sun looks back", "One beacon lit. The night has turned to dusk.");
       else if (n === 4) banner("Day breaks", "Four beacons lit. Two are still out there.");
       else if (n < 6) banner(["", "", "Two beacons lit", "Three beacons lit", "", "Five beacons lit"][n], "Its warm air will lift a glider.");
@@ -394,6 +395,7 @@
   const leaves = {}, lives = new Set();
   function open(leaf) {
     if (view === "title" || !$(leaf)) return;
+    Sound.play(view === "sheet" ? "tick" : "open");
     view = "sheet"; held.clear(); stick = [0, 0];
     $("t-fast").classList.remove("held");
     if (locked()) { letGo = true; document.exitPointerLock(); }
@@ -407,7 +409,7 @@
     $("close").focus({ preventScroll: true });
     save();
   }
-  function shut() { $("sheet").hidden = true; view = "play"; last = 0; canvas.focus(); }
+  function shut() { Sound.play("shut"); $("sheet").hidden = true; view = "play"; last = 0; canvas.focus(); }
   for (const b of document.querySelectorAll("[data-open]")) b.addEventListener("click", () => open(b.dataset.open));
   $("close").addEventListener("click", shut);
   $("sheet").addEventListener("click", e => { if (e.target === $("sheet")) shut(); });
@@ -622,13 +624,13 @@
     const ms = last ? now - last : 16; last = now;
     // (Behind some pages the view is part of the page, and stays alive.)
     const live = view === "sheet" && lives.has($("sheet").dataset.leaf);
+    Sound.tick(() => play.heard(), visit, { page: view === "sheet" && !live, hurry: told?.timer != null });
     if (view === "sheet" && there && !once && !live) return;
     const idle = view !== "play";
     const w = idle ? [0, 0, view === "title" && there && !still ? 0.00007 * Math.min(ms, 60) : 0, 0, 0, 0, 0, 0] : wish(Math.min(ms, 60) / 1000);
     frame(view === "sheet" && !live ? 0 : Math.min(ms, 100) / 1000, w);
     once = false;
     if (there) { for (const e of told.events) happened(e); if (told.events.includes("save")) save(); if (view === "play") { write(told); pace(ms); if (set.fps) count_frame(now); } }
-    Sound.tick(() => play.heard(), visit);
   }
   begin.addEventListener("click", () => {
     if (!there) return;
@@ -644,6 +646,6 @@
   if (matchMedia("(pointer: coarse)").matches) $("howto").textContent = "Sound on if you can. Best held sideways.";
   else $("howto").textContent = "Keyboard and mouse, or a gamepad. Sound on if you can.";
   sized(); arrive(land, true); at(0.86, "Building the land");
-  if (query.has("still")) window.stage = { play, frame, digger, waiting, get told() { return told; }, get plan() { return plan; }, write, happened, open, shut, say, banner, ask, pack, save, again, go(v) { view = v; body.classList.remove("title"); }, STEPS, arrive, get there() { return there; }, canvas, LANDS, taps, held, fingers, get chart() { return chart; } };
+  if (query.has("still")) window.stage = { play, frame, digger, listener, waiting, get told() { return told; }, get plan() { return plan; }, write, happened, open, shut, say, banner, ask, pack, save, again, go(v) { view = v; body.classList.remove("title"); }, STEPS, arrive, get there() { return there; }, canvas, LANDS, taps, held, fingers, get chart() { return chart; } };
   else requestAnimationFrame(tick);
 })();

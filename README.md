@@ -67,12 +67,22 @@ How the game fits together, its numbers and its look: [DESIGN.md](DESIGN.md).
   the land; and the map), `bridge.rs` (land built in a web worker and handed
   over)
 - `page/`: the page: `game.js` (loading, controls, what is written over the
-  view), `sound.js` (footsteps, chimes and music), `worker.js`
+  view), `sound.js` (footsteps, chimes and what you do), `worker.js`
+
+- `src/sound/`: what a worker makes of the land's sounds and its music.
+  `scores.rs` is the music written out, a tune for each land's night and one
+  for its day; `music.rs` the band that plays it by what is going on;
+  `voices.rs` its instruments, none of them recorded; `near.rs` fires and
+  villages. All of it was made for the game: there is no recording in it.
+  `cargo run --release -p lamplighter-listen -- <folder>` writes it all as
+  `.wav` files, and `node tools/play/hear.js 0 <file.wav>` what `sound.js`
+  makes; both say how loud each is.
 
 ### Copied from VeloForge
 
 `src/gfx/` (but for `roam/`), `src/route.rs`, `src/routegen.rs`,
-`src/scenery.rs`, `src/kit.rs`, `src/sound/` and `assets/`, as of its commit
+`src/scenery.rs`, `src/kit.rs`, `calls.rs` and `mix.rs` in `src/sound/`, and
+`assets/`, as of its commit
 `3f9ca27`. They are kept as close to the originals as can be, their tests
 too (which run in VeloForge, not here), so that a later version can be
 brought across. What is changed for the web is marked
@@ -82,5 +92,5 @@ ahead only, and the sky blends between two hours. `src/gfx/portable.rs`
 stands in for the threads and clock a page does not have, and
 `src/gfx/terrain.rs` builds land through `Builder`, for the worker.
 
-`src/world.rs`, `src/fit.rs`, `src/sound.rs` and `eframe/` stand in for the
+`src/world.rs`, `src/fit.rs` and `eframe/` stand in for the
 parts of the app that the copied code expects.
