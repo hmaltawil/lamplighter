@@ -3,7 +3,7 @@
 Parts.add("shops", game => {
   const { el, glims } = game;
   const ask = what => game.ask("shops", what);
-  let cat = null, wants = {}, now = null, tab = "works", side = "works", shown = "", trying = "", pads = 0;
+  let cat = null, wants = {}, now = null, tab = "works", side = "works", shown = "", trying = "";
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const button = (text, key, does, cls = "do") => {
@@ -49,7 +49,7 @@ Parts.add("shops", game => {
   function fill(node, ...all) {
     const held = node.contains(document.activeElement) ? document.activeElement.dataset.k : null, at = node.scrollTop;
     node.replaceChildren(...all); node.scrollTop = at;
-    if (held) ([...node.querySelectorAll("[data-k]")].find(b => b.dataset.k === held && !b.disabled) || node.querySelector(".shops-tabs .on") || node.querySelector("button"))?.focus({ preventScroll: true });
+    if (held) ([...node.querySelectorAll("[data-k]")].find(b => b.dataset.k === held && !b.disabled) || node.querySelector(".shops-tabs [aria-pressed=true]") || node.querySelector("button"))?.focus({ preventScroll: true });
   }
   function done(r, node, draw) {
     if (r.no) { const p = node.querySelector(".shops-no"); if (p) p.textContent = r.no + "."; return; }
@@ -61,7 +61,7 @@ Parts.add("shops", game => {
   }
   function opened(leaf, more) {
     known();
-    if (shown !== leaf) { shown = leaf; trying = ""; now = ask({ show: { ...stand(), ...more } }).said; pad(); }
+    if (shown !== leaf) { shown = leaf; trying = ""; now = ask({ show: { ...stand(), ...more } }).said; }
     now = ask({}).said;
   }
   const purse = p => { const s = el("p", null, "shops-purse"); s.append(glims(p.glims)); return s; };
@@ -245,8 +245,8 @@ Parts.add("shops", game => {
     if (!now.stall) { fill(node, el("p", "The trader is over by the wagon with the lanterns.")); return; }
     const p = game.pack(), s = now.stall, head = el("header", null, "shops-head"), words = el("div");
     words.append(el("h2", `${s.name}, ${s.trade}`), line(s.says)); head.append(words, purse(p));
-    const tabs = el("div", null, "shops-tabs");
-    for (const [id, name] of TABS) { const b = button(name, "tab-" + id, () => { tab = id; look({}); node.scrollTop = 0; draw(node); }, id === tab ? "on" : ""); b.setAttribute("aria-pressed", id === tab); tabs.append(b); }
+    const tabs = el("div", null, "tabs shops-tabs");
+    for (const [id, name] of TABS) { const b = button(name, "tab-" + id, () => { tab = id; look({}); node.scrollTop = 0; draw(node); }, ""); b.setAttribute("aria-pressed", id === tab); tabs.append(b); }
     const no = el("p", null, "shops-no"); no.setAttribute("role", "status");
     fill(node, head, order(node, p), tabs, no, ...TABS.find(t => t[0] === tab)[2](node, p, draw));
   }
@@ -255,8 +255,8 @@ Parts.add("shops", game => {
   const SLOTS = { clothes: "Clothes", cape: "Cape", hat: "Hat", lamp: "Lantern", flame: "Lantern flame", sail: "Sail", coat: "Horse", cloth: "Saddle cloth" };
   function wardrobe(node) {
     opened("wardrobe", {});
-    const p = game.pack(), tabs = el("div", null, "shops-tabs");
-    for (const [id, name] of [["works", "Your things"], ["wear", "What you wear"]]) { const b = button(name, "side-" + id, () => { side = id; look({}); node.scrollTop = 0; wardrobe(node); }, id === side ? "on" : ""); b.setAttribute("aria-pressed", id === side); tabs.append(b); }
+    const p = game.pack(), tabs = el("div", null, "tabs shops-tabs");
+    for (const [id, name] of [["works", "Your things"], ["wear", "What you wear"]]) { const b = button(name, "side-" + id, () => { side = id; look({}); node.scrollTop = 0; wardrobe(node); }, ""); b.setAttribute("aria-pressed", id === side); tabs.append(b); }
     const no = el("p", null, "shops-no"); no.setAttribute("role", "status");
     fill(node, tabs, no, ...(side === "works" ? works(node, p, wardrobe, false) : worn(node, p)));
   }
@@ -274,7 +274,7 @@ Parts.add("shops", game => {
       if (!rest.length) continue;
       const more = el("details", null, "shops-more"), list = el("ul", null, "shops-brief"); more.dataset.slot = s.id; more.open = unfolded.has(s.id);
       more.addEventListener("toggle", () => unfolded[more.open ? "add" : "delete"](s.id));
-      more.append(el("summary", `${rest.length} more to be had`), list);
+      const fold = el("summary", `${rest.length} more to be had`); fold.tabIndex = 0; more.append(fold, list);
       for (const w of rest) {
         const li = el("li"), head = el("h3", w.name), foot = el("div", null, "shops-foot"); head.prepend(swatch(w.tint));
         foot.append(glims(w.glims), el("small", `${w.from}, in ${land(w.land)}`), aim(w.id, node, wardrobe));
@@ -316,29 +316,6 @@ Parts.add("shops", game => {
     was = ready;
   }
 
-  // The pad: up and down go from one thing to the next, A takes, B shuts.
-  function pad() {
-    const mine = ++pads, was = {};
-    const tick = () => {
-      if (mine !== pads || $("sheet").hidden || !["stall", "wardrobe"].includes($("sheet").dataset.leaf)) return;
-      const g = [...(navigator.getGamepads?.() || [])].find(Boolean);
-      if (g) {
-        const b = k => !!g.buttons[k]?.pressed, y = g.axes[1] || 0, x = g.axes[0] || 0;
-        const is = { next: b(13) || b(15) || y > 0.6 || x > 0.6, last: b(12) || b(14) || y < -0.6 || x < -0.6, take: b(0), shut: b(1) };
-        const all = [...$("sheet").querySelectorAll("button:not(:disabled), summary")].filter(e => e.offsetParent), at = all.indexOf(document.activeElement);
-        const go = by => { const e = all[(at + by + all.length) % all.length]; e?.focus(); e?.scrollIntoView({ block: "nearest" }); };
-        if (is.next && !was.next) go(1);
-        if (is.last && !was.last) go(-1);
-        if (is.take && was.take === false) document.activeElement?.click();
-        if (is.shut && was.shut === false) return game.shut();
-        Object.assign(was, is);
-      }
-      requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  }
-  const $ = id => document.getElementById(id);
-
   return {
     icons: {
       trader: "M4 10 6 4h12l2 6zM5 12h14v5H5zM8 18a2 2 0 1 0 .1 0zM16 18a2 2 0 1 0 .1 0z",
@@ -346,13 +323,13 @@ Parts.add("shops", game => {
     },
     leaves: [
       { id: "stall", name: "Trader", live: !still, draw },
-      { id: "wardrobe", name: "Gear", nav: true, live: !still, draw: wardrobe },
+      { id: "wardrobe", name: "Gear", nav: true, key: "KeyO", live: !still, draw: wardrobe },
     ],
     // (Called only while playing: the page has been shut.)
     tell(mine, told) {
       if (reach) { game.say(reach === "sail" ? "There is an old lamp in this land, hung under a balloon, that this sail might climb to. It is on your map." : "There is an old lamp in this land, out in a current that this boat might hold against. It is on your map.", 9000); reach = null; }
       known(); saving(mine, told);
-      if (shown) { shown = ""; trying = ""; pads++; ask({ show: null }); }
+      if (shown) { shown = ""; trying = ""; ask({ show: null }); }
     },
     happened(what, rest, whole) {
       // (At the stall the page itself shows it.)

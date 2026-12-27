@@ -3,7 +3,6 @@
 #sheet[data-leaf="stall"], #sheet[data-leaf="wardrobe"] { background: linear-gradient(90deg, #0b102900 34%, #0b102999 62%); place-items: center end; }
 #sheet[data-leaf="stall"] .paper, #sheet[data-leaf="wardrobe"] .paper { width: min(620px, 58%); height: min(760px, 100%); }
 #sheet[data-leaf="stall"] .paper nav button, #sheet[data-leaf="wardrobe"] .paper nav button { padding: .4rem .7rem; }
-#sheet[data-leaf="stall"] .paper nav button:focus-visible { outline-offset: -3px; }
 #sheet[data-leaf="stall"] .paper nav [data-open] { display: none; }
 #sheet[data-leaf="stall"] .paper nav { border: 0; padding: 4px 6px 0; justify-content: flex-end; }
 #stall { padding: 0 1.4rem 1.4rem; }
@@ -14,10 +13,7 @@
 .shops-order { border: 1.5px solid #1c214566; border-radius: 4px; background: var(--paper-2); padding: .6rem .9rem .75rem; margin-bottom: .8rem; }
 .shops-order h3 { font-size: 1.02rem; font-weight: 600; }
 .shops-order .shops-needs li { display: flex; align-items: center; gap: .4rem; line-height: 1.2; }
-#sheet .shops-tabs { display: flex; position: sticky; top: 0; background: var(--paper); border-bottom: 2px solid var(--ink); z-index: 1; }
-#sheet .shops-tabs button { flex: 1; padding: .3rem .4rem; min-height: 46px; }
-#sheet .shops-tabs button.on { background: var(--ink); color: var(--paper); }
-#sheet .shops-tabs button:not(.on):hover { background: var(--paper-2); }
+#sheet .shops-tabs { position: sticky; top: 0; margin: 0; background: var(--paper); border-bottom: 1px solid #1c214540; z-index: 1; }
 #sheet .shops-no:not(:empty) { color: #8c340c; padding-top: .7rem; }
 .shops-list { list-style: none; padding: 0; }
 .shops-list li { padding: .85rem 0 .95rem; border-bottom: 1px solid #1c214540; }
@@ -61,8 +57,6 @@ body:has(#shops-aim.on) #got { top: calc(var(--t) + 182px); }
 .shops-tint i:first-child { flex: 2; }
 #wardrobe > h3 { margin-top: 1.1rem; }
 #wardrobe > h3 small { font-weight: 400; font-size: .92rem; font-variant-numeric: tabular-nums; }
-/* Only the figure is wanted beside these pages. */
-body:has(#sheet:not([hidden]):is([data-leaf="stall"], [data-leaf="wardrobe"])) #hud { opacity: 0; }
 /* (What was given is said on the page itself.) */
 body:has(#sheet:not([hidden])[data-leaf="stall"]) #got { visibility: hidden; }
 #wardrobe .shops-row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .45rem; }
@@ -75,6 +69,7 @@ body:has(#sheet:not([hidden])[data-leaf="stall"]) #got { visibility: hidden; }
   #sheet[data-leaf="stall"] .paper, #sheet[data-leaf="wardrobe"] .paper { width: 100%; height: 62%; }
 }
 @media (max-width: 480px) {
+  #sheet .shops-tabs { gap: 0; justify-content: space-between; }
   .shops-order { padding: .45rem .7rem .55rem; }
   .shops-order .shops-pic { width: 26px; height: 26px; }
   .shops-order .do { padding-inline: .7rem; }

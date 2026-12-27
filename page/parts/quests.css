@@ -15,7 +15,7 @@
 .quests-talking #touch, .quests-talking #says, .quests-talking #goal, .quests-talking #mark, .quests-talking #tool, .quests-talking #gusts { visibility: hidden; }
 
 /* What is followed */
-#goal .quests-line { display: block; font-size: .93rem; font-style: italic; color: #ffd9a6; margin-top: .15rem; }
+#goal .quests-line { display: block; font-size: .95rem; font-style: italic; color: #ffd9a6; margin-top: .15rem; }
 
 #goal { pointer-events: auto; cursor: pointer; }
 .title #goal { pointer-events: none; }
