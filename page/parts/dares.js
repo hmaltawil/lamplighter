@@ -150,7 +150,7 @@ Parts.add("dares", game => {
       night: "M15 2a10 10 0 1 0 7 14A9 9 0 0 1 15 2z",
       spilt: "M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z",
     },
-    leaves: [{ id: "dares", name: "Trials", nav: true, draw }],
+    leaves: [{ id: "dares", name: "Trials", nav: true, key: "KeyL", draw }],
     tell, happened,
   };
 });
