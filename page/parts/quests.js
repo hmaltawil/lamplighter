@@ -64,7 +64,8 @@ Parts.add("quests", game => {
   addEventListener("keydown", e => {
     if (!now || !game.playing() || e.ctrlKey || e.metaKey || e.altKey) return;
     const n = now.choices.length, digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1];
-    if (["ArrowUp", "KeyW", "ArrowDown", "KeyS"].includes(e.code)) { if (n) pick((picked + (e.code === "ArrowUp" || e.code === "KeyW" ? n - 1 : 1)) % n); }
+    const way = game.hands.of(e.code);
+    if (way === "up" || way === "down") { if (n) pick((picked + (way === "up" ? n - 1 : 1)) % n); }
     else if (digit) { if (digit <= n) choose(digit - 1); }
     else if (e.code === "Space" || e.code === "Enter") { if (!e.repeat) next(); }
     else if (e.code === "Escape") { if (n) ask({ leave: true }); }
@@ -149,12 +150,6 @@ Parts.add("quests", game => {
     }
     node.replaceChildren(...out);
   }
-  addEventListener("keydown", e => {
-    if (e.code !== "KeyJ" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || now || document.body.classList.contains("title")) return;
-    const sheet = document.getElementById("sheet");
-    !sheet.hidden && sheet.dataset.leaf === "errands" ? game.shut() : game.open("errands");
-    e.preventDefault();
-  });
   const button = el("button"); button.setAttribute("aria-label", "Quests");
   button.append(drawn("M6 3h11a2 2 0 0 1 2 2v12M6 3a2 2 0 0 0-2 2v2h4M8 7v12a2 2 0 0 0 4 0v-1h9v1a2 2 0 0 1-2 2H10M11 8h5M11 12h5", ""));
   button.addEventListener("click", () => game.open("errands"));
@@ -171,7 +166,7 @@ Parts.add("quests", game => {
       post: "M2 5h20v14H2zM4.5 7.200 12 13l7.5-5.800z",
       quest: "M5 2h2v20H5zM8.5 3H20l-3.5 4.5L20 12H8.5z",
     },
-    leaves: [{ id: "errands", name: "Quests", nav: true, draw: log }],
+    leaves: [{ id: "errands", name: "Quests", nav: true, key: "KeyJ", button: 13, draw: log }],
     tell(mine) {
       if (!mine) return;
       speaking(mine.talk); following(mine.on); gamepad();

@@ -242,6 +242,17 @@ impl Play {
         told
     }
 
+    /// How the player likes to see: how many times as far off, and whether
+    /// the view comes round behind them by itself.
+    pub fn sight(&mut self, far: f64, follow: bool) {
+        self.game.sight = (far.clamp(0.5, 2.0), follow);
+    }
+
+    /// The player's own mark on the map, or none.
+    pub fn pin(&mut self, x: Option<f64>, z: Option<f64>) {
+        self.game.saved.pin = x.zip(z).map(|(x, z)| [x, z]);
+    }
+
     /// Bring the view round behind the figure.
     pub fn behind(&mut self) {
         self.game.behind();
