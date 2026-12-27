@@ -44,19 +44,19 @@ body:not(.loading) #bar { display: none; }
 kbd { display: inline-block; font: 600 .82em/1.5 ui-sans-serif, system-ui, sans-serif; padding: 0 .5em; border: 1px solid currentColor; border-radius: 4px; margin: 0 .12em; }
 
 /* Over the view: what to do at the left, what you have at the right, what
-   is happening in the middle. */
+   is happening in the middle. Words stand on a dark label, to be read against
+   snow and pale skies too. */
 #hud, #touch { position: fixed; inset: 0; pointer-events: none; opacity: 1; transition: opacity .6s; text-shadow: 0 1px 3px #050818d9, 0 0 14px #05081880; }
 .title #hud, .title #touch, .loading #hud, .travelling #hud, .travelling #touch, .leafing #touch { opacity: 0; visibility: hidden; }
 .leafing #hud > * { visibility: hidden; }
-#hud::before { content: ""; position: absolute; inset: 0 0 auto; height: 170px; background: linear-gradient(#0b1029a6, #0b102900); }
-#compass { position: absolute; top: var(--t); left: 50%; translate: -50% 0; width: min(460px, 100vw - 580px); height: 42px; overflow: hidden; mask-image: linear-gradient(90deg, #0000, #000 14%, #000 86%, #0000); -webkit-mask-image: linear-gradient(90deg, #0000, #000 14%, #000 86%, #0000); border-bottom: 1px solid #fbf1da66; }
-#compass span { position: absolute; bottom: 5px; left: 0; font-size: .92rem; opacity: .9; white-space: nowrap; }
+#compass { position: absolute; top: var(--t); left: 50%; translate: -50% 0; width: min(460px, 100vw - 580px); height: 42px; overflow: hidden; mask-image: linear-gradient(90deg, #0000, #000 14%, #000 86%, #0000); -webkit-mask-image: linear-gradient(90deg, #0000, #000 14%, #000 86%, #0000); border-bottom: 1px solid #fbf1da66; background: #0b1029b3; }
+#compass span { position: absolute; bottom: 5px; left: 0; font-size: .92rem; white-space: nowrap; }
 #compass svg { position: absolute; bottom: 6px; left: 0; width: 16px; height: 16px; fill: var(--cold); filter: drop-shadow(0 0 3px #050818); }
 #compass svg.lit { fill: var(--flame); opacity: .55; }
 #compass svg.now { width: 24px; height: 24px; margin-left: -4px; }
 
 #left { position: absolute; top: var(--t); bottom: calc(var(--b) + 6px); left: var(--l); width: min(21rem, 27vw); display: flex; flex-direction: column; align-items: flex-start; }
-#goal { max-width: 100%; }
+#goal { max-width: 100%; background: #0b1029b3; border-radius: 4px; padding: .5rem .8rem .55rem; }
 #goal b { display: block; font-weight: 600; font-size: 1.12rem; line-height: 1.2; }
 #far { font-size: .92rem; font-weight: 400; color: var(--cold); white-space: nowrap; margin-left: .2em; font-variant-numeric: tabular-nums; }
 #goal > span { display: block; font-size: .95rem; margin-top: .3rem; }
@@ -76,7 +76,7 @@ kbd { display: inline-block; font: 600 .82em/1.5 ui-sans-serif, system-ui, sans-
 #lamps { margin-top: 12px; display: flex; gap: 7px; }
 #lamps svg { width: 17px; height: 23px; fill: #0b102966; stroke: var(--cold); stroke-width: 1.8; overflow: visible; }
 #lamps svg.lit { fill: var(--flame); stroke: #ffd69a; filter: drop-shadow(0 0 7px #ff8c28); }
-#purse { margin-top: .45rem; display: flex; align-items: center; gap: 6px; font-size: 1.12rem; line-height: 1.3; font-variant-numeric: tabular-nums; }
+#purse { margin-top: .45rem; background: #0b1029b3; border-radius: 4px; padding: .1rem .6rem; display: flex; align-items: center; gap: 6px; font-size: 1.12rem; line-height: 1.3; font-variant-numeric: tabular-nums; }
 #purse svg { width: 17px; height: 17px; fill: #ffd27a; }
 #light { margin-top: .45rem; width: 131px; height: 7px; border-radius: 4px; background: #0b1029a6; box-shadow: 0 0 0 1px #0b102966; overflow: hidden; opacity: 0; transition: opacity .6s; }
 #light.on { opacity: 1; }
@@ -111,16 +111,15 @@ kbd { display: inline-block; font: 600 .82em/1.5 ui-sans-serif, system-ui, sans-
 #wind i { display: block; height: 100%; background: var(--cream); }
 #wind.low i { background: #ff6a4a; }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
-#banner { position: absolute; left: 50%; top: 21%; translate: -50% 0; text-align: center; width: min(92vw, 46rem); padding: 1.4rem 1rem 1.6rem; background: radial-gradient(closest-side, #0b1029a6, #0b102966 60%, #0b102900); animation: rise .9s ease-out; }
+#banner { position: absolute; left: 50%; top: 21%; translate: -50% 0; text-align: center; width: min(92vw, 46rem); padding: 1.4rem 1rem 1.6rem; background: radial-gradient(closest-side, #0b1029c7, #0b1029b3 35%, #0b102973 65%, #0b102926 86%, #0b102900); animation: rise .9s ease-out; }
 #banner b { display: block; font-weight: 500; font-size: clamp(2.1rem, 6vw, 4rem); line-height: 1.02; letter-spacing: -.02em; text-wrap: balance; }
 #banner span { display: block; font-size: 1.15rem; margin-top: .6rem; text-wrap: balance; }
 .quests-talking :is(#banner, #timer, #prompt), .quests-talking #got { visibility: hidden; }
 /* For those who want words on something dark. */
 .plain :is(#goal, #purse, #banner, #fps) { background: #0b1029e0; border-radius: 4px; }
 .plain #banner { width: max-content; max-width: 92vw; padding: .9rem 1.4rem 1rem; }
-.plain #goal { padding: .5rem .8rem .6rem; }
-.plain #purse { padding: .1rem .6rem; }
-.plain #hud::before { height: 72px; background: #0b1029c7; }
+.plain #compass { background: #0b1029f5; }
+.plain #fps { padding: .3rem .6rem; }
 .plain :is(#says p:not(.tip), #prompt, #tool, #got p, #mark span, #pinned span) { background: #0b1029f5; }
 
 /* Fingers */
@@ -138,7 +137,7 @@ body:not(.leafing).fingers #got { top: auto; bottom: calc(var(--low) + 110px); r
 #touch #t-fast { --at: 96px; bottom: var(--b); }
 #touch #t-ride { --at: 82px; bottom: calc(var(--b) + 78px); }
 #touch #t-tool { --at: 72px; bottom: calc(var(--b) + 150px); }
-#touch #t-act { bottom: calc(var(--b) + 104px); opacity: .45; }
+#touch #t-act { bottom: calc(var(--b) + 104px); opacity: .6; }
 #touch #t-act.on { opacity: 1; background: var(--ember); }
 .lefty #stick { left: auto; right: calc(var(--r) + 8px); }
 .lefty #touch button { right: auto; left: calc(var(--l) + var(--at)); }
@@ -162,7 +161,7 @@ body:not(.leafing).lefty.fingers #got { right: calc(var(--r) + 150px); }
 .paper h2 { font-weight: 600; font-size: 1.45rem; line-height: 1.15; }
 .leaf > * + h2 { margin-top: 1.5rem; }
 .tabs { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
-.tabs button { padding: 0; border-bottom: 3px solid #0000; font-size: 1.08rem; min-height: 44px; }
+.tabs button { min-width: 44px; padding: 0; border-bottom: 3px solid #0000; font-size: 1.08rem; min-height: 44px; }
 .tabs button:hover { border-color: #1c214540; }
 .tabs [aria-pressed=true] { border-color: var(--ember); }
 .leaf > .tabs { margin: -.7rem 0 1rem; }
@@ -221,7 +220,8 @@ body:not(.leafing).lefty.fingers #got { right: calc(var(--r) + 150px); }
 #travel .lands button:disabled { filter: saturate(.35) brightness(.72); cursor: default; }
 #travel .lands button b { font-size: 1.3rem; font-weight: 600; line-height: 1.1; }
 #travel .lands button > span { font-size: .95rem; }
-#travel .lands button.here, #travel .lands button:focus-visible { outline: 3px solid var(--ember); outline-offset: 2px; }
+#travel .lands button.here { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink); }
+#travel .lands button:focus-visible { outline: 3px solid var(--ember); outline-offset: 4px; }
 #travel .flames { display: flex; gap: 5px; margin-bottom: auto; }
 #travel .flames svg { width: 13px; height: 18px; fill: none; stroke: #fbf1da99; stroke-width: 2; overflow: visible; }
 #travel .flames .lit { fill: var(--flame); stroke: #ffd69a; }
@@ -274,7 +274,8 @@ body:not(.leafing).lefty.fingers #got { right: calc(var(--r) + 150px); }
   /* What to do is read once, and then only its name stays. */
   #goal > span.read { display: none; }
   /* (Words begin under what stands at the right, and leave room for a clock.) */
-  #goal { min-height: calc(var(--under, 150px) - var(--t) - 56px); }
+  #left { display: grid; grid-template-rows: minmax(calc(var(--under, 150px) - var(--t) - 56px), auto) 1fr; grid-template-columns: 100%; justify-items: start; }
+  #goal, #says { align-self: start; }
   #left:has(.tip) #goal > span { display: none; }
   .fingers #says { max-width: min(21rem, 100vw - var(--l) - var(--r)); }
   #hud:has(#timer:not([hidden]), #dares-run:not([hidden])) #says { max-width: calc(100vw - var(--l) - var(--r) - 2rem - 6.2rem); }
