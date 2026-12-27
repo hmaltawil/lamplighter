@@ -49,3 +49,14 @@
   #finds-found .finds-pic { width: 84px; height: 84px; }
   #finds-found b { font-size: 1.4rem; }
 }
+.finds-touch { grid-row: 1 / span 3; align-self: start; padding: 0; background: none; border: 0; border-radius: 4px; cursor: pointer; }
+.finds-touch:hover .finds-pic { filter: drop-shadow(0 2px 5px #c8501a66); }
+.finds-touch.rung .finds-pic { animation: finds-ring .55s ease-out; }
+@keyframes finds-ring { 20% { rotate: -7deg; } 45% { rotate: 6deg; } 70% { rotate: -3deg; } }
+.finds-foot { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .8rem; margin-top: .3rem; }
+.finds-foot small { font-style: italic; opacity: .8; }
+/* Looked through: round, with the brass just out of sight. */
+#finds-glass { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(circle at 50% 50%, #0000 0 38vmin, #0a0604 41vmin, #1d1208 43vmin, #050302 47vmin); animation: finds-glass .35s ease-out; }
+#finds-glass[hidden] { display: none; }
+@keyframes finds-glass { from { opacity: 0; scale: 1.5; } }
+@media (prefers-reduced-motion: reduce) { #finds-glass, .finds-touch.rung .finds-pic { animation: none; } }

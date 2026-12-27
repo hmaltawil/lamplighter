@@ -2,7 +2,7 @@
 Parts.add("finds", game => {
   const { el } = game, still = matchMedia("(prefers-reduced-motion: reduce)");
   const all = JSON.parse(wasm_bindgen.catalogue()).finds;
-  const { makings, materials, treasures, keepsakes } = all;
+  const { makings, materials, treasures, keepsakes, tools } = all;
   // The name of each land's shelf of treasures.
   const SHELVES = ["The miller's table", "The drowned hall", "The herder's winter", "The keeper's shelf", "The tea house shelf", "Under the snow"];
   const WHERE = [
@@ -23,7 +23,7 @@ Parts.add("finds", game => {
     ["Common by birches, and in the woods.", "In the open and in the woods.", "Seldom: on steep ground, and now and then in the open."],
   ];
   // What there is to use rather than keep, and may be kept at hand.
-  const HANDY = ["gust", "needle", "cake"];
+  const HANDY = ["gust", "needle", "cake", ...tools];
   // What a material goes into, soonest first.
   function uses(id, pack) {
     const made = makings.filter(m => m.needs.some(([i]) => i === id) && !(m.once && pack.bag[m.makes[0]])).map(m => game.items[m.makes[0]].name);
@@ -81,13 +81,22 @@ Parts.add("finds", game => {
     const row = el("ul", null, "finds-shelf");
     treasures[k].forEach((id, i) => {
       const got = l.treasures[i], item = game.items[id];
-      row.append(put(el("li", null, got ? "" : "no"), picture(id), got ? el("b", item.name) : el("b", "Not found yet"), el("p", got ? item.says : WHERE[i])));
+      const li = el("li", null, got ? "" : "no");
+      if (!got) return row.append(put(li, picture(id), el("b", "Not found yet"), el("p", WHERE[i])));
+      // Each answers in its own way when it is touched.
+      const touch = put(el("button", null, "finds-touch"), picture(id));
+      touch.setAttribute("aria-label", `Touch the ${item.name.toLowerCase()}`);
+      touch.addEventListener("click", () => { game.sound.play("touch-" + id); touch.classList.remove("rung"); void touch.offsetWidth; touch.classList.add("rung"); });
+      const foot = el("div", null, "finds-foot");
+      if (tools.includes(id)) foot.append(atHand(id, told));
+      if (!l.out[i]) foot.append(el("small", "Not on the shelf yet"));
+      row.append(put(li, touch, el("b", item.name), put(el("div"), el("p", item.says), foot.childNodes.length ? foot : null)));
     });
     out.push(row);
-    const keep = game.items[keepsakes[k]], whole = n === 6;
+    const keep = game.items[keepsakes[k]], whole = count(l.out) === 6;
     out.push(put(el("div", null, "finds-keep" + (whole ? "" : " no")), picture(keepsakes[k]),
-      put(el("div"), el("b", whole ? keep.name : "For a full shelf"), el("p", whole ? keep.says : "A keepsake of this land, that does some good to whoever carries it."))));
-    const scraps = count(l.scraps), dug = count(l.dug), lines = [`${count(l.chests)} of ${l.chests.length} chests opened.`];
+      put(el("div"), el("b", whole ? keep.name : "For a full shelf"), el("p", whole ? keep.says : `A keepsake of this land, that does some good to whoever carries it. ${k === game.land() && told.village ? `The shelf is in ${told.village}` : "The shelf is in its first village"}, and the village gives something for two and for four as well.`))));
+    const scraps = count(l.scraps), dug = count(l.dug), lines = [...(n ? ["Touch what you have found, and it answers."] : []), `${count(l.chests)} of ${l.chests.length} chests opened.`];
     if (count(l.chests) < l.chests.length) lines.push("Small lights lead from the road to the hidden ones.");
     lines.push(scraps ? `${scraps} of 3 scraps of map found, ${dug} followed to the end.${scraps > dug ? " Your map has the cross." : ""}` : "Plain chests by the road hold scraps of map.");
     if (told.sparks) lines.push(`${told.sparks} stray ${told.sparks === 1 ? "spark" : "sparks"} caught.`);
@@ -109,6 +118,16 @@ Parts.add("finds", game => {
     });
     out.push(el("p", "What you gather grows back in a quarter of an hour, or washes up, or falls again.", "finds-chests"));
     return out;
+  }
+
+  function atHand(id, told) {
+    const b = el("button", told.hand === id ? "At hand" : "Keep at hand", "do"); b.disabled = told.hand === id;
+    b.addEventListener("click", () => {
+      const node = b.closest(".leaf"), top = node.scrollTop;
+      game.ask("finds", { hand: id }); game.again(); node.scrollTop = top;
+      node.querySelector('.finds-tabs [aria-pressed="true"]')?.focus({ preventScroll: true });
+    });
+    return b;
   }
 
   // What something takes, with how much of it there is.
@@ -153,11 +172,7 @@ Parts.add("finds", game => {
           });
           put(words, needing(m.needs, pack), b, aiming(m.id, item.name, m.needs, pack, told));
         } else words.append(el("p", "Yours.", "finds-lies"));
-        if (HANDY.includes(id) && have) {
-          const b = el("button", told.hand === id ? "At hand" : "Keep at hand", "do"); b.disabled = told.hand === id;
-          b.addEventListener("click", () => { game.ask("finds", { hand: id }); game.again(); });
-          words.append(b);
-        }
+        if (HANDY.includes(id) && have) words.append(atHand(id, told));
         li.append(words); ul.append(li);
       }
       out.push(el("h2", title), ul);
@@ -181,6 +196,9 @@ Parts.add("finds", game => {
   }
   const show = c => { queue.push(c); if (!busy) next(); };
 
+  // The rim of the spyglass, while it is looked through.
+  const rim = el("div"); rim.id = "finds-glass"; rim.hidden = true; document.getElementById("hud").before(rim);
+
   // What is gathered for, under the purse: how much there is of what it takes.
   const aim = el("div"); aim.id = "finds-aim"; aim.hidden = true; game.hud.append(aim);
   let aimed = "", also = "[]", saving = null;
@@ -201,11 +219,14 @@ Parts.add("finds", game => {
       treasure: "M12 1.5 21 9.5 12 22.5 3 9.5zM12 6 8 9.8 12 15.6 16 9.8z",
       dig: "M5 2 12 9 19 2 22 5 15 12 22 19 19 22 12 15 5 22 2 19 9 12 2 5z",
       spark: "M12 2 14 10 22 12 14 14 12 22 10 14 2 12 10 10z",
+      shelf: "M2 3h20v3H2zM4 7h3v4h10V7h3v15h-3v-3H7v3H4zM7 13v4h10v-4z",
       gather: "M12 22V10M12 14C6 14 4 10 4 6c5 0 8 3 8 8zM12 11c0-5 3-8 8-8 0 5-3 8-8 8z",
       needle: "M12 1 17 12 12 23 7 12zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z",
     },
     leaves: [{ id: "finds", name: "Finds", nav: true, key: "KeyC", button: 14, draw }],
     tell(mine, told) {
+      if (rim.hidden === !!mine?.glass) rim.hidden = !mine?.glass;
+      if (mine?.glass) return;
       // What they chose to save for at the traders' is gathered for as well;
       // the later choice of the two is the one that is shown.
       const a = told.parts.shops, chosen = a?.kept ? a.id : "", short = JSON.stringify(chosen ? a.items.map(([id]) => id) : []);
@@ -233,11 +254,16 @@ Parts.add("finds", game => {
       if (kind === "treasure") {
         const i = game.items[id];
         show({ id, title: i.name, says: i.says, small: `${SHELVES[i.land]}, ${n} of 6` });
-        if (+n === 1) game.tip("finds-shelf", game.touching() ? "What you find is kept under Finds, in the bag." : "What you find is kept under Finds: press [C].");
+        if (+n === 1) game.tip("finds-shelf", "There is a shelf for such things by the street of the first village. Set out what you find there, and see what comes of it.");
       } else if (kind === "set") {
         const i = game.items[id];
         show({ id, title: i.name, says: i.says, small: `For a full shelf in ${game.lands[i.land].name}` });
-      } else if (kind === "ready") {
+      } else if (kind === "tool") {
+        game.tip("finds-tool-" + id, `${game.items[id].name}, at hand. ${game.touching() ? "The button with its name uses it" : "[Q] uses it"}, as often as you like, with a rest between.`);
+      } else if (kind === "used" && id === "spyglass") {
+        game.say("Something hidden, a good way off. Your map has it.", 4500);
+      } else if (kind === "used" && id === "handbell") game.tip("finds-bell", "All there is to gather hears it, and shines for a while.");
+      else if (kind === "ready") {
         game.say(game.touching() ? "That is all it takes. Finds, then Making." : "That is all it takes: [C], then Making.", 8000);
       } else if (kind === "stray") game.tip("finds-stray", "Something bright skips over the grass. A stray spark: chase it, and catch it when it stops for breath.");
       else if (kind === "keyspark") game.tip("finds-keyspark", "The spark that keeps this lock has run for it. It will not go far from the chest.");

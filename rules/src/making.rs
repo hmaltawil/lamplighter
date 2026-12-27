@@ -75,6 +75,17 @@ pub const GUST: &str = "gust";
 pub const NEEDLE: &str = "needle";
 pub const CAKE: &str = "cake";
 
+/// The treasures that do something when used, one to a land, and how many
+/// seconds until they do it again.
+pub const TOOLS: [(&str, f64); LANDS] = [
+    ("handbell", 90.0),
+    ("mirror", 90.0),
+    ("alphorn", 240.0),
+    ("spyglass", 30.0),
+    ("fan", 45.0),
+    ("sledgebell", 40.0),
+];
+
 /// Something that can be made.
 #[derive(Clone, Copy, Debug)]
 pub struct Making {
@@ -213,6 +224,15 @@ mod tests {
             for (i, _) in m.needs.iter().chain([&m.makes]) {
                 assert!(item(i).is_some(), "{}: no {i}", m.id);
             }
+        }
+    }
+
+    #[test]
+    fn every_land_has_a_treasure_to_use() {
+        for (land, (id, rest)) in TOOLS.iter().enumerate() {
+            // (Not the one in the great chest, which is a long time coming.)
+            assert!(TREASURE[land][..5].contains(id), "{id}");
+            assert!(*rest >= 30.0);
         }
     }
 

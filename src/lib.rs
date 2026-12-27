@@ -92,6 +92,7 @@ pub fn catalogue() -> String {
     let finds = json!({
         "makings": makings, "materials": rules::making::MATERIAL,
         "treasures": rules::making::TREASURE, "keepsakes": rules::making::KEEPSAKES,
+        "tools": rules::making::TOOLS.map(|t| t.0),
     });
     let (ranks, opens) = (rules::pack::RANKS, rules::pack::OPENS);
     json!({ "items": items, "works": works, "ranks": ranks, "opens": opens, "finds": finds })

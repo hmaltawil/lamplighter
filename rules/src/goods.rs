@@ -282,7 +282,7 @@ pub const FINDS: &[Item] = &[
     curio(
         "handbell",
         "Harvest bell",
-        "Rung once a year, for supper. People came from four fields away.",
+        "Rung once a year, for supper. Ring it, and all there is to gather near you shines.",
         Some(0),
     ),
     curio(
@@ -330,7 +330,7 @@ pub const FINDS: &[Item] = &[
     curio(
         "mirror",
         "Hand mirror",
-        "Shows you as you were a moment ago.",
+        "Keeps a little light back for whoever asks. It fills some of the lantern.",
         Some(1),
     ),
     curio(
@@ -351,7 +351,12 @@ pub const FINDS: &[Item] = &[
         "One winter, one knife, one marmot.",
         Some(2),
     ),
-    curio("alphorn", "Short alphorn", "For short valleys.", Some(2)),
+    curio(
+        "alphorn",
+        "Short alphorn",
+        "For short valleys. A stray spark that hears it comes to look.",
+        Some(2),
+    ),
     curio(
         "frostflask",
         "Flask of first frost",
@@ -379,7 +384,7 @@ pub const FINDS: &[Item] = &[
     curio(
         "spyglass",
         "Keeper's spyglass",
-        "Set to the distance of one particular window.",
+        "It finds what is hidden the way you look, and puts it on the map.",
         Some(3),
     ),
     curio(
@@ -415,7 +420,7 @@ pub const FINDS: &[Item] = &[
     curio(
         "fan",
         "Folding fan",
-        "Opens like a hand of cards that has already won.",
+        "One wave lifts a sail, or hurries a boat along.",
         Some(4),
     ),
     curio(
@@ -469,7 +474,7 @@ pub const FINDS: &[Item] = &[
     curio(
         "sledgebell",
         "Sledge bell",
-        "Rung so that you would know who was coming, and put the pot on.",
+        "Horses remember it. Ring it in the saddle, and yours runs.",
         Some(5),
     ),
     curio(
