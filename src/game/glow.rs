@@ -176,7 +176,8 @@ impl Game {
             match b.what {
                 What::Beacon(_) => {
                     let foot = rel([b.at[0], self.stands_on(b.at), b.at[2]]);
-                    catches(m, add(foot, [0.0, props::BOWL + 0.4, 0.0]), age);
+                    let gentle = self.skies.gentle;
+                    catches(m, add(foot, [0.0, props::BOWL + 0.4, 0.0]), age, gentle);
                 }
                 What::Coins(n) => coins(m, from, lantern, n, age),
                 What::Find => found(m, from, age),
@@ -289,11 +290,12 @@ fn puff(m: &mut Mesh, p: V3, n: usize, fast: f32, f: f32, c: V3) {
     }
 }
 
-/// A beacon catches: a flash, rays, and a fountain of sparks that come
-/// down round it.
-fn catches(m: &mut Mesh, p: V3, age: f32) {
+/// A beacon catches: a flash (none if `gentle`), rays, and a fountain of
+/// sparks that come down round it.
+fn catches(m: &mut Mesh, p: V3, age: f32, gentle: bool) {
+    let bright = if gentle { 0.3 } else { 1.3 };
     let flash = (age * 9.0).min(1.0) * (-(age - 0.1).max(0.0) * 1.5).exp();
-    sparks::halo(m, p, 15.0, scale([1.0, 0.45, 0.11], 1.3 * flash), 0.02);
+    sparks::halo(m, p, 15.0, scale([1.0, 0.45, 0.11], bright * flash), 0.02);
     if age < 3.5 {
         let k = (age * 3.0).min(1.0) * (1.0 - age / 3.5).powi(2);
         let r = 6.0 + 5.0 * (1.0 - (-age * 2.0).exp());

@@ -224,8 +224,9 @@ vec3 glow_from(vec3 at, vec3 p, vec3 n, float reach, vec3 col) {
     float d2 = dot(l, l);
     float near = max(1.0 - d2 / (reach * reach), 0.0);
     float facing = max(dot(n, l / sqrt(max(d2, 0.01))) * 0.75 + 0.25, 0.0);
-    // (No brighter close by than the eye can take: it is still a colour.)
-    return col * near * near * facing / (3.0 + d2 * 0.075);
+    // (By night, no brighter close by than the eye can take: it is still a
+    // colour. By day and at dusk, in a wood, all there is of it.)
+    return col * near * near * facing / (mix(1.0, 3.0, u_lamp) + d2 * mix(0.12, 0.075, u_lamp));
 }
 vec3 lamp_light(vec3 p, vec3 n) {
     if (u_lamp <= 0.0) return vec3(0.0);
