@@ -298,6 +298,7 @@ impl<'a> Here<'a> {
         (y.way, y.at, y.heading) = (way, at, heading);
         (y.v, y.speed, y.turning) = ([0.0; 3], 0.0, 0.0);
         (y.grounded, y.aloft) = (way != Way::Glide, 0.0);
+        (y.climb, y.fuss, y.by_eye) = (None, None, false);
         y.gusts = g.stats.get(Stat::Gusts);
         g.view = [heading, -0.14];
         g.let_be = 9.0;
@@ -370,6 +371,27 @@ impl<'a> Here<'a> {
     }
     pub fn gust(&mut self, n: f64) {
         self.game.you.gusts += n;
+    }
+    /// Whether they stand by the horse's head, to make a fuss of it, and
+    /// whether they are doing so.
+    pub fn by_horse(&self) -> bool {
+        let g = &*self.game;
+        g.beside() && g.you.climb.is_none() && far(g.you.at, g.nose()) < 1.7
+    }
+    pub fn fussing(&self) -> bool {
+        self.game.you.fuss.is_some()
+    }
+    /// Stroke its neck, or have it eat something of this colour.
+    pub fn fuss(&mut self, eats: Option<V3>) {
+        self.game.fuss(eats);
+    }
+    /// How far off the horse is.
+    pub fn horse_away(&self) -> f64 {
+        far(self.game.you.at, self.game.steed.at)
+    }
+    /// How far it trusts them, 0 to 4.
+    pub fn trusted(&mut self, trust: u8) {
+        self.game.steed.trust = trust;
     }
     /// Frighten the horse they are on: it shies away from `from`. Nothing
     /// if they are not riding.

@@ -271,6 +271,11 @@ impl Play {
         self.game.error()
     }
 
+    /// Frighten the horse under them (for looking at it).
+    pub fn startle(&mut self) {
+        self.game.startle();
+    }
+
     /// For looking at the game while building it: be at (x, z).
     pub fn put(&mut self, x: f64, z: f64) {
         self.game.put(x, z);

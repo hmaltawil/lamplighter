@@ -134,6 +134,10 @@ struct You {
     seat: Seat,
     /// Where they are still drawn from where they are, getting on or off.
     hop: [f64; 3],
+    climb: Option<ride::Climb>,
+    fuss: Option<ride::Fuss>,
+    /// Whether they last steered by looking where to go.
+    by_eye: bool,
 }
 
 #[derive(Serialize)]
@@ -331,6 +335,9 @@ impl Game {
                 ride: 0.0,
                 seat: Seat::default(),
                 hop: [0.0; 3],
+                climb: None,
+                fuss: None,
+                by_eye: false,
                 air: 0.0,
                 glide: 0.0,
                 sit: 0.0,
@@ -558,7 +565,12 @@ impl Game {
         if (self.eye_up - y.at[1] - up).abs() > 3.0 {
             self.eye_up = y.at[1] + up;
         }
-        let target = [y.at[0] + y.hop[0], self.eye_up, y.at[2] + y.hop[2]];
+        let aside = y.climb.map_or([0.0; 2], |c| c.aside(y.heading));
+        let target = [
+            y.at[0] + y.hop[0] + aside[0],
+            self.eye_up,
+            y.at[2] + y.hop[2] + aside[1],
+        ];
         let (sy, cy) = self.view[0].sin_cos();
         // In front of any wall between.
         let room = |pitch: f64| {
@@ -1309,6 +1321,9 @@ impl Game {
         );
         y.glide = ease32(y.glide, on(gliding), 9.0, dt);
         y.sit = ease32(y.sit, on(y.way == Way::Boat), 9.0, dt);
+        if y.climb.is_some() && y.way == Way::Horse {
+            y.ride = 1.0;
+        }
         y.ride = ease32(y.ride, on(y.way == Way::Horse), 9.0, dt);
         // (Quickly at first, so the end of it is no drift.)
         y.hop = y.hop.map(|h| {
@@ -1364,10 +1379,15 @@ impl Game {
         };
         // The horse, wherever it is.
         let mounted = y.way == Way::Horse;
+        let climb = y.climb.filter(|_| mounted && self.showing.is_none());
+        let (near, up, slip) = climb.map_or((0.0, 1.0, [0.0; 3]), |c| c.drawn());
+        // (In the saddle, the reins in hand and the lantern on its pole.)
+        let seated = mounted && up > 0.88;
         let (frame, stance, seat) = self.stance(time);
         let tack = roam::colour(self.look.tack);
         let mut horses = Vec::new();
         let shown = self.posed.is_none() && far(y.at, self.steed.at) < 260.0;
+        let mut touch = (0.0, [0.0; 3], None);
         if shown {
             horses.push(roam::Horse {
                 at: self.steed.at,
@@ -1382,6 +1402,7 @@ impl Game {
                     (self.steed.at[1] - y.at[1]) as f32,
                     -(self.steed.at[2] - y.at[2]) as f32,
                 ];
+                touch = self.hand_out(&there, &stance);
                 body::reins(&mut m, &there, &stance, None, tack);
                 body::collar(&mut m, &there, &stance, &dress);
             }
@@ -1404,14 +1425,22 @@ impl Game {
             reach: y.reach,
             ride: y.ride,
             seat,
+            near,
+            climb: up,
+            touch: touch.0,
+            touches: touch.1,
+            open: y.fuss.is_some_and(|f| f.feeds()),
             hop: [
-                y.hop[0] as f32,
-                y.hop[1] as f32 + 0.5 * (y.ride * (1.0 - y.ride)),
-                -y.hop[2] as f32,
+                y.hop[0] as f32 + slip[0],
+                y.hop[1] as f32 + 0.5 * (y.ride * (1.0 - y.ride)) + slip[1],
+                -y.hop[2] as f32 + slip[2],
             ],
             time,
         };
         let j = body::joints(&moves);
+        if let Some(col) = touch.2 {
+            body::morsel(&mut m, &j, col);
+        }
         if y.sit > 0.02 {
             let mut f = body::frame(heading, y.lean + 0.03 * (time * 1.1).sin());
             f.pos = [0.0, -0.05, 0.0];
@@ -1423,7 +1452,7 @@ impl Game {
         }
         let swing = scale([y.v[0] as f32, 0.0, -y.v[2] as f32], -0.035);
         let hook = body::lantern_hook(&j, &moves);
-        let light = if mounted {
+        let light = if seated {
             // On its pole, it swings with the horse's going.
             let sway = 0.10
                 * (TAU * self.steed.stride).sin() as f32
@@ -1440,7 +1469,7 @@ impl Game {
         body::tunic(&mut m, &j, &dress);
         body::hat(&mut m, &j, &dress);
         if mounted {
-            body::reins(&mut m, &frame, &stance, Some(j.grip), tack);
+            body::reins(&mut m, &frame, &stance, seated.then_some(j.grip), tack);
             body::collar(&mut m, &frame, &stance, &dress);
         }
         let light = place(light);
@@ -1791,11 +1820,15 @@ impl Game {
         self.you.way = Way::Foot;
         self.you.grounded = true;
         self.you.hop = [0.0; 3];
+        (self.you.climb, self.you.fuss) = (None, None);
         // (The horse comes too.)
         let a = self.view[0] + 0.8;
         let q = [x + 3.0 * a.sin(), z + 3.0 * a.cos()];
         if let Some(g) = self.ground(q[0], q[1]) {
-            self.steed = Steed::new([q[0], g, q[1]], self.view[0]);
+            self.steed = Steed {
+                trust: self.steed.trust,
+                ..Steed::new([q[0], g, q[1]], self.view[0])
+            };
         }
         self.cape.drop_straight();
     }
