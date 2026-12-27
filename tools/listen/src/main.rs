@@ -3,7 +3,7 @@
 //! the hurry and the villages, as `.wav` files, with how loud each is.
 //! `what` keeps those whose names hold one of the words.
 
-#[allow(dead_code)]
+#[allow(dead_code, unused_imports, clippy::needless_range_loop)]
 #[path = "../../../src/sound/mod.rs"]
 mod sound;
 

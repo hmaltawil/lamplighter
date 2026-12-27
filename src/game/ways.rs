@@ -38,14 +38,26 @@ impl Game {
         let hit = self.shift([self.you.v[0] * dt, self.you.v[2] * dt], 0.32, 1.7);
         let over = hit && push > 0.5 && self.low_ahead(a);
 
-        if self.you.grounded && (jump || over) {
+        // A jump asked for just too late, off an edge, still counts; and one
+        // just too soon, on the way down, waits for the ground.
+        self.you.soon -= dt;
+        let late = !self.you.grounded && !self.you.leapt && self.you.aloft < 0.16;
+        if (self.you.grounded && (jump || over || self.you.soon > 0.0)) || (late && jump) {
             self.you.v[1] = self.stats.get(Stat::Jump);
             self.you.grounded = false;
             self.you.aloft = 0.0;
+            self.you.leapt = true;
+            self.you.soon = 0.0;
             self.say("sound:jump");
         } else if !self.you.grounded && jump && self.you.aloft > 0.12 {
-            self.open_glider();
-            return;
+            let below = self.you.at[1] - self.floor(self.you.at);
+            let wet = self.water().is_some_and(|w| w > self.floor(self.you.at));
+            if self.you.v[1] < -2.0 && below < -0.14 * self.you.v[1] && !wet {
+                self.you.soon = 0.2;
+            } else {
+                self.open_glider();
+                return;
+            }
         }
         self.fall(dt);
         let y = &mut self.you;
@@ -129,6 +141,7 @@ impl Game {
             y.at[1] = floor;
             y.v[1] = 0.0;
             y.grounded = true;
+            y.leapt = false;
             y.crouch = y.crouch.max(hard);
             self.say("sound:land");
         }
@@ -144,6 +157,10 @@ impl Game {
         let to = self.stats.get(Stat::Glide) + 11.0 * dive - 5.0 * flare;
         let y = &mut self.you;
         y.speed = ease(y.speed, to, 0.8, dt);
+        // Speed won in a dive is given back as height when it is held up.
+        let spare = (y.speed - self.stats.get(Stat::Glide)).max(0.0);
+        let swoop = flare * spare * 1.1;
+        y.speed -= flare * spare * 0.9 * dt;
         y.dive = ease32(y.dive, (dive - 0.7 * flare) as f32, 3.5, dt);
         y.turning = ease(y.turning, gx * 1.15, 3.2, dt);
         y.heading += y.turning * dt;
@@ -175,20 +192,25 @@ impl Game {
             self.you.v[1] = self.you.v[1].max(0.0) + self.stats.get(Stat::Lift);
             self.say("sound:gust");
         }
-        // A dark ring close ahead draws the glider to its middle a little.
-        let to_ring = self.plan.as_ref().and_then(|plan| {
-            let dark = plan.rings.iter().zip(&self.saved.rings).find(|r| !r.1)?.0;
-            let away = far(p, *dark);
-            let bearing = (dark[0] - p[0]).atan2(dark[2] - p[2]);
-            let ahead = wrap(bearing - self.you.heading).abs() < 0.8;
-            let climb = (dark[1] - 1.4 - p[1]) / (away / self.you.speed).max(0.5);
-            (ahead && away < 55.0).then_some(climb.clamp(-9.0, 5.0))
+        // A ring close ahead draws the glider to its middle a little.
+        let to_ring = self.ring_ahead().and_then(|k| {
+            let ring = self.plan.as_ref()?.rings[k];
+            let away = far(p, ring);
+            let off = wrap((ring[0] - p[0]).atan2(ring[2] - p[2]) - self.you.heading);
+            let climb = (ring[1] - 1.4 - p[1]) / (away / self.you.speed).max(0.5);
+            (away < 60.0).then_some((climb.clamp(-9.0, 6.0), off, away))
         });
         let y = &mut self.you;
         y.lift = ease(y.lift, lift, 2.0, dt);
         y.v[1] = ease(y.v[1], y.lift - sink, 1.25, dt);
-        if let Some(climb) = to_ring {
-            y.v[1] = ease(y.v[1], climb, 1.6, dt);
+        if swoop > 0.3 {
+            y.v[1] = ease(y.v[1], y.lift + swoop - sink, 3.2, dt);
+        }
+        if let Some((climb, off, away)) = to_ring {
+            y.v[1] = ease(y.v[1], climb, 1.8, dt);
+            if off.abs() < 0.45 && away > 6.0 && gx.abs() < 0.6 {
+                y.heading += off * (1.0 - (-0.9 * dt).exp());
+            }
         }
         y.at[1] += y.v[1] * dt;
         let by = [
@@ -225,6 +247,23 @@ impl Game {
             // Brushing past slows them.
             self.you.speed *= (-3.0 * dt).exp();
         }
+    }
+
+    /// The ring the glider is making for: the nearest in front of it still
+    /// dark, or else one lit, to fly the line again.
+    pub(super) fn ring_ahead(&self) -> Option<usize> {
+        let p = self.you.at;
+        let plan = self.plan.as_ref()?;
+        if self.saved.lit[3] {
+            return None;
+        }
+        (0..plan.rings.len())
+            .filter(|&k| {
+                let r = plan.rings[k];
+                let off = wrap((r[0] - p[0]).atan2(r[2] - p[2]) - self.you.heading);
+                off.abs() < 0.8 && far(p, r) < 260.0
+            })
+            .min_by(|&a, &b| far(p, plan.rings[a]).total_cmp(&far(p, plan.rings[b])))
     }
 
     pub(super) fn sail(&mut self, wish: &Wish, jump: bool, dt: f64) {

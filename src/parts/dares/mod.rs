@@ -102,6 +102,8 @@ pub struct Dares {
     /// Seconds of the wind that eats at the light, where there is one: above
     /// nought it blows.
     wind: f64,
+    /// Seconds that time still drags for.
+    drag: f64,
     /// The beacon they are at that shades keep dark, and how many do.
     keeping: Option<(usize, usize)>,
 }
@@ -251,6 +253,11 @@ impl Dares {
                 power: self.power,
                 clock: here.clock(),
             };
+            let heart = self.fight.as_ref().filter(|f| f.shroud < 0.5);
+            self.lantern.mark = heart
+                .and_then(|f| f.mark(&now))
+                .or_else(|| self.shades.mark(&now))
+                .or_else(|| self.fight.as_ref().and_then(|f| f.mark(&now)));
             self.lantern.step(light, paper, &now, about, &mut out, dt);
             self.shades
                 .step(&now, &self.lantern, &beacons, purse, fighting, &mut out, dt);
@@ -333,8 +340,21 @@ impl Dares {
             // It takes the day with it, and gives it back.
             here.benight(f.ending().is_none_or(|t| t < 2.2));
         }
+        // Caught one: a breath to see it in.
+        self.drag = if out.caught {
+            0.32
+        } else {
+            (self.drag - dt).max(0.0)
+        };
+        if self.drag > 0.0 {
+            here.slow(0.35);
+        }
         if self.lantern.beam {
             here.hold_out();
+            // The view goes along with what the beam has found.
+            if let Some(p) = self.lantern.mark {
+                here.look_to(dark::toward(at, p), 1.7);
+            }
         }
         self.shed_light(here);
     }
@@ -595,6 +615,9 @@ impl Part for Dares {
                 burnt: s.burnt as f32,
                 there: s.there as f32,
                 seed: s.seed as f32,
+                worn: s.worn() as f32,
+                glint: s.glint as f32,
+                caught: (s.caught / 0.4).min(1.0) as f32,
             };
             let at = set.rel(s.at);
             let m = &mut set.mesh;
@@ -608,6 +631,8 @@ impl Part for Dares {
         for g in &self.shades.gone {
             let at = set.rel(g.at);
             gloom::released(&mut set.mesh, at, g.size as f32, g.age as f32);
+            let to = set.rel(here.lantern());
+            gloom::returned(&mut set.mesh, at, to, g.size as f32, g.age as f32);
         }
         self.draw_hazards(here, set);
         self.draw_night(here, set);
@@ -630,14 +655,24 @@ impl Part for Dares {
             );
         }
         if self.lantern.beam {
-            // (At its heart, if that is what stands there.)
-            let tilt = match &self.fight {
-                Some(f) => (4.6 / set.away(f.at).max(4.0)).min(0.9),
-                None => (0.35 * here.looking_up()).clamp(-0.2, 0.25),
-            } as f32;
-            let (s, c) = (here.looking() as f32).sin_cos();
-            let at = set.rel(here.lantern());
-            let far = self.power.throw as f32;
+            let hand = here.lantern();
+            // (At a shade's breast, or at the great one's heart.)
+            let bare = self.fight.as_ref().is_some_and(|f| f.shroud < 0.5);
+            let (way, tilt, far) = match self.lantern.mark {
+                Some(p) => {
+                    let high = p[1] + if bare { 5.6 } else { 1.2 };
+                    let d = set.away(p).max(1.5);
+                    let tilt = ((high - hand[1]) / d).clamp(-0.6, 0.9);
+                    (dark::toward(you, p), tilt, (d + 1.0).min(self.power.throw))
+                }
+                None => {
+                    let tilt = (0.35 * here.looking_up()).clamp(-0.2, 0.25);
+                    (here.looking(), tilt, self.power.throw)
+                }
+            };
+            let (s, c) = (way as f32).sin_cos();
+            let at = set.rel(hand);
+            let (tilt, far) = (tilt as f32, far as f32);
             gloom::beam(&mut set.mesh, at, norm([s, tilt, -c]), far, 1.5, t);
         }
         if self.wind > 0.0 {
@@ -820,6 +855,7 @@ impl Dares {
                     burnt: f.burnt as f32,
                     there: f.there as f32,
                     seed: 1.0,
+                    ..Default::default()
                 },
                 shroud: f.shroud as f32,
                 heart: f.heart() as f32,

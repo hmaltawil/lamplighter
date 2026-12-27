@@ -905,7 +905,7 @@ impl Band {
             pan,
             layer: Layer::Run,
         };
-        let hard = if step % 3 == 0 { 0.9 } else { 0.6 };
+        let hard = if step.is_multiple_of(3) { 0.9 } else { 0.6 };
         self.stage
             .play(note(self.score.band.plucked, q + 12.0, hard, at, 1.0, 0.15));
         self.stage

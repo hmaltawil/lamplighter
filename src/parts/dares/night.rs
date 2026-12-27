@@ -255,6 +255,19 @@ impl Fight {
         }
     }
 
+    /// What the beam should bend to: its bare heart, or a lamp still out.
+    pub fn mark(&self, here: &Now) -> Option<Place> {
+        let off = |p: Place| wrap(toward(here.at, p) - here.view).abs();
+        if self.shroud < 0.5 {
+            return (off(self.at) < 0.8).then_some(self.at);
+        }
+        let near = |p: &Place| flat(*p, here.at) < here.power.throw && off(*p) < 0.3;
+        let lamps = self.lamps.iter().filter(|l| !l.1).map(|l| l.0);
+        lamps
+            .filter(near)
+            .min_by(|a, b| off(*a).total_cmp(&off(*b)))
+    }
+
     /// The lamp within reach that is out.
     pub fn lamp_by(&self, p: Place) -> Option<usize> {
         self.lamps

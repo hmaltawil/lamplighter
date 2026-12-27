@@ -8,7 +8,7 @@ const src=fs.readFileSync(__dirname+'/../../page/sound.js','utf8');
 const table=src.slice(src.indexOf('const kinds = {'),src.indexOf('// Leather.'));
 let names=[...table.matchAll(/^    (\w+)(?=:|,$)/gm)].map(m=>m[1]).filter(n=>n!=='for');
 for(const on of ['stone','earth','grass','sand','snow','wood','water'])names.push('step-'+on+'-6','hoof-'+on+'-7');
-names.push('ring3','wisp2','hum2','beacon1','beacon4','beacon6');
+names.push('ring3','wisp2','hum2','pick0-0','pick1-2','pick2-6','beacon1','beacon4','beacon6');
 if(only.length)names=names.filter(n=>only.includes(n));
 const g=await start('land='+land,[320,180]);
 const got=await g.page.evaluate(async([names,GAP])=>{

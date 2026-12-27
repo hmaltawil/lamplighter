@@ -92,6 +92,9 @@ pub struct Saved {
     pub rings: Vec<bool>,
     #[serde(default)]
     pub wisps: Vec<bool>,
+    /// Where they last stood on dry ground: they come back there.
+    #[serde(default)]
+    pub at: Option<[f64; 2]>,
 }
 
 /// Where the nearest road is, seen from a place: the main road or a lane.
@@ -118,6 +121,10 @@ struct You {
     grounded: bool,
     /// Seconds since the ground was left.
     aloft: f64,
+    /// Whether they jumped off it, and how long a jump asked for in the air
+    /// is still kept for the ground.
+    leapt: bool,
+    soon: f64,
     stride: f64,
     /// Eased for the pose.
     air: f32,
@@ -211,6 +218,10 @@ pub struct Game {
     thrown: Option<Place>,
     far_view: bool,
     pressing: Option<&'static str>,
+    /// Where they are to be put down when the land is there.
+    back_to: Option<[f64; 2]>,
+    /// The ring last flown through, until it is left behind.
+    through: Option<usize>,
     /// Whether [Q] is held down, and where the lantern was last drawn.
     using: bool,
     lantern: Place,
@@ -327,6 +338,8 @@ impl Game {
                 turning: 0.0,
                 grounded: true,
                 aloft: 0.0,
+                leapt: false,
+                soon: 0.0,
                 stride: 0.0,
                 ride: 0.0,
                 seat: Seat::default(),
@@ -388,6 +401,8 @@ impl Game {
             thrown: None,
             far_view: false,
             pressing: None,
+            back_to: None,
+            through: None,
             using: false,
             lantern: [p.x, p.ele + 1.0, p.z],
             watched: None,
@@ -418,9 +433,16 @@ impl Game {
     pub fn set_plan(&mut self, plan: Plan) {
         self.saved.rings.resize(plan.rings.len(), false);
         self.saved.wisps.resize(plan.wisps.len(), false);
-        let at = self.you.at;
-        if far(at, plan.start) > 200.0 {
+        if far(self.you.at, plan.start) > 200.0 {
             self.you.at = plan.start;
+        }
+        // Back to where they last stood, once the land is there to stand on.
+        self.back_to = self
+            .saved
+            .at
+            .filter(|a| self.lit() > 0 && far(plan.start, [a[0], 0.0, a[1]]) < 3000.0);
+        if let Some([x, z]) = self.back_to {
+            self.put(x, z);
         }
         let places = plan.beacons.iter().chain([&plan.ember]);
         let mut places: Vec<_> = places.map(|b| (b[0], b[2])).collect();
@@ -501,6 +523,12 @@ impl Game {
         }
         if !self.riding() {
             self.alone(dt);
+        }
+        let p = self.you.at;
+        let dry = self.water().is_none_or(|w| w < p[1] + 0.05);
+        let there = self.plan.is_some() && self.back_to.is_none() && self.world.land_ready();
+        if there && self.you.grounded && dry && matches!(self.you.way, Way::Foot | Way::Horse) {
+            self.saved.at = Some([p[0], p[2]]);
         }
         let most = self.stats.get(Stat::Gusts);
         let every = self.stats.get(Stat::GustEvery);
@@ -698,7 +726,21 @@ impl Game {
         for (k, r) in plan.rings.iter().enumerate() {
             let d = [p[0] - r[0], p[1] + 1.4 - r[1], p[2] - r[2]];
             let away = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-            if !self.saved.rings[k] && away < f64::from(props::RING) + 1.5 {
+            let within = away < f64::from(props::RING) + 1.5;
+            if self.through == Some(k) && away > 14.0 {
+                self.through = None;
+            }
+            if within && self.saved.rings[k] && self.through != Some(k) {
+                // One lit before still carries whoever flies through it.
+                if self.you.way == Way::Glide && !self.saved.lit[3] {
+                    self.you.v[1] = self.you.v[1].max(0.0) + 3.0;
+                    self.you.speed += 2.0;
+                    self.say(format!("sound:ring{}", k + 1));
+                }
+                self.through = Some(k);
+            }
+            if !self.saved.rings[k] && within {
+                self.through = Some(k);
                 self.saved.rings[k] = true;
                 if self.you.way == Way::Glide {
                     self.you.v[1] = self.you.v[1].max(0.0) + 4.0;
@@ -978,6 +1020,37 @@ impl Game {
         self.say("save");
     }
 
+    /// Step into the light of one beacon and out by another that burns.
+    fn go_by_fire(&mut self, k: usize) -> Result<serde_json::Value, String> {
+        let plan = self.plan.clone().ok_or("Not yet")?;
+        if !self.saved.lit.get(k).is_some_and(|l| *l) {
+            return Err("That one is not lit".into());
+        }
+        if self.carrying.is_some() || self.shown_time.is_some() || self.pressing.is_some() {
+            return Err("Finish what you are at first".into());
+        }
+        if self.benighted {
+            return Err("No beacon burns while the dark is back".into());
+        }
+        let b = plan.beacons[k];
+        if k == 2 && plan.afloat {
+            self.put(b[0] + 14.0, b[2]);
+            self.you.heading = PI / 2.0;
+            self.view[0] = PI / 2.0;
+        } else {
+            // On the side the road is.
+            let r = self.find_road(b[0], b[2]);
+            let q = self.route.at(r.d);
+            let a = (q.x - b[0]).atan2(q.z - b[2]);
+            self.put(b[0] + 9.0 * a.sin(), b[2] + 9.0 * a.cos());
+            self.you.heading = a;
+            self.view[0] = a;
+        }
+        self.say("sound:light");
+        self.say("save");
+        Ok(serde_json::Value::Null)
+    }
+
     // --- the other parts of the game ----------------------------------------
 
     /// Run `f` on every part, with the rest of the game in their hands.
@@ -1032,7 +1105,9 @@ impl Game {
         let what: serde_json::Value = serde_json::from_str(what).unwrap_or_default();
         let from = self.events.len();
         let mut said = Err(format!("No part called {part}"));
-        if part == "pack" {
+        if part == "fire" {
+            said = self.go_by_fire(what.as_u64().unwrap_or(9) as usize);
+        } else if part == "pack" {
             said = self.with_pack(&what);
         } else {
             self.with_parts(0.0, [false; 2], |p, here| {
@@ -1125,6 +1200,12 @@ impl Game {
             let act = wish.act && !held;
             prompt = self.play(&Wish { act, ..wish }, dt);
             prompt = prompt.filter(|_| !held);
+            if let Some([x, z]) = self.back_to {
+                if self.world.land_ready() && self.ground(x, z).is_some() {
+                    self.put(x, z);
+                    self.back_to = None;
+                }
+            }
             if self.plan.is_some() {
                 self.run_parts(&wish, &was, prompt, dt);
                 prompt = self.offered.take().filter(|o| !o.is_empty());
@@ -1186,12 +1267,10 @@ impl Game {
             }
             let y = &mut self.you;
             (y.way, y.heading, y.speed, y.v, y.turning) = was;
-            if show.way != Way::Foot {
-                // (Their lantern is behind or above: lit from this side.)
-                let (e, t) = (camera.eye, camera.target);
-                let mid = |k: usize| 0.55 * e[k] + 0.45 * t[k];
-                figures.3 = [mid(0), mid(1) + 0.9, mid(2)];
-            }
+            // (Their lantern is beside, behind or above: lit from this side.)
+            let (e, t) = (camera.eye, camera.target);
+            let mid = |k: usize| 0.55 * e[k] + 0.45 * t[k];
+            figures.3 = [mid(0), mid(1) + 0.9, mid(2)];
             figures
         } else {
             self.pose(dt);
@@ -1367,7 +1446,10 @@ impl Game {
         let (frame, stance, seat) = self.stance(time);
         let tack = roam::colour(self.look.tack);
         let mut horses = Vec::new();
-        let shown = self.posed.is_none() && far(y.at, self.steed.at) < 260.0;
+        // (Not in the way of someone trying things on.)
+        let shown = self.posed.is_none()
+            && (self.showing.is_none() || mounted)
+            && far(y.at, self.steed.at) < 260.0;
         if shown {
             horses.push(roam::Horse {
                 at: self.steed.at,
@@ -1663,8 +1745,11 @@ impl Game {
                     first = Some(plan.ember);
                 }
                 if TRIALS[k] == Trial::Sky {
-                    first = (0..plan.rings.len())
-                        .find(|&r| !self.saved.rings[r])
+                    // (In the air, the one coming; or else the first.)
+                    let dark = |r: &usize| !self.saved.rings[*r];
+                    let next = (y.way == Way::Glide).then(|| self.ring_ahead()).flatten();
+                    first = (next.filter(dark))
+                        .or_else(|| (0..plan.rings.len()).find(dark))
                         .map(|r| {
                             let q = plan.rings[r];
                             [q[0], q[1] - 5.2, q[2]]
@@ -1831,5 +1916,6 @@ impl Game {
             self.steed = Steed::new([q[0], g, q[1]], self.view[0]);
         }
         self.cape.drop_straight();
+        self.eye_up = self.you.at[1] + 1.5;
     }
 }

@@ -145,10 +145,7 @@ const Sound = (() => {
     // A small flame: the lantern filled, a brazier's fire taken up.
     light: t => { catches(t, 0.3); run(harp, [2, 4, 7], t + 0.12, 0.11, 0.12); glass(hz(note(12)), t + 0.45, 0.06); },
     note: t => { paper(t, 0.09); for (let i = 0; i < 4; i++) hush(t + 0.16 + i * 0.07, 0.05, 0.05, r(3000, 4200), 2600, 2, 0.015); bell(hz(note(9)), t + 0.36, 0.11); bell(hz(note(7)), t + 0.48, 0.08); },
-    // Things found: what is common, what is not, and what seldom is.
-    pick0: t => { hush(t, 0.12, 0.12, 2200, 3600, 0.8, 0.03); harp(hz(note(7 + Math.floor(r(0, 3)))), t + 0.05, 0.1); },
-    pick1: t => { hush(t, 0.12, 0.12, 2200, 3600, 0.8, 0.03); run(harp, [7, 9], t + 0.05, 0.09, 0.12); glass(hz(note(14)), t + 0.2, 0.035); },
-    pick2: t => { hush(t, 0.14, 0.1, 2200, 3600, 0.8, 0.03); run(harp, [5, 7, 9, 11], t + 0.05, 0.08, 0.12); run(glass, [12, 14], t + 0.36, 0.1, 0.06); sing(hz(note(5)), t + 0.2, 1.4, 0.05); },
+    // Things found.
     chest: t => { creak(t, 0.08); tone(150, t, 0.5, 0.08, { type: "triangle", slide: 270, rise: 0.12 }); hush(t, 0.12, 0.3, 420, 260); hush(t + 0.45, 0.16, 0.25, 500, 240); run(harp, [2, 4, 5, 7, 9], t + 0.52, 0.075, 0.14); run(glass, [10, 12, 14], t + 0.86, 0.09, 0.05); sing(hz(note(5)), t + 0.5, 1.8, 0.06); },
     dig: t => { [0, 0.24, 0.5].forEach(d => { hush(t + d, 0.2, 0.3, 900, 280, 0.7, 0.03); tone(85, t + d + 0.03, 0.1, 0.2, { slide: 50 }); }); kinds.chest(t + 0.55); },
     treasure: t => { bowl(hz(note(0)), t, 0.2); [0, 2, 4].forEach((k, i) => sing(hz(note(k)), t + 0.1, 3.4, 0.09, { pan: i * 0.4 - 0.4 })); run(harp, [0, 2, 4, 5, 7, 9, 10, 12], t + 0.1, 0.1, 0.14); run(glass, [14, 12, 15, 17], t + 1, 0.16, 0.07); },
@@ -157,6 +154,8 @@ const Sound = (() => {
     // The dark, and the trials (src/parts/dares).
     beam: t => { hush(t, 0.5, 0.16, 500, 2600, 0.8, 0.08); sing(hz(note(5)), t, 0.9, 0.16); },
     flare: t => { catches(t, 0.28); hush(t, 0.6, 0.4, 300, 3200, 0.6, 0.02); run(bell, [5, 7, 9], t, 0.03, 0.08); drum(t, 0.4); },
+    glint: t => { glass(hz(note(15)), t, 0.12); tone(2350, t, 0.22, 0.04, { type: "triangle", slide: 3150 }); },
+    caught: t => { hush(t, 0.22, 0.45, 2600, 500, 0.8, 0.01); drum(t, 0.6); run(harp, [7, 9, 11, 14], t + 0.02, 0.045, 0.18); glass(hz(note(16)), t + 0.2, 0.09); },
     dull: t => tone(140, t, 0.16, 0.14, { type: "triangle", slide: 95 }),
     hurt: t => { hush(t, 0.35, 0.34, 900, 180); tone(hz(root() - 12), t, 0.5, 0.2, { type: "triangle", slide: hz(root() - 19) }); },
     hiss: t => hush(t, 0.85, 0.16, 5200, 2400, 1.6, 0.5),
@@ -230,7 +229,8 @@ const Sound = (() => {
     } else if (m) {
       const k = n + (m[1] === "ring" ? 4 : 2);
       harp(hz(note(k)), t, 0.16); glass(hz(note(k + 5)), t + 0.05, 0.07); hush(t, 0.35, 0.1, 900, 2600, 0.8, 0.05);
-    } else if (name.startsWith("hoof-")) {
+    } else if (/^pick\d-\d$/.test(name)) gathered(t, +name[4], +name[6]);
+    else if (name.startsWith("hoof-")) {
       const [, on, v] = name.split("-");
       // (Those of one frame are spread over it.)
       trod = Math.max(t, trod + r(0.03, 0.05));
@@ -240,6 +240,16 @@ const Sound = (() => {
       left = -left;
       (boots[on] || boots.earth)(t, v / 5 * r(0.75, 1.1), 0.13 * left);
     } else kinds[name]?.(t, much);
+  }
+  // Gathered: what is common (0), what is not and what seldom is (2); higher
+  // with each that follows soon after another, and a turn on the sixth.
+  function gathered(t, what, after) {
+    const up = 6 + after;
+    hush(t, 0.12, 0.12, 2200, 3600, 0.8, 0.03);
+    run(harp, [[up], [up, up + 2], [up - 2, up, up + 2, up + 4]][what] || [up], t + 0.05, 0.08, [0.1, 0.12, 0.13][what] || 0.1);
+    if (what > 0) glass(hz(note(up + 5)), t + 0.05 + 0.1 * (what + 1), 0.035 * what);
+    if (what > 1) sing(hz(note(5)), t + 0.2, 1.4, 0.05);
+    if (after === 6) run(glass, [up + 4, up + 7], t + 0.24, 0.09, 0.06);
   }
   // A beacon takes: the tune it adds a note to was made before it was
   // wanted. The band leaves it the floor.
