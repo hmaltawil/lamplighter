@@ -268,7 +268,8 @@ impl Dares {
             .filter(|(_, lit)| *lit && !fighting)
             .map(|(b, _)| *b)
             .collect();
-        let havens = here.havens();
+        let mut havens = here.havens();
+        havens.extend_from_slice(here.lamplight());
         let beacons: Vec<(Place, bool)> = plan
             .beacons
             .iter()

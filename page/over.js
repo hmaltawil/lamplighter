@@ -32,7 +32,7 @@ const makeOver = game => {
       const key = m.kind + m.goal, mine = m.goal || m.kind === "pin";
       if (!n || n.dataset.key !== key) { const s = icon(m.kind); s.dataset.key = key; s.setAttribute("class", m.kind === "lit" ? "lit" : mine ? "now" : ""); n ? n.replaceWith(s) : compass.append(s); n = needles[i] = s; }
       const x = mine ? Math.max(-1, Math.min(1, m.bearing)) : m.bearing, at = across(x);
-      const off = Math.abs(x) > 1.2 || (!mine && (m.kind === "lit" || m.away > 700 || room.some(r => Math.abs(r - at) < 24)));
+      const off = Math.abs(x) > 1.2 || (!mine && (m.kind === "lit" || m.kind === "wayside" || m.away > 700 || room.some(r => Math.abs(r - at) < 24)));
       n.style.visibility = off ? "hidden" : "";
       if (!off) { room.push(at); n.style.transform = `translateX(${at - 8}px)`; n.style.opacity = mine ? 1 : Math.max(.4, 1 - m.away / 900); }
     }

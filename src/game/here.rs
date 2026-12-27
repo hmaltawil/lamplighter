@@ -130,6 +130,14 @@ impl<'a> Here<'a> {
             homes.chain(p.places.ring).collect()
         })
     }
+    /// Lamps and fires of the lanes that keep what is dark away too, for as
+    /// long as they are in this land.
+    pub fn lamplight(&self) -> &[Place] {
+        &self.game.lamplight
+    }
+    pub fn set_lamplight(&mut self, at: Vec<Place>) {
+        self.game.lamplight = at;
+    }
     /// The land drawn now, for a part that sets things out over it.
     pub fn terrain(&self) -> Option<Arc<TerrainData>> {
         self.game.world.land()
@@ -257,6 +265,18 @@ impl<'a> Here<'a> {
     /// Held still (talking); they may look about.
     pub fn hold(&mut self) {
         self.game.held = true;
+    }
+    /// Sat down at `at` on something half a metre high, and held there: a
+    /// frame's worth.
+    pub fn sit(&mut self, at: Place, heading: f64) {
+        self.face(heading);
+        let g = &mut *self.game;
+        let far = [at[0] - g.you.at[0], at[2] - g.you.at[2]];
+        let k = 1.0 - (-6.0 * self.dt).exp();
+        g.you.at[0] += far[0] * k;
+        g.you.at[2] += far[1] * k;
+        g.you.speed = 0.0;
+        (g.held, g.seated) = (true, true);
     }
     /// See from `eye` towards `target` instead of from behind them.
     pub fn watch(&mut self, eye: Place, target: Place) {

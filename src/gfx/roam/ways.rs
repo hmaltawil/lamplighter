@@ -138,6 +138,9 @@ pub struct Ways {
     doors: Vec<[f64; 2]>,
     hearts: Vec<[f64; 2]>,
     yards: Vec<Yard>,
+    /// Trodden ground at the places to stop beside the lanes, so far across
+    /// to each side, and the path there from the lane.
+    worn: Vec<([f64; 2], f64, [f64; 2])>,
     grid: HashMap<(i32, i32), Vec<(u32, u32)>>,
 }
 
@@ -179,6 +182,14 @@ impl Ways {
         for l in &plan.lanes {
             w.add(l.clone());
         }
+        w.worn = (plan.wayside.stops.iter())
+            .filter_map(|s| {
+                let far = |p: &Place| (p[0] - s.at[0]).hypot(p[2] - s.at[2]);
+                let lane = plan.lanes.get(s.lane)?.points.iter();
+                let from = lane.min_by(|a, b| far(a).total_cmp(&far(b)))?;
+                Some(([s.at[0], s.at[2]], s.kind.floor(), [from[0], from[2]]))
+            })
+            .collect();
         w
     }
 
@@ -1079,19 +1090,26 @@ impl Ways {
     /// (from -4 m to 12), how much it is in a village, how much lamplight
     /// falls there, and half the lane's width (of 8 m).
     pub fn map(&self) -> Vec<u8> {
+        self.patch([0; 2], [MAP; 2], &[])
+    }
+
+    /// The piece of the map `size` texels across from texel `from`, with
+    /// `more` lamps burning than there were when the land was laid.
+    pub fn patch(&self, from: [usize; 2], size: [usize; 2], more: &[[f64; 2]]) -> Vec<u8> {
         let corner = self.corner();
-        let mut out = vec![0u8; MAP * MAP * 4];
+        let corner = [corner[0] + from[0] as f64, corner[1] + from[1] as f64];
+        let mut out = vec![0u8; size[0] * size[1] * 4];
         for px in out.chunks_exact_mut(4) {
             px[0] = 255;
         }
         let mut put = |x0: f64, z0: f64, x1: f64, z1: f64, f: &dyn Fn(f64, f64, &mut [u8])| {
-            let span = |a: f64, b: f64, c: f64| {
-                ((a - c).floor().max(0.0) as usize)
-                    ..((b - c).ceil().clamp(0.0, MAP as f64) as usize)
+            let span = |a: f64, b: f64, k: usize| {
+                ((a - corner[k]).floor().max(0.0) as usize)
+                    ..((b - corner[k]).ceil().clamp(0.0, size[k] as f64) as usize)
             };
-            for j in span(z0, z1, corner[1]) {
-                for i in span(x0, x1, corner[0]) {
-                    let at = (j * MAP + i) * 4;
+            for j in span(z0, z1, 1) {
+                for i in span(x0, x1, 0) {
+                    let at = (j * size[0] + i) * 4;
                     let (x, z) = (corner[0] + i as f64 + 0.5, corner[1] + j as f64 + 0.5);
                     f(x, z, &mut out[at..at + 4]);
                 }
@@ -1121,6 +1139,31 @@ impl Ways {
                 );
             }
         }
+        for &(at, r, from) in &self.worn {
+            const HALF: f64 = 0.8;
+            let (dx, dz) = (from[0] - at[0], from[1] - at[1]);
+            let l2 = (dx * dx + dz * dz).max(1e-9);
+            let m = r + 12.0;
+            put(
+                at[0].min(from[0]) - m,
+                at[1].min(from[1]) - m,
+                at[0].max(from[0]) + m,
+                at[1].max(from[1]) + m,
+                &|x, z, px| {
+                    let u = (((x - at[0]) * dx + (z - at[1]) * dz) / l2).clamp(0.0, 1.0);
+                    let path = (x - at[0] - dx * u).hypot(z - at[1] - dz * u) - HALF;
+                    // (Worn unevenly, as ground is.)
+                    let (x, z) = (x - at[0], z - at[1]);
+                    let a = x.atan2(z);
+                    let edge = r * (1.0 + 0.08 * (3.0 * a + at[0]).sin() + 0.06 * (5.0 * a).cos());
+                    let e = far(path.min(x.hypot(z) - edge));
+                    if e < px[0] {
+                        px[0] = e;
+                        px[3] = (HALF * 32.0) as u8;
+                    }
+                },
+            );
+        }
         for y in &self.yards {
             let r = STREET + 12.0;
             let (x, z) = (y.at[0], y.at[1]);
@@ -1133,7 +1176,7 @@ impl Ways {
                 px[1] = px[1].max(((1.0 - smooth(0.0, 9.0, y.outside(x, z))) * 255.0) as u8);
             });
         }
-        let lamps = self.lamps.iter().map(|p| (p, 11.0, 255.0));
+        let lamps = self.lamps.iter().chain(more).map(|p| (p, 11.0, 255.0));
         let doors = self.doors.iter().map(|p| (p, 7.5, 110.0));
         for ([x, z], r, most) in lamps.chain(doors) {
             put(x - r, z - r, x + r, z + r, &|px, pz, out| {
@@ -1151,6 +1194,8 @@ struct Here {
     stamp: u64,
     land: usize,
     ways: Option<Rc<Ways>>,
+    /// Lamps lit since, on their way to the renderer's map.
+    lit: Vec<[f64; 2]>,
 }
 
 thread_local! {
@@ -1159,6 +1204,7 @@ thread_local! {
             stamp: 1,
             land: 0,
             ways: None,
+            lit: Vec::new(),
         })
     };
 }
@@ -1171,6 +1217,7 @@ pub fn show(land: usize, ways: Option<Rc<Ways>>) {
             stamp: h.stamp + 1,
             land,
             ways,
+            lit: Vec::new(),
         };
     });
 }
@@ -1185,6 +1232,37 @@ pub struct Newer {
     pub land: i32,
     /// The map and its south-west corner.
     pub map: Option<([f64; 2], Vec<u8>)>,
+}
+
+/// Have a lamp at (x, z) throw its light on the ground and walls about it,
+/// from now until the land is left.
+pub fn light(x: f64, z: f64) {
+    HERE.with(|h| h.borrow_mut().lit.push([x, z]));
+}
+
+/// A square of the map: where it is, how many texels across, and what is in
+/// it.
+pub type Square = ([usize; 2], usize, Vec<u8>);
+
+/// The squares of the map that changed as lamps were lit, all but the first
+/// `known`, as they are now; and how many lamps that makes.
+pub fn since(known: usize) -> (Vec<Square>, usize) {
+    const ACROSS: usize = 24;
+    HERE.with(|h| {
+        let h = h.borrow();
+        let Some(ways) = h.ways.as_ref().filter(|_| known < h.lit.len()) else {
+            return (Vec::new(), known);
+        };
+        let corner = ways.corner();
+        let squares = h.lit[known..].iter().map(|p| {
+            let from = std::array::from_fn(|k| {
+                let at = p[k] - corner[k] - ACROSS as f64 / 2.0;
+                at.round().clamp(0.0, (MAP - ACROSS) as f64) as usize
+            });
+            (from, ACROSS, ways.patch(from, [ACROSS; 2], &h.lit))
+        });
+        (squares.collect(), h.lit.len())
+    })
 }
 
 /// What is shown now, if it is newer than `stamp`.

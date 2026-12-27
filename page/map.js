@@ -88,6 +88,8 @@ const f = h / every, d = Math.abs(f - Math.round(f)) / Math.max(Math.hypot(H[e] 
     roads(() => { for (const l of plan.lanes || []) l.points.forEach((p, i) => { if (i % 3 && i < l.points.length - 1) return; g[i ? "lineTo" : "moveTo"](X(p[0]), Y(p[2])); }); }, "#7a5533", "#f2e0b8", 4);
     const road = game.road();
     if (road) roads(() => { for (let i = 0; i < road.length; i += 2) g[i ? "lineTo" : "moveTo"](X(road[i]), Y(road[i + 1])); }, "#5b3a22", "#fbf1da", 6.5);
+    // (What a part draws on it: the lamps along the lanes.)
+    game.Parts.each("chart", () => [g, X, Y, thick, plan]);
     const big = Math.max(0.6, Math.min(1.25, k * 1.7));
     for (const v of plan.villages || []) {
       const x = X(v.at[0]), y = Y(v.at[2]);
