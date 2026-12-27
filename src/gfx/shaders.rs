@@ -813,7 +813,7 @@ void main() {
             // What is finer across than a pixel fades out before it shimmers.
             float px = dot(span, vec2(0.34, 0.94));
             float fine = detail * (1.0 - smoothstep(0.25, 0.7, px));
-            // The rows close by, and the tractor's two tracks every 24 m,
+            // The rows close by, and the carts' two tracks every 24 m,
             // which show from far off.
             float rows = sin(across * 4.2);
             float tram = abs(abs(fract(across / 24.0) - 0.5) * 24.0 - 0.9);
@@ -1397,6 +1397,15 @@ void main() {
         ap = a_nrm + vec3(1.2 * t * t, 6.0 * t, 0.5 * t) + a_pos * size;
         an = normalize(a_pos);
     }
+    // A flame (material 2.3) leans, licks and shivers, most at its tip.
+    bool fire = a_mat > 2.25 && a_mat < 2.35;
+    if (fire) {
+        float t = u_obj_time * 7.0 + a_pos.x * 23.0 + a_pos.z * 31.0 + i_pos_rot.w * 9.0;
+        float up = a_col.b * a_col.r;
+        ap.x += up * 0.14 * (sin(t - 3.0 * a_col.b) + 0.6 * sin(t * 2.3 + 1.0));
+        ap.z += up * 0.14 * (sin(t * 1.3 + 2.0 - 3.0 * a_col.b) + 0.6 * sin(t * 2.9));
+        ap.y += up * 0.16 * sin(t * 1.7 + 0.5) * a_col.b;
+    }
     float c = cos(i_pos_rot.w);
     float s = sin(i_pos_rot.w);
     vec3 p = vec3(ap.x * i_scale.x, ap.y * i_scale.y, ap.z * i_scale.x);
@@ -1423,6 +1432,7 @@ void main() {
     v_pos = p + i_pos_rot.xyz;
     v_nrm = n;
     v_col = a_mat > 7.5 && a_mat < 9.5 ? vec3(fract(u_obj_time * 0.07 + a_col.r)) : a_col.r < 0.0 ? -a_col * i_tint : a_col;
+    if (fire) v_col = vec3(1.0, a_col.g, 0.1);
     v_mat = a_mat;
     v_h = a_pos.y;
     // Where on its surface a point of a house is, in metres: along it, and
@@ -1478,6 +1488,21 @@ uniform float u_pixel;   // how many of the screen's pixels one here is wide
 // shimmer (where it darkens its surface, to one as dark, so a house does not
 // change as you ride up to it).
 float seen(float size, float px) { return 1.0 - smoothstep(0.25, 0.7, px / size); }
+
+// What the lamps of a village throw on what stands about them after dark:
+// most on a side that faces them, from about their height down.
+vec3 street_light(vec3 p, vec3 n) {
+    if (u_night <= 0.0) return vec3(0.0);
+    vec2 w = world_xz(p);
+    float far = length(p - u_cam);
+    float here = way_at(w, far).z;
+    float before = way_at(w + vec2(n.x, -n.z) * 1.8, far).z;
+    float light = here * 0.35 + max(before - here, 0.0) * 1.6 + before * 0.45;
+    // (Leaves let some of it through, and a lamp's own post is not all it
+    // lights.)
+    light *= v_mat > 4.5 ? 0.55 / (0.55 + light) : 0.8 / (0.8 + light);
+    return vec3(1.0, 0.5, 0.19) * (u_night * 1.9 * light * smoothstep(8.0, 2.4, v_h) * (0.75 - 0.35 * n.y));
+}
 
 // What the mountain houses are built of (`MAT_PLASTER` to `MAT_RUBBLE` in
 // `mesh.rs`): the colour at `t` (metres along the surface and up it) for a
@@ -1748,7 +1773,7 @@ void main() {
 #endif
     float vis = sun_vis(v_pos, n);
 #endif
-    vec3 lamp = lamp_light(v_pos, n);
+    vec3 lamp = lamp_light(v_pos, n) + street_light(v_pos, n);
     vec3 lit;
 #ifdef MIDWINTER
     // Snow on all that will hold it. (Not on lamps, smoke or what moves.)
@@ -1853,6 +1878,8 @@ void main() {
         if (fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584)))) > thick) discard;
         lit = lit * 1.7 + aurora_glow(world_xz(v_pos)) * 0.6;
 #else
+        float thick = smoothstep(0.0, 0.5, dot(n, view));
+        if (fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584)))) > thick) discard;
         lit = mix(sky_color(-view), lit, 0.62 * (1.0 - v_col.r) * smoothstep(0.15, 0.95, dot(n, view)));
 #endif
     } else if (v_mat > 6.5) {
@@ -2201,7 +2228,7 @@ void main() {
                         : crop == GREEN_CROP ? 0.95 + 0.25 * rnd
                         : crop == PASTURE ? 0.35 + 0.3 * rnd
                         : 0.2 + 0.15 * rnd;
-            // None in the tractor's tracks, nor between rows of lavender.
+            // None in the carts' tracks, nor between rows of lavender.
             float tram = abs(abs(fract(across / 24.0) - 0.5) * 24.0 - 0.9);
             if (crop <= RAPESEED) stand *= smoothstep(0.15, 0.5, tram);
             if (crop == LAVENDER) stand *= smoothstep(-0.35, 0.2, sin(across * 3.5));

@@ -697,3 +697,218 @@ pub const NETS: [Net; 6] = [
         ],
     },
 ];
+
+/// How a village's houses lie.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Lie {
+    /// In two rows down the street.
+    Street,
+    /// Drawn back round a green.
+    Green,
+    /// The outer ones end-on, each with a yard before it.
+    Yards,
+}
+
+/// Something of a village's own: what it is, metres along the street and to
+/// the right of it, how far it is turned from facing the street, its size,
+/// and its colour. Where that place is taken it stands near by.
+pub type Own = (usize, f64, f64, f64, f64, [f32; 3]);
+
+/// What makes a village itself: how it lies, what stands across the square
+/// from its great house, and what lies about it.
+pub struct Character {
+    pub lie: Lie,
+    pub heart: (usize, f64),
+    pub about: &'static [Own],
+}
+
+const AS_IS: [f32; 3] = [1.0; 3];
+const STRAW: [f32; 3] = [0.46, 0.34, 0.13];
+const REED: [f32; 3] = [0.34, 0.29, 0.17];
+const FISH: [f32; 3] = [0.3, 0.31, 0.32];
+const MAIZE: [f32; 3] = [0.6, 0.36, 0.05];
+const PERSIMMON: [f32; 3] = [0.66, 0.2, 0.03];
+const INDIGO: [f32; 3] = [0.05, 0.085, 0.22];
+const MADDER: [f32; 3] = [0.36, 0.06, 0.04];
+const TAR: [f32; 3] = [0.12, 0.085, 0.06];
+const BLUE: [f32; 3] = [0.09, 0.19, 0.3];
+const WHITE: [f32; 3] = [0.52, 0.5, 0.45];
+const BROWN: [f32; 3] = [0.27, 0.13, 0.06];
+const DEER: [f32; 3] = [0.3, 0.25, 0.2];
+const GREEN: [f32; 3] = [0.11, 0.22, 0.16];
+
+/// The villages' own things, land by land in the order of `NETS`.
+#[rustfmt::skip]
+pub const OWN: [[Character; 3]; 6] = {
+    use super::super::terrain::*;
+    [
+        // Candlewick makes candles, Oast Hollow grows hops, Larkover mills.
+        [
+            Character { lie: Lie::Street, heart: (CANDLES, 1.0), about: &[
+                (GARLAND, 21.5, 0.0, 0.0, 1.0, AS_IS), (GARLAND, -21.5, 0.0, 0.0, 1.0, AS_IS),
+                (HIVES, -13.0, 21.0, 0.2, 1.0, AS_IS), (HIVES, -18.5, 22.0, -0.1, 1.0, AS_IS),
+                (HIVES, 14.0, -21.0, -0.2, 1.0, AS_IS), (GARDEN, 23.0, 22.5, 0.0, 1.0, AS_IS),
+                (GARDEN, -26.0, -22.5, 0.0, 1.0, AS_IS), (WASHING, 37.0, 21.5, 0.1, 1.0, AS_IS),
+                (WOODPILE, 44.0, -20.5, 0.0, 1.0, AS_IS), (RICK, -42.0, -23.0, 0.0, 0.9, STRAW),
+                (RICK, -38.0, 24.0, 0.0, 1.0, STRAW), (OAK, 50.0, 14.0, 0.0, 10.0, AS_IS),
+            ] },
+            Character { lie: Lie::Green, heart: (OAST_HOUSE, 0.8), about: &[
+                (HOPS, 34.0, 23.0, 0.0, 1.0, AS_IS), (HOPS, 46.0, 23.0, 0.0, 1.0, AS_IS),
+                (HOPS, -34.0, 23.0, 0.0, 1.0, AS_IS), (HOPS, -46.0, 23.0, 0.0, 1.0, AS_IS),
+                (HOPS, 34.0, -23.0, 0.0, 1.0, AS_IS), (HOPS, -35.0, -23.0, 0.0, 1.0, AS_IS),
+                (HOPS, 46.0, -22.0, 0.0, 1.0, AS_IS), (HOPS, -47.0, -22.0, 0.0, 1.0, AS_IS),
+                (WASHING, 21.0, 24.0, 0.0, 1.0, AS_IS), (WOODPILE, -21.0, -24.0, 0.0, 1.0, AS_IS),
+                (GARLAND, 0.0, 0.0, 0.0, 1.15, AS_IS), (CART, 50.0, 9.0, 1.3, 1.0, AS_IS),
+            ] },
+            Character { lie: Lie::Yards, heart: (DOVECOTE, 1.0), about: &[
+                (WINDMILL, 51.0, 20.0, 0.5, 0.9, AS_IS), (WINDMILL, -51.0, -20.0, 0.5, 0.9, AS_IS),
+                (RICK, 33.0, 13.0, 0.0, 1.0, STRAW), (RICK, 33.0, -14.0, 0.0, 0.9, STRAW),
+                (RICK, -33.0, 14.0, 0.0, 0.85, STRAW), (CART, -33.0, -11.0, 0.9, 1.0, AS_IS),
+                (SHEEP, 22.0, 21.0, 0.8, 1.0, AS_IS), (SHEEP, 25.0, 23.5, 2.5, 1.0, AS_IS),
+                (SHEEP, 19.0, 24.0, 4.0, 0.95, AS_IS), (SHEEP, 27.5, 20.0, 5.2, 1.0, AS_IS),
+                (SHEEP, 24.0, 26.0, 1.4, 0.9, AS_IS), (GARDEN, -21.0, 22.5, 0.0, 1.0, AS_IS),
+                (GARDEN, 21.0, -22.5, 0.0, 1.0, AS_IS), (WOODPILE, -20.0, -21.0, 0.0, 1.0, AS_IS),
+            ] },
+        ],
+        // Reedhaven cuts reed and fishes; a linden shades Upper Linden, and
+        // willows Willowmere.
+        [
+            Character { lie: Lie::Yards, heart: (NETS, 1.0), about: &[
+                (BOAT_UP, 33.0, 12.5, 0.7, 1.0, TAR), (BOAT_UP, -33.0, -12.5, 0.5, 1.0, GREEN),
+                (BOAT_UP, 33.0, -13.0, -0.6, 0.95, MADDER), (RICK, -33.0, 14.0, 0.0, 0.8, REED),
+                (RICK, -28.0, 22.0, 0.0, 0.95, REED), (RICK, 24.0, 23.0, 0.0, 0.8, REED),
+                (RICK, 18.0, 23.0, 0.0, 0.7, REED), (NETS, 22.0, -21.5, 0.0, 1.0, AS_IS),
+                (RACK, -20.0, -21.5, 0.0, 1.0, FISH), (RACK, -14.0, -22.5, 0.2, 1.0, FISH),
+                (RUSHES, 52.0, 12.0, 0.0, 1.8, AS_IS), (RUSHES, -52.0, 12.0, 0.0, 1.8, AS_IS),
+            ] },
+            Character { lie: Lie::Green, heart: (TREE_SEAT, 1.0), about: &[
+                (LINDEN, 28.0, 6.4, 0.0, 9.5, AS_IS), (LINDEN, -28.0, -6.4, 0.0, 10.0, AS_IS),
+                (LINDEN, 50.0, -9.0, 0.0, 11.0, AS_IS), (LINDEN, -50.0, 9.0, 0.0, 11.0, AS_IS),
+                (GARDEN, 34.0, 22.0, 0.0, 1.0, AS_IS), (GARDEN, -34.0, 22.0, 0.0, 1.0, AS_IS),
+                (HIVES, 14.0, -23.0, 0.0, 1.0, AS_IS), (HIVES, 34.0, -21.0, 0.2, 1.0, AS_IS),
+                (WASHING, -34.0, -21.5, 0.0, 1.0, AS_IS), (WOODPILE, 45.0, 19.0, 0.0, 1.0, AS_IS),
+                (GARLAND, 0.0, 0.0, 0.0, 1.15, AS_IS),
+            ] },
+            Character { lie: Lie::Street, heart: (FOUNTAIN, 1.0), about: &[
+                (WILLOW, 11.5, 17.0, 0.0, 9.0, AS_IS), (WILLOW, 11.5, -17.0, 0.0, 9.5, AS_IS),
+                (WILLOW, -11.5, -18.0, 0.0, 10.0, AS_IS), (WILLOW, 50.0, 10.0, 0.0, 9.5, AS_IS),
+                (WILLOW, -50.0, -10.0, 0.0, 10.0, AS_IS), (WILLOW, -50.0, 12.0, 0.0, 8.5, AS_IS),
+                (BOAT_UP, 24.0, 21.0, 0.2, 1.0, BLUE), (BOAT_UP, 30.0, 22.5, -0.2, 0.9, WHITE),
+                (WASHING, -24.0, 21.0, 0.0, 1.0, AS_IS), (WASHING, 26.0, -22.0, 0.1, 1.0, AS_IS),
+                (GARDEN, -26.0, -22.5, 0.0, 1.0, AS_IS), (GARLAND, 22.0, 0.0, 0.0, 1.0, AS_IS),
+            ] },
+        ],
+        // Bellhorn has the bell; Cloudfold keeps sheep, Larchen saws.
+        [
+            Character { lie: Lie::Street, heart: (BELFRY, 1.0), about: &[
+                (WOODPILE, 22.0, 20.0, 0.0, 1.0, AS_IS), (WOODPILE, -22.0, -20.0, 0.0, 1.0, AS_IS),
+                (HAY_HUT, 44.0, 20.0, 0.3, 1.0, AS_IS), (HAY_HUT, -44.0, -20.0, 0.3, 1.0, AS_IS),
+                (COW_GRAZING, 30.0, 22.0, 1.2, 1.0, BROWN), (COW_WATCHING, 34.0, 24.5, 2.9, 1.0, BROWN),
+                (COW_GRAZING, -30.0, 23.0, 4.4, 1.0, BROWN), (GARDEN, -20.0, 22.0, 0.0, 1.0, AS_IS),
+                (HIVES, 20.0, -21.0, 0.0, 1.0, AS_IS), (GARLAND, 21.5, 0.0, 0.0, 1.0, AS_IS),
+                (GARLAND, -21.5, 0.0, 0.0, 1.0, AS_IS),
+            ] },
+            Character { lie: Lie::Yards, heart: (HEARTH, 1.0), about: &[
+                (SHEEP, 32.0, 12.0, 0.8, 1.0, AS_IS), (SHEEP, 34.0, 15.0, 2.5, 1.0, AS_IS),
+                (SHEEP, 31.5, 17.0, 4.0, 0.95, AS_IS), (SHEEP, -32.0, -12.0, 5.2, 1.0, AS_IS),
+                (SHEEP, -34.0, -15.5, 1.4, 0.9, AS_IS), (SHEEP, -32.0, 13.0, 3.1, 1.0, AS_IS),
+                (SHEEP, -34.5, 16.0, 0.2, 1.0, AS_IS), (SHEEP, 22.0, 21.0, 2.2, 1.0, AS_IS),
+                (HAY_HUT, 22.0, -21.0, 0.2, 1.0, AS_IS), (HAY_HUT, -22.0, 21.5, -0.2, 1.0, AS_IS),
+                (RICK, 33.0, -14.0, 0.0, 0.8, STRAW), (WASHING, -20.0, -21.0, 0.0, 1.0, AS_IS),
+            ] },
+            Character { lie: Lie::Green, heart: (TREE_SEAT, 1.0), about: &[
+                (WOODPILE, 34.0, 20.0, 0.0, 1.0, AS_IS), (WOODPILE, 39.0, 20.5, 0.1, 1.0, AS_IS),
+                (WOODPILE, 44.0, 20.0, -0.1, 1.0, AS_IS), (WOODPILE, -34.0, -20.0, 0.0, 1.0, AS_IS),
+                (WOODPILE, -39.0, -20.5, 0.0, 1.0, AS_IS), (WOODPILE, 28.0, 6.8, 0.0, 0.9, AS_IS),
+                (GARDEN, -34.0, 22.0, 0.0, 1.0, AS_IS), (HIVES, 34.0, -20.0, 0.0, 1.0, AS_IS),
+                (LARCH, 52.0, 10.0, 0.0, 14.0, AS_IS), (LARCH, -52.0, -10.0, 0.0, 15.0, AS_IS),
+                (LARCH, -52.0, 12.0, 0.0, 12.0, AS_IS), (LARCH, 52.0, -13.0, 0.0, 13.0, AS_IS),
+            ] },
+        ],
+        // Boats and nets at Porto Lume, oil at Olivara, salt at Salt Steps.
+        [
+            Character { lie: Lie::Yards, heart: (NETS, 1.0), about: &[
+                (GARLAND, 0.0, 0.0, 0.0, 1.15, AS_IS), (GARLAND, 26.0, 0.0, 0.0, 1.0, AS_IS),
+                (GARLAND, -26.0, 0.0, 0.0, 1.0, AS_IS), (BOAT_UP, 32.0, 11.0, 0.8, 1.0, BLUE),
+                (BOAT_UP, -32.0, -11.0, 0.6, 1.0, MADDER), (BOAT_UP, -32.0, 12.0, -0.6, 1.0, WHITE),
+                (NETS, 21.0, -19.0, 0.0, 1.0, AS_IS), (RACK, 32.0, -13.0, 1.5, 0.9, FISH),
+                (WASHING, -20.0, 19.0, 0.0, 1.0, AS_IS), (WASHING, 21.0, 19.0, 0.0, 1.0, AS_IS),
+                (PALM, 13.0, 15.0, 0.0, 9.0, AS_IS), (PALM, -13.0, -16.0, 0.0, 8.0, AS_IS),
+            ] },
+            Character { lie: Lie::Street, heart: (PRESS, 1.0), about: &[
+                (OLIVE, 18.0, 20.0, 0.0, 5.5, AS_IS), (OLIVE, 26.0, 20.0, 0.0, 6.0, AS_IS),
+                (OLIVE, 34.0, 20.0, 0.0, 5.0, AS_IS), (OLIVE, 42.0, 20.0, 0.0, 5.8, AS_IS),
+                (OLIVE, -18.0, -20.0, 0.0, 5.5, AS_IS), (OLIVE, -26.0, -20.0, 0.0, 6.0, AS_IS),
+                (OLIVE, -34.0, -20.0, 0.0, 5.0, AS_IS), (OLIVE, -42.0, -20.0, 0.0, 5.8, AS_IS),
+                (OLIVE, 22.0, 26.0, 0.0, 5.4, AS_IS), (OLIVE, 30.0, 26.0, 0.0, 5.8, AS_IS),
+                (OLIVE, -22.0, -26.0, 0.0, 5.4, AS_IS), (OLIVE, -30.0, -26.0, 0.0, 5.8, AS_IS),
+                (WASHING, -24.0, 20.0, 0.0, 1.0, AS_IS), (GARDEN, 24.0, -21.0, 0.0, 1.0, AS_IS),
+                (GARLAND, 21.5, 0.0, 0.0, 1.0, AS_IS),
+            ] },
+            Character { lie: Lie::Green, heart: (FOUNTAIN, 1.0), about: &[
+                (SALT, 34.0, 20.0, 0.0, 1.0, AS_IS), (SALT, 42.0, 20.0, 0.0, 1.0, AS_IS),
+                (SALT, -34.0, 20.0, 0.0, 1.0, AS_IS), (SALT, -42.0, 20.0, 0.0, 1.0, AS_IS),
+                (SALT, 34.0, -20.0, 0.0, 1.0, AS_IS), (SALT, 42.0, -20.0, 0.0, 1.0, AS_IS),
+                (SALT, -34.0, -20.0, 0.0, 1.0, AS_IS), (SALT, -42.0, -20.0, 0.0, 1.0, AS_IS),
+                (WASHING, 21.0, 22.0, 0.0, 1.0, AS_IS), (RACK, -21.0, -22.0, 0.0, 1.0, MAIZE),
+                (GARLAND, 26.0, 0.0, 0.0, 1.0, AS_IS), (GARLAND, -26.0, 0.0, 0.0, 1.0, AS_IS),
+            ] },
+        ],
+        // Cherries at Hanamura, wind at Kazemichi, tea at Tanida.
+        [
+            Character { lie: Lie::Street, heart: (TREE_SEAT, 1.0), about: &[
+                (PAPER_GARLAND, 13.5, 0.0, 0.0, 1.0, AS_IS), (PAPER_GARLAND, -13.5, 0.0, 0.0, 1.0, AS_IS),
+                (PAPER_GARLAND, 35.0, 0.0, 0.0, 1.0, AS_IS), (PAPER_GARLAND, -35.0, 0.0, 0.0, 1.0, AS_IS),
+                (SAKURA, 31.0, 11.0, 0.0, 6.5, AS_IS), (SAKURA, -31.0, -11.0, 0.0, 6.5, AS_IS),
+                (SAKURA, 52.0, 9.0, 0.0, 8.0, AS_IS), (SAKURA, -52.0, -9.0, 0.0, 8.0, AS_IS),
+                (SAKURA, 20.0, 23.0, 0.0, 7.5, AS_IS), (SAKURA, -20.0, -23.0, 0.0, 7.5, AS_IS),
+                (GARDEN, 34.0, -22.0, 0.0, 1.0, AS_IS), (WOODPILE, -34.0, 21.0, 0.0, 1.0, AS_IS),
+            ] },
+            Character { lie: Lie::Yards, heart: (BANNERS, 1.0), about: &[
+                (BANNERS, 34.0, 8.0, 0.0, 0.9, MADDER), (BANNERS, -34.0, -8.0, 0.0, 0.9, INDIGO),
+                (BANNERS, 34.0, -8.0, 0.0, 0.85, INDIGO), (BANNERS, -34.0, 8.0, 0.0, 0.85, MADDER),
+                (BANNERS, 53.0, 7.5, 0.0, 1.0, INDIGO), (BANNERS, -53.0, -7.5, 0.0, 1.0, MADDER),
+                (RACK, 22.0, 21.0, 0.0, 1.0, MAIZE), (FRUIT_RACK, -22.0, -21.0, 0.0, 1.0, PERSIMMON),
+                (BAMBOO, 14.0, 22.0, 0.0, 10.0, AS_IS), (BAMBOO, 16.5, 23.5, 0.0, 11.0, AS_IS),
+                (BAMBOO, -15.0, -22.0, 0.0, 10.0, AS_IS), (BAMBOO, -17.5, -23.5, 0.0, 11.0, AS_IS),
+            ] },
+            Character { lie: Lie::Green, heart: (HEARTH, 0.95), about: &[
+                (TEA, 34.0, 20.0, 0.0, 1.0, AS_IS), (TEA, 34.0, 22.4, 0.0, 1.0, AS_IS),
+                (TEA, 34.0, 24.8, 0.0, 1.0, AS_IS), (TEA, 38.2, 20.0, 0.0, 1.0, AS_IS),
+                (TEA, 38.2, 22.4, 0.0, 1.0, AS_IS), (TEA, 38.2, 24.8, 0.0, 1.0, AS_IS),
+                (TEA, 42.4, 20.0, 0.0, 1.0, AS_IS), (TEA, 42.4, 22.4, 0.0, 1.0, AS_IS),
+                (TEA, 42.4, 24.8, 0.0, 1.0, AS_IS), (TEA, -36.0, -20.0, 0.0, 1.0, AS_IS),
+                (TEA, -36.0, -22.4, 0.0, 1.0, AS_IS), (TEA, -36.0, -24.8, 0.0, 1.0, AS_IS),
+                (TEA, -40.2, -20.0, 0.0, 1.0, AS_IS), (TEA, -40.2, -22.4, 0.0, 1.0, AS_IS),
+                (TEA, -40.2, -24.8, 0.0, 1.0, AS_IS), (FRUIT_RACK, 21.0, -22.0, 0.0, 1.0, PERSIMMON),
+                (FRUIT_RACK, -34.0, 21.0, 0.0, 1.0, PERSIMMON), (FRUIT_RACK, 34.0, -20.0, 0.0, 1.0, PERSIMMON),
+                (PAPER_GARLAND, 26.0, 0.0, 0.0, 1.0, AS_IS), (MOMIJI, 52.0, 9.0, 0.0, 6.0, AS_IS),
+            ] },
+        ],
+        // Hearthby keeps a fire, Stavholm its stones, Rimefall its fish.
+        [
+            Character { lie: Lie::Green, heart: (HEARTH, 1.15), about: &[
+                (WOODPILE, 28.0, 7.0, 0.0, 1.0, AS_IS), (WOODPILE, -28.0, -7.0, 0.0, 1.0, AS_IS),
+                (WOODPILE, 34.0, 20.0, 0.0, 1.0, AS_IS), (WOODPILE, -34.0, -20.0, 0.0, 1.0, AS_IS),
+                (RACK, 34.0, -20.0, 0.0, 1.0, FISH), (GARLAND, 0.0, 0.0, 0.0, 1.15, AS_IS),
+                (GARLAND, 33.0, 0.0, 0.0, 1.0, AS_IS), (GARLAND, -33.0, 0.0, 0.0, 1.0, AS_IS),
+                (REINDEER_GRAZING, -36.0, 20.0, 1.0, 1.0, DEER), (REINDEER_WATCHING, -40.0, 22.0, 2.6, 1.0, DEER),
+            ] },
+            Character { lie: Lie::Street, heart: (CANDLES, 1.0), about: &[
+                (RUNE_STONE, 24.0, 20.0, 0.1, 1.0, AS_IS), (RUNE_STONE, 30.0, 21.5, -0.2, 0.8, AS_IS),
+                (RUNE_STONE, 18.0, 21.5, 0.3, 0.75, AS_IS), (CAIRN, -24.0, 21.0, 0.0, 1.0, AS_IS),
+                (CAIRN, 50.0, 10.0, 0.0, 1.1, AS_IS), (CAIRN, -50.0, -10.0, 0.0, 1.1, AS_IS),
+                (WOODPILE, -24.0, -20.0, 0.0, 1.0, AS_IS), (GARLAND, 22.0, 0.0, 0.0, 1.0, AS_IS),
+                (GARLAND, -22.0, 0.0, 0.0, 1.0, AS_IS),
+            ] },
+            Character { lie: Lie::Yards, heart: (BOAT_UP, 1.3), about: &[
+                (RACK, 32.0, 11.0, 0.2, 1.0, FISH), (RACK, 32.0, 15.0, 0.2, 1.0, FISH),
+                (RACK, -32.0, -11.0, 0.2, 1.0, FISH), (RACK, -32.0, -15.0, 0.2, 1.0, FISH),
+                (NETS, 21.0, -20.0, 0.0, 1.0, AS_IS), (BOAT_UP, 32.0, -12.0, 0.7, 1.0, TAR),
+                (BOAT_UP, -32.0, 12.0, -0.7, 1.0, MADDER), (WOODPILE, -20.0, 20.0, 0.0, 1.0, AS_IS),
+                (REINDEER_GRAZING, 20.0, 21.0, 1.0, 1.0, DEER), (REINDEER_WATCHING, 24.0, 23.0, 2.6, 1.0, DEER),
+                (REINDEER_GRAZING, 27.0, 20.5, 4.6, 1.0, DEER), (GARLAND, 26.0, 0.0, 0.0, 1.0, AS_IS),
+            ] },
+        ],
+    ]
+};

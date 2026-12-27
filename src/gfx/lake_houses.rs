@@ -217,7 +217,6 @@ pub fn farmhouse() -> Mesh {
     m.pot(Side::Front, -0.95, dz);
     m.pot(Side::Front, 3.75, dz);
     m.lamp(Side::Front, -0.8, 2.1, dz);
-    m.bicycle(Side::Front, -3.75, dz + 0.05);
     m.front_garden(len, hz, 6.0, 0.0);
     m.garden_table(4.6, hz + 3.6);
     m.chimney(2.6, -1.4, 6.0, 9.4);

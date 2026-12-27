@@ -5,7 +5,7 @@
 
 use super::super::terrain::{self as t, RouteGeo};
 use super::survey::Place;
-use super::ways_table::{Net, NETS};
+use super::ways_table::{Character, Lie, Net, NETS, OWN};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -43,6 +43,9 @@ pub struct Village {
     /// Where a trader's wagon stands, facing the way its counter does, on
     /// 8 m by 6 m kept clear.
     pub shop: Stand,
+    /// What it is known by, across the square from its great house.
+    #[serde(default)]
+    pub heart: Place,
 }
 
 /// A signpost: its fingers' headings and words.
@@ -94,6 +97,8 @@ const STREET: f64 = 56.0;
 const DEEP: f64 = 27.0;
 /// Across a square, from its middle: along the street, and away from it.
 const SQUARE: [f64; 2] = [14.0, 13.5];
+/// Across the ground about a village's heart, from its middle.
+const HEART: f64 = 4.4;
 /// How far from a lane it is known of, and across the grid's cells.
 const KNOWN: f64 = 18.0;
 const CELL: f64 = 16.0;
@@ -128,6 +133,9 @@ pub struct Ways {
     /// The villages' lamps and signs: east and north.
     pub lamps: Vec<[f64; 2]>,
     signs: Vec<Sign>,
+    /// Lit doorways, and the trodden ground about each village's heart.
+    doors: Vec<[f64; 2]>,
+    hearts: Vec<[f64; 2]>,
     yards: Vec<Yard>,
     grid: HashMap<(i32, i32), Vec<(u32, u32)>>,
 }
@@ -151,6 +159,10 @@ impl Ways {
         let mut w = Ways {
             lamps: plan.lamps.clone(),
             signs: plan.signs.clone(),
+            doors: (plan.villages.iter().flat_map(|v| &v.doors))
+                .map(|d| [d.at[0], d.at[2]])
+                .collect(),
+            hearts: (plan.villages.iter().map(|v| [v.heart[0], v.heart[2]])).collect(),
             yards: plan
                 .villages
                 .iter()
@@ -266,6 +278,9 @@ impl Ways {
             // (About right near its edge, which is all that is asked.)
             let r = (a / SQUARE[0]).hypot(b / SQUARE[1]);
             out = out.min((r - 1.0) * 13.7);
+        }
+        for h in &self.hearts {
+            out = out.min((x - h[0]).hypot(z - h[1]) - HEART);
         }
         out
     }
@@ -633,11 +648,14 @@ fn village(geo: &RouteGeo, land: usize, k: usize, name: &str, st: &Style, out: &
         let s = geo.sample(x, z);
         !s.water && s.dist > reach + 7.5
     };
+    let own = &OWN[land][k];
+    // The ground each house covers, for what is set out about them: its
+    // middle, which way it faces, and its half width and depth.
+    let mut built: Vec<([f64; 2], f64, [f64; 2])> = Vec::new();
     let mut house = |v: &mut Village,
                      i: usize,
                      (kind, reach, half): (usize, f64, f64),
-                     a: f64,
-                     b: f64,
+                     [a, b, turn]: [f64; 3],
                      size: f64| {
         let side = b.signum();
         if !room(a, b, reach) {
@@ -651,19 +669,26 @@ fn village(geo: &RouteGeo, land: usize, k: usize, name: &str, st: &Style, out: &
         };
         let paint = roof(land, kind, st, i * 5 + k + land);
         let shade = 0.92 + 0.16 * chance(seed, i as u64, 4) as f32;
+        let faces = inward(side) + turn;
         out.sets.push(Set {
             kind,
             x,
             z,
             level: Some(y.h(x, z)),
-            rot: turned(inward(side) + skew),
+            rot: turned(faces + skew),
             scale: (size, size),
             tint: paint.map(|c| c * shade),
             reach: reach * size,
         });
+        built.push(([x, z], faces, [reach * size, half * size]));
         if ![t::TORII, t::PAGODA].contains(&kind) {
-            v.doors
-                .push(stand(a, b - side * (half * size + 1.9), inward(-side)));
+            let (s, c) = faces.sin_cos();
+            let off = half * size + 1.9;
+            let (x, z) = (x + off * s, z + off * c);
+            v.doors.push(Stand {
+                at: [x, y.h(x, z), z],
+                heading: wrap(faces + PI),
+            });
         }
     };
     // The square's own house or hall, on whichever side has room.
@@ -674,7 +699,7 @@ fn village(geo: &RouteGeo, land: usize, k: usize, name: &str, st: &Style, out: &
     } else {
         -back
     };
-    house(&mut v, 0, great, 0.0, far, 1.0);
+    house(&mut v, 0, great, [0.0, far, 0.0], 1.0);
     // Houses down the street, the first two pairs by the square.
     let gap = if land == 4 { 20.0 } else { 16.0 };
     let mut i = 1;
@@ -689,20 +714,24 @@ fn village(geo: &RouteGeo, land: usize, k: usize, name: &str, st: &Style, out: &
             if !empty {
                 let jitter = 1.6 * (chance(seed, i as u64, 1) - 0.5);
                 let set = 7.2 + what.2 + 1.5 * chance(seed, i as u64, 2);
-                house(
-                    &mut v,
-                    i,
-                    what,
-                    s * a + jitter,
-                    b * set,
-                    0.96 + 0.08 * chance(seed, i as u64, 5),
-                );
+                // How far out, how far back, and turned how far towards the
+                // square.
+                let (a, back, turn) = match (own.lie, row) {
+                    (Lie::Green, 0) => (a + 0.5, set + 3.4, 0.5),
+                    (Lie::Green, _) => (a + 2.5, set, 0.16),
+                    (Lie::Yards, 1) => (a + 5.5, 7.4 + what.1, FRAC_PI_2),
+                    _ => (a, set, 0.0),
+                };
+                let size = 0.96 + 0.08 * chance(seed, i as u64, 5);
+                let at = [s * a + jitter, b * back, -b * s * turn];
+                house(&mut v, i, what, at, size);
             }
             i += 1;
         }
     }
 
     // What stands about the square and the street.
+    let from = out.sets.len();
     let mut thing = |kind: usize, a: f64, b: f64, heading: f64, size: f64, reach: f64| {
         let (x, z) = y.world(a, b);
         out.sets.push(Set {
@@ -724,7 +753,7 @@ fn village(geo: &RouteGeo, land: usize, k: usize, name: &str, st: &Style, out: &
     thing(t::CRATES, 29.0, 6.3, h + 2.1, 0.9, 1.0);
     thing(t::CART, -29.0, 6.6, h + 0.25, 1.0, 1.9);
     if land == 3 {
-        thing(t::STALL, 5.5, -11.5, inward(1.0), 1.0, 2.0);
+        thing(t::STALL, 9.0, -12.0, inward(1.0), 1.0, 2.0);
         thing(t::ORANGE_TREE, -11.0, 11.5, h, 1.0, 1.5);
     }
     let lamp = |a: f64, b: f64, out: &mut Laid| {
@@ -765,7 +794,169 @@ fn village(geo: &RouteGeo, land: usize, k: usize, name: &str, st: &Style, out: &
         tint: tree_tint(land, kind, chance(seed, 9, 8)),
         reach: 1.5,
     });
+    v.heart = about(geo, land, &y, &v, st, own, far, &built, from, out).unwrap_or(v.at);
     out.villages.push(v);
+}
+
+/// How far each of the villages' own things reaches along the ground.
+fn girth(kind: usize) -> f64 {
+    match kind {
+        t::HOPS => 4.6,
+        t::GARDEN | t::NETS | t::SALT => 3.6,
+        t::HEARTH | t::TREE_SEAT | t::WASHING | t::OAST_HOUSE | t::HAY_HUT => 3.2,
+        t::WINDMILL => 4.5,
+        t::SHEEP | t::HIVES | t::RUNE_STONE | t::BAMBOO | t::TEA => 1.2,
+        t::CAIRN | t::RUSHES | t::OLIVE | t::LARCH | t::PALM => 1.6,
+        _ => 2.4,
+    }
+}
+
+/// What a village has of its own (`OWN`), wherever there is room for it.
+/// Its houses are `built`; what stands about its square starts at `from`.
+#[allow(clippy::too_many_arguments)]
+fn about(
+    geo: &RouteGeo,
+    land: usize,
+    y: &Yard,
+    v: &Village,
+    st: &Style,
+    own: &Character,
+    great: f64,
+    built: &[([f64; 2], f64, [f64; 2])],
+    from: usize,
+    out: &mut Laid,
+) -> Option<Place> {
+    let free = |out: &Laid, x: f64, z: f64, r: f64| {
+        let s = geo.sample(x, z);
+        let apart = |p: Place, by: f64| (p[0] - x).hypot(p[2] - z) > r + by;
+        !s.water
+            && s.dist > r + 6.5
+            && out
+                .ways
+                .near(x, z)
+                .is_none_or(|n| n.dist > n.half + r + 0.6)
+            && v.stands.iter().all(|s| apart(s.at, 1.3))
+            && v.doors.iter().all(|s| apart(s.at, 0.9))
+            && apart(v.shop.at, 4.6)
+            && out.sets[from..].iter().all(|s| {
+                let tree = t::is(s.kind, t::Group::Tree);
+                apart([s.x, 0.0, s.z], if tree { 1.0 } else { s.reach + 0.3 })
+            })
+            && out.signs.iter().all(|s| apart(s.at, 1.0))
+            && built.iter().all(|(at, faces, half)| {
+                let (s, c) = faces.sin_cos();
+                let (dx, dz) = (x - at[0], z - at[1]);
+                let side = ((dx * c - dz * s).abs() - half[0]).max(0.0);
+                let deep = ((dx * s + dz * c).abs() - half[1]).max(0.0);
+                side.hypot(deep) > r + 0.4
+            })
+    };
+    let mut stand = |kind: usize, [a, b]: [f64; 2], turn: f64, size: f64, tint: [f32; 3]| {
+        let tree = t::is(kind, t::Group::Tree) || t::is(kind, t::Group::Bush);
+        let strung = matches!(kind, t::GARLAND | t::PAPER_GARLAND);
+        let r = girth(kind) * if tree { 1.0 } else { size };
+        let at = [
+            [0.0, 0.0],
+            [3.0, 0.0],
+            [-3.0, 0.0],
+            [0.0, 2.5],
+            [0.0, -2.5],
+            [6.0, 0.0],
+            [-6.0, 0.0],
+            [6.0, 2.5],
+            [-6.0, 2.5],
+            [9.0, 0.0],
+            [-9.0, 0.0],
+        ]
+        .into_iter()
+        .map(|by| {
+            // (Away from the street, not towards it.)
+            y.world(a + by[0], b + by[1] * b.signum())
+        })
+        .find(|p| strung || free(out, p.0, p.1, r));
+        let (x, z) = at?;
+        let faces = if strung {
+            out.ways.lamps.push([x, z]);
+            y.heading
+        } else {
+            y.heading - b.signum() * FRAC_PI_2 + turn
+        };
+        let c = |n: u64| {
+            chance(
+                land as u64,
+                (x * 10.0) as i64 as u64,
+                (z * 10.0) as i64 as u64 + n,
+            )
+        };
+        let built = matches!(kind, t::OAST_HOUSE | t::WINDMILL | t::HAY_HUT | t::BELFRY);
+        out.sets.push(Set {
+            kind,
+            x,
+            z,
+            level: built.then(|| y.h(x, z)),
+            rot: if tree { c(1) * 6.0 } else { turned(faces) },
+            scale: match st.avenue.iter().chain([&st.tree]).find(|t| t.0 == kind) {
+                _ if !tree => (size, size),
+                Some(t) => (size * t.2, size),
+                None => (size * spread(kind), size),
+            },
+            tint: if tree {
+                tree_tint(land, kind, c(2))
+            } else if kind == t::OAST_HOUSE {
+                roof(land, kind, st, 1)
+            } else {
+                tint
+            },
+            reach: r,
+        });
+        Some([x, z])
+    };
+    // Across from the great house, or as near as there is room.
+    let side = -great.signum();
+    let (kind, size) = own.heart;
+    let tint = if kind == t::BOAT_UP {
+        [0.36, 0.06, 0.04]
+    } else {
+        [0.05, 0.085, 0.22]
+    };
+    let at = [
+        [0.5, 16.8 * side],
+        [1.5, -13.0 * side],
+        [18.0, 15.0 * side],
+        [-18.0, 15.0 * side],
+    ]
+    .into_iter()
+    .find_map(|at| stand(kind, at, 0.0, size, tint));
+    for &(kind, a, b, turn, size, tint) in own.about {
+        stand(kind, [a, b], turn, size, tint);
+    }
+    let [x, z] = at?;
+    out.ways.lamps.push([x, z]);
+    if kind == t::TREE_SEAT {
+        let (kind, tall, wide) = st.tree;
+        let tall = tall * 1.35;
+        out.sets.push(Set {
+            kind,
+            x,
+            z,
+            level: None,
+            rot: 1.0,
+            scale: (tall * wide, tall),
+            tint: tree_tint(land, kind, 0.5),
+            reach: 1.0,
+        });
+    }
+    Some([x, y.h(x, z), z])
+}
+
+/// How wide a tree is for its height, where the land's style does not say.
+fn spread(kind: usize) -> f64 {
+    match kind {
+        t::WILLOW => 1.1,
+        t::PALM => 0.75,
+        t::BAMBOO => 0.45,
+        _ => 1.0,
+    }
 }
 
 /// What a house is roofed with (on the coast, how it is painted): thatch,
@@ -944,12 +1135,13 @@ impl Ways {
                 px[1] = px[1].max(((1.0 - smooth(0.0, 9.0, y.outside(x, z))) * 255.0) as u8);
             });
         }
-        for [x, z] in &self.lamps {
-            let r = 11.0;
+        let lamps = self.lamps.iter().map(|p| (p, 11.0, 255.0));
+        let doors = self.doors.iter().map(|p| (p, 7.5, 110.0));
+        for ([x, z], r, most) in lamps.chain(doors) {
             put(x - r, z - r, x + r, z + r, &|px, pz, out| {
                 let d = (px - x).hypot(pz - z);
                 let light = (1.0 - (d / r).powi(2)).max(0.0).powi(2) / (1.0 + d * d * 0.05);
-                out[2] = out[2].saturating_add((light * 255.0) as u8);
+                out[2] = out[2].saturating_add((light * most) as u8);
             });
         }
         out

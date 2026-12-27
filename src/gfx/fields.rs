@@ -1,6 +1,6 @@
 //! What farmers leave in the fields, in metres: dry-stone walls along them
 //! and round bales of hay. Both take their instance's tint (a wall's stone,
-//! a bale's straw or wrapping).
+//! a haycock's hay or straw).
 
 use super::math::*;
 use super::mesh::{rnd, tinted, Mesh};
@@ -396,90 +396,66 @@ pub fn stone_wall_far() -> Mesh {
 const SIDE_TONE: f32 = 0.63;
 const TOP_TONE: f32 = 0.85;
 
-/// A round bale of hay or straw lying on its side, its axis along x: about
-/// 1.5 m across and 1.2 m wide, sagging flat where it rests, with rounded
-/// shoulders, the twine's lines around it and the rolled-up spiral showing
-/// on its ends.
-pub fn hay_bale() -> Mesh {
+/// A haycock, raked up to dry about a pole: 1.5 m tall and nearly 2 m
+/// across, lying in shocks that hang outwards, loose at its foot.
+pub fn haycock() -> Mesh {
     let mut m = Mesh::default();
-    let r = 0.76;
-    let w = 0.6;
-    let segs = 22;
-    let centre = r - 0.05;
-    // Where a point of the bale at angle `a` (0 = up) and radius `rr` lies,
-    // flattened where it rests on the ground.
-    let at = |x: f32, a: f32, rr: f32| -> V3 {
-        let y = centre + a.cos() * rr;
-        [x, y.max(0.02 + 0.04 * (y - 0.02).max(0.0)), a.sin() * rr]
-    };
-    // Around the side: rings across its width, rounded at the shoulders.
+    const N: usize = 15;
     let rings = [
-        (-w, 0.9),
-        (-w + 0.05, 0.975),
-        (-w + 0.16, 1.0),
-        (0.0, 1.01),
-        (w - 0.16, 1.0),
-        (w - 0.05, 0.975),
-        (w, 0.9),
+        (0.0f32, 0.98f32),
+        (0.3, 0.94),
+        (0.62, 0.8),
+        (0.95, 0.58),
+        (1.25, 0.31),
+        (1.48, 0.07),
     ];
-    let side = |i: usize, j: usize| -> (V3, V3, V3) {
-        let (x, k) = rings[i];
-        let a = j as f32 / segs as f32 * std::f32::consts::TAU;
-        let p = at(x, a, r * k);
-        let slope = if i == 0 {
-            -0.7
-        } else if i + 1 == rings.len() {
-            0.7
-        } else {
-            (rings[i + 1].1 - rings[i - 1].1) / (rings[i + 1].0 - rings[i - 1].0) * -2.0
-        };
-        let n = norm([slope * 0.6, a.cos(), a.sin()]);
-        // Straw in streaks around it; the twine as darker lines.
-        let streak = 0.88 + 0.24 * rnd(5, j as u32 % segs as u32, i as u32 / 2);
-        let twine = if i == 2 || i == 4 { 0.86 } else { 1.0 };
-        (p, n, tinted(scale([1.0, 1.0, 1.0], streak * twine)))
+    let at = |i: usize, j: usize| -> V3 {
+        let (y, r) = rings[i];
+        let a = (j % N) as f32 / N as f32 * std::f32::consts::TAU;
+        let r = r * (0.9 + 0.2 * rnd(5, (j % N) as u32, i as u32));
+        [
+            r * a.cos(),
+            y - 0.05 * rnd(8, (j % N) as u32, i as u32),
+            r * a.sin(),
+        ]
+    };
+    let hay = |i: usize, j: usize| {
+        let k = 0.74 + 0.34 * rnd(3, (j % N) as u32, i as u32) + 0.05 * i as f32;
+        tinted([k; 3])
     };
     for i in 0..rings.len() - 1 {
-        for j in 0..segs {
-            let q = [
-                side(i, j),
-                side(i + 1, j),
-                side(i + 1, j + 1),
-                side(i, j + 1),
-            ];
-            for k in [0, 2, 1, 0, 3, 2] {
-                m.push(q[k].0, q[k].1, q[k].2);
-            }
+        for j in 0..N {
+            m.quad(
+                at(i, j + 1),
+                at(i, j),
+                at(i + 1, j),
+                at(i + 1, j + 1),
+                hay(i, j),
+            );
         }
     }
-    // The ends: the roll's spiral, from the rim in to the middle.
-    let radii = [0.9, 0.7, 0.5, 0.28, 0.0];
-    for s in [-1.0f32, 1.0] {
-        let x = s * w;
-        let end = |i: usize, j: usize| -> (V3, V3, V3) {
-            let a = j as f32 / segs as f32 * std::f32::consts::TAU;
-            let rr = r * radii[i];
-            // A little domed, and darker in the spiral's grooves.
-            let p = at(x + s * 0.03 * (1.0 - radii[i] / 0.9), a, rr);
-            let turn = (radii[i] * 14.0 + a).sin();
-            let shade = 0.8 + 0.12 * turn + 0.06 * rnd(9, j as u32, i as u32);
-            let n = norm([s, a.cos() * 0.2 * radii[i], a.sin() * 0.2 * radii[i]]);
-            (p, n, tinted(scale([1.0, 1.0, 1.0], shade)))
-        };
-        for i in 0..radii.len() - 1 {
-            for j in 0..segs {
-                let q = [end(i, j), end(i + 1, j), end(i + 1, j + 1), end(i, j + 1)];
-                let order = if s > 0.0 {
-                    [0, 1, 2, 0, 2, 3]
-                } else {
-                    [0, 2, 1, 0, 3, 2]
-                };
-                for k in order {
-                    m.push(q[k].0, q[k].1, q[k].2);
-                }
-            }
-        }
+    // Wisps, hanging and blown loose.
+    for k in 0..44u32 {
+        let (u, v) = (rnd(11, k, 1), rnd(11, k, 2));
+        let (i, j) = ((v * 4.0) as usize, (u * N as f32) as usize);
+        let p = at(i, j);
+        let out = norm([p[0], 0.0, p[2]]);
+        let side = [-out[2], 0.0, out[0]];
+        let l = 0.2 + 0.2 * rnd(11, k, 3);
+        let to = add(p, add(scale(out, 0.55 * l), [0.0, -0.75 * l, 0.0]));
+        let w = scale(side, 0.035);
+        let c = tinted([0.8 + 0.4 * rnd(11, k, 4); 3]);
+        m.tri(add(p, w), sub(p, w), to, c);
+        m.tri(sub(p, w), add(p, w), to, c);
     }
+    m.tube(
+        [0.0, 1.3, 0.0],
+        [0.05, 1.85, 0.02],
+        0.03,
+        0.022,
+        5,
+        [0.2, 0.15, 0.1],
+    );
     m
 }
 
@@ -618,12 +594,12 @@ mod tests {
     }
 
     #[test]
-    fn bales_rest_on_the_ground() {
-        let m = hay_bale();
+    fn haycocks_rest_on_the_ground() {
+        let m = haycock();
         assert!(m.v.iter().all(|v| v.is_finite()));
         let (lo, hi) = bounds(&m);
-        assert!(lo[1] >= 0.0 && lo[1] < 0.05, "{}", lo[1]);
-        assert!((1.4..1.6).contains(&hi[1]), "{}", hi[1]);
+        assert!(lo[1] > -0.06 && lo[1] < 0.05, "{}", lo[1]);
+        assert!((1.7..2.0).contains(&hi[1]), "{}", hi[1]);
         assert!(m.vertex_count() / 3 <= 700);
     }
 }

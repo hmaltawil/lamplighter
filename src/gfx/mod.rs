@@ -3973,7 +3973,7 @@ fn programs(world: World) -> Vec<Source> {
         "object",
         &[object_vs],
         &[
-            its, hf, object_nt, &spray, NOISE, LIGHT, snow, FOLIAGE, leaves, OBJECT_FS,
+            its, hf, object_nt, &spray, NOISE, LIGHT, snow, WAYS, FOLIAGE, leaves, OBJECT_FS,
         ],
         OBJECT,
     );
@@ -3981,8 +3981,8 @@ fn programs(world: World) -> Vec<Source> {
         "object_fade",
         &[LOD_FADE, object_vs],
         &[
-            its, hf, LOD_FADE, object_nt, &spray, NOISE, LIGHT, snow, FOLIAGE, leaves, LOD_FS,
-            OBJECT_FS,
+            its, hf, LOD_FADE, object_nt, &spray, NOISE, LIGHT, snow, WAYS, FOLIAGE, leaves,
+            LOD_FS, OBJECT_FS,
         ],
         FADE,
     );

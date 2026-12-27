@@ -6,27 +6,27 @@ use super::super::mesh::{Mesh, MAT_FABRIC, MAT_GLOSS, MAT_LAMP, MAT_MATT, MAT_RU
 use super::math::*;
 use std::f32::consts::TAU;
 
-const WOOD: V3 = [0.24, 0.15, 0.08];
-const GREY_WOOD: V3 = [0.2, 0.165, 0.125];
-const STONE: V3 = [0.3, 0.285, 0.26];
-const IRON: V3 = [0.045, 0.043, 0.042];
+pub const WOOD: V3 = [0.24, 0.15, 0.08];
+pub const GREY_WOOD: V3 = [0.2, 0.165, 0.125];
+pub const STONE: V3 = [0.3, 0.285, 0.26];
+pub const IRON: V3 = [0.045, 0.043, 0.042];
 const BRASS: V3 = [0.46, 0.27, 0.07];
-const GLOW: V3 = [1.0, 0.56, 0.19];
-const UPRIGHT: [V3; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
-const UP: V3 = [0.0, 1.0, 0.0];
+pub const GLOW: V3 = [1.0, 0.56, 0.19];
+pub const UPRIGHT: [V3; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+pub const UP: V3 = [0.0, 1.0, 0.0];
 
 /// A shade a little its own.
-fn shade(c: V3, k: usize) -> V3 {
+pub fn shade(c: V3, k: usize) -> V3 {
     scale(c, 0.84 + 0.32 * ((k * 37 + 11) % 17) as f32 / 16.0)
 }
 
 /// Square timber from `a` to `b`, `w` across.
-fn beam(m: &mut Mesh, a: V3, b: V3, w: f32, c: V3) {
+pub fn beam(m: &mut Mesh, a: V3, b: V3, w: f32, c: V3) {
     m.tube(a, b, w * 0.7, w * 0.7, 4, c);
 }
 
 /// A lantern hanging from `p`: brass above and below, light between.
-fn lantern(m: &mut Mesh, p: V3, s: f32) {
+pub fn lantern(m: &mut Mesh, p: V3, s: f32) {
     let at = |y: f32| [p[0], p[1] - y * s, p[2]];
     m.mat = MAT_GLOSS;
     m.tube(p, at(0.09), 0.008 * s, 0.008 * s, 4, IRON);
