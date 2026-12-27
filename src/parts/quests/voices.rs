@@ -53,7 +53,7 @@ pub const WRITTEN: &[Written] = &[
     Written {
         quest: "main.coast",
         step: 2,
-        place: "On the last lamp post, in chalk",
+        place: "On the lighthouse rail, in chalk",
         text: "I told the apprentice a week. It has been five. I should have woken them. It is a poor sort of kindness that leaves someone out.",
     },
     Written {
@@ -511,6 +511,7 @@ const PASSING: &[(Who, When, &str)] = &[
     (Joss, Done("side.crates"), "I read the clock's label again. It says \u{201c}not a clock\u{201d}. I have moved my chair."),
     (Brannoch, Done("side.agatha"), "She stood next to me this morning. Not near. Next to."),
     (Brannoch, Said("agatha", 1), "Every time the wind takes that bell of hers, I think: there is the hole in the Great Lantern, going about eating grass."),
+    (Lio, Done("side.home"), "Dad's back. He'd only stopped where he was. He says he heard it every night, and it's very annoying, and don't ever stop."),
     (Lio, Done("side.wings"), "I've made a new one. It's got two hundred corners. You can't have it yet."),
     (Lio, Done("main.pass"), "She did chalk on the trough about me. The old lamplighter. I wasn't even scared. I was just next to her."),
     (Lio, Done("main.north"), "I told everyone at school that I know you. Do I? I said I did."),
