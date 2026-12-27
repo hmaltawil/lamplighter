@@ -10,6 +10,7 @@ use serde_json::Value;
 
 pub mod dares;
 mod finds;
+mod horse;
 pub mod quests;
 mod shops;
 
@@ -20,6 +21,7 @@ pub fn all() -> Vec<Box<dyn Part>> {
         Box::<shops::Shops>::default(),
         Box::<dares::Dares>::default(),
         Box::<finds::Finds>::default(),
+        Box::<horse::Horse>::default(),
     ]
 }
 

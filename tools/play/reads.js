@@ -70,7 +70,7 @@ const against = async ([words, shot]) => {
   const g = await start("land=5", phone ? [390, 844] : [1280, 720], { page: phone ? { hasTouch: true, isMobile: true } : {}, kept: { land: 5, told: {}, lands: { 0: { lit: Array(6).fill(true) }, 5: { lit: [true, true, true, true, true, false], notes: [true, true, false, false, false] } }, pack: { glims: 900, renown: 700, open: Array(6).fill(true), bag: Object.fromEntries(goods.map((id, i) => [id, 1 + i % 4])) } } }), P = g.page;
   let bad = 0; const said = new Set();
   const tell = (n, all) => { for (const l of all) { const k = l.replace(/[\d.]+/g, "N"); if (!said.has(k)) { said.add(k); bad++; console.log(n.padEnd(9), l); } } };
-  const page = async n => { await P.waitForTimeout(250); tell(n, await P.evaluate(look)); };
+  const page = async n => { await P.evaluate(() => document.body.classList.contains("leafing") && stage.frame(0, Array(9).fill(0))); await P.waitForTimeout(250); tell(n, await P.evaluate(look)); };
   const over = async n => {
     await P.evaluate(() => { for (let i = 0; i < 3; i++) stage.frame(.01, Array(9).fill(0)); stage.write(stage.told); });
     const words = await P.evaluate(outline), hide = await P.addStyleTag({ content: "#hud * { color: #0000 !important; animation: none !important; }" });
@@ -85,9 +85,9 @@ const against = async ([words, shot]) => {
   await P.waitForTimeout(1300); await page("play"); await over("play");
   await P.evaluate(() => { stage.say("The keeper is home, and the kettle is on."); stage.banner("A beacon burns", "Five of six"); });
   await P.waitForTimeout(1200); await page("said"); await over("said");
-  for (const leaf of ["map", "travel", "errands", "bag", "wardrobe", "finds", "dares", "notes", "menu", "stall"]) {
+  for (const leaf of ["map", "travel", "errands", "bag", "gear", "wardrobe", "finds", "dares", "notes", "menu", "stall"]) {
     if (leaf === "stall") await P.evaluate(async () => {
-      const S = stage, m = S.told.marks.find(m => m.kind === "trader"), [x, z] = m.at.length > 2 ? [m.at[0], m.at[2]] : m.at; S.shut(); S.play.blind(true);
+      const S = stage, m = S.told.marks.find(m => m.kind === "trader"), [x, z] = m.at.length > 2 ? [m.at[0], m.at[2]] : m.at; S.shut(); S.write(S.told); S.play.blind(true);
       for (let n = 0; n < 2; n++) { S.play.put(x + 1.2, z); for (let i = 0, k = 0; i < 300 && k < 8; i++) { if (S.frame(.004, Array(9).fill(0)).ready) k++; await new Promise(r => setTimeout(r, 8)); } }
       for (const e of [...Array(12).fill(0), 1, 0]) { const w = Array(9).fill(0); w[6] = e; for (const h of S.frame(.05, w).events) S.happened(h); await new Promise(r => setTimeout(r, 60)); }
       if (!document.querySelector(".leaf.on#stall")) console.log("at the trader:", S.told.prompt, JSON.stringify(m), S.told.at.map(Math.round).join());

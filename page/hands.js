@@ -275,7 +275,7 @@ const makeHands = game => {
     }
     const from = $("sheet").contains(now) ? now.getBoundingClientRect() : null, leaf = leafNow(), all = things();
     if (!from) { (all.find(e => leaf.contains(e)) || all[0])?.focus(); return true; }
-    let best = null, least = 1e9;
+    let best = null, least = 1e9, leap = 0;
     for (const e of all) {
       if (e === now) continue;
       const r = e.getBoundingClientRect();
@@ -285,11 +285,11 @@ const makeHands = game => {
       const aside = along ? gap(from.top, from.bottom, r.top, r.bottom) : gap(from.left, from.right, r.left, r.right);
       if (ahead < -4 || along && aside > 0) continue;
       const mid = along ? 0 : Math.abs(r.left - from.left) / 50, far = Math.max(0, ahead) + 3 * aside + mid;
-      if (far < least) { least = far; best = e; }
+      if (far < least) { least = far; best = e; leap = ahead; }
     }
     const room = way === "down" ? leaf.scrollHeight - leaf.clientHeight - leaf.scrollTop : way === "up" ? leaf.scrollTop : 0;
-    // (Rather slide the page than leap over what there is to read.)
-    if (room > 4 && (!best || least > leaf.clientHeight * 0.7 || !leaf.contains(best))) { leaf.scrollTop += dir[1] * 110; return true; }
+    // (Rather slide the page than leap over what there is to read, once in it.)
+    if (room > 4 && leaf.contains(now) && (!best || leap > leaf.clientHeight * 0.7 || !leaf.contains(best))) { leaf.scrollTop += dir[1] * 110; return true; }
     if (best) { best.focus({ preventScroll: true }); if (leaf.contains(best)) best.scrollIntoView({ block: "nearest" }); }
     return true;
   }

@@ -156,13 +156,14 @@ body:not(.leafing).lefty.fingers #got { right: calc(var(--r) + 150px); }
 #close { margin-left: auto; color: #8c340c; }
 .paper :focus-visible { outline-color: var(--ember); outline-offset: -3px; }
 .paper :is(.do, .key, select, textarea, input):focus-visible { outline-offset: 2px; }
+.paper .tabs button:focus-visible { outline-offset: 3px; }
 .leaf { display: none; flex: 1; min-height: 0; overflow: auto; padding: 1.4rem; touch-action: pan-y; }
 .leaf.on { display: block; }
 .paper h2 { font-weight: 600; font-size: 1.45rem; line-height: 1.15; }
 .leaf > * + h2 { margin-top: 1.5rem; }
 .tabs { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
 .tabs button { min-width: 44px; padding: 0; border-bottom: 3px solid #0000; font-size: 1.08rem; min-height: 44px; }
-.tabs button:hover { border-color: #1c214540; }
+.tabs button:not([aria-pressed=true]):hover { border-color: #1c214540; }
 .tabs [aria-pressed=true] { border-color: var(--ember); }
 .leaf > .tabs { margin: -.7rem 0 1rem; }
 #within { flex: none; padding: .3rem 1.4rem 0; }
