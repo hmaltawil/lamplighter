@@ -36,7 +36,21 @@ Parts.add("quests", game => {
     ask({ choose: k });
     if (wasLocked) try { view.requestPointerLock?.()?.catch?.(() => {}); } catch {}
   };
-  const next = () => now?.choices.length ? choose(picked) : ask({ next: true });
+  // A press first brings up what is still below the edge, and goes on after that.
+  const below = () => !!now && talk.scrollTop + talk.clientHeight < talk.scrollHeight - 8;
+  function read_on() {
+    if (!below() || now.choices.length) return false;
+    talk.scrollBy({ top: talk.clientHeight * 0.75, behavior: game.still() ? "auto" : "smooth" });
+    return true;
+  }
+  game.hands.before(read_on);
+  const next = () => now?.choices.length ? choose(picked) : read_on() || ask({ next: true });
+  // What a press does, always in sight at the foot.
+  function foot() {
+    const t = now, what = below() ? "read on" : t.kind === "letter" ? (t.more ? "turn it over" : "take your lantern and go") : null;
+    game.lettered(more, t.choices.length ? "" : game.touching() ? `Tap${what ? ": " + what : " to go on"}` : `[E] ${what ?? (t.more || t.kind ? "Go on" : "Goodbye")}`);
+  }
+  talk.addEventListener("scroll", () => { if (now) foot(); });
   function speaking(t) {
     now = t;
     const key = t ? JSON.stringify(t) : "";
@@ -55,7 +69,7 @@ Parts.add("quests", game => {
       x.addEventListener("pointermove", () => { if (picked !== i) pick(i); });
       return x;
     }));
-    game.lettered(more, t.choices.length ? "" : t.kind === "letter" ? (game.touching() ? "Tap: " : "[E] ") + (t.more ? "turn it over" : "take your lantern and go") : game.touching() ? "Tap to go on" : t.more || t.kind ? "[E] Go on" : "[E] Goodbye");
+    foot();
     pick(0);
     if (fresh) wasLocked = false;
     // (Answers can be clicked, so the pointer is let go.)

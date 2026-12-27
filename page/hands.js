@@ -94,6 +94,7 @@ const makeHands = game => {
   function clear() { held.clear(); stick = [0, 0]; thumb = drag = null; running = going = false; knob.style.transform = ""; $("t-fast").classList.remove("held"); }
   // On foot and on the horse, run may be pressed once rather than held.
   const latches = () => set.latch && /foot|horse/.test(game.told()?.way);
+  let first = null, acting = false, taken = false;
   function press(id) {
     if (id === "on") { going = !going; if (going) game.tip("on", "You keep going by yourself. Back stops you, or the same again."); return; }
     if (id === "behind") return game.behind();
@@ -319,11 +320,14 @@ const makeHands = game => {
     const far = Math.max(1, Math.hypot(...go)), l = look;
     look = [0, 0];
     for (const k in taps) delete taps[k];
+    // (Something may want a press of this for itself first, all of it.)
+    if (act && !acting) taken = !!first?.();
+    acting = act; if (taken) act = false;
     return [go[0] / far, go[1] / far, l[0], l[1], jump, fast, act, ride, tool];
   }
 
   return {
     ACTS, page, keys, buttons, give, reset, key, button, named, lettered, ask, wish, tick, clear, release, lock, locked, fingers, shake, held, taps, move, turnTo,
-    of: code => byKey[code], get hand() { return hand; }, padded: () => !!pad, stop: () => { asking = null; },
+    before(f) { first = f; }, of: code => byKey[code], get hand() { return hand; }, padded: () => !!pad, stop: () => { asking = null; },
   };
 };
