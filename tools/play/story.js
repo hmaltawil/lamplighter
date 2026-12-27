@@ -35,7 +35,7 @@ const { start } = require("./lib");
         const ride = T().way === "horse";
         if (ride) { const e = wrap(dir(at) + (side > 0 ? (tries % 2 ? 1 : -1) * 1.4 : 0) - T().facing); w[0] = Math.max(-1, Math.min(1, e * 2)); w[1] = Math.abs(e) > 1.3 ? 0.3 : 1; }
         else { w[0] = Math.sin(v); w[1] = Math.cos(v); }
-        w[5] = T().way === "boat" || !ride || 1;
+        w[5] = B.slow ? 0 : 1;
         since += D; side -= D;
         if (since > 2) {
           if (was - dist(at) < 1.5) { tries++; side = 1 + tries * 0.4; w[4] = 1; if (ride && tries > 3) w[7] = 1; }
@@ -77,6 +77,27 @@ const { start } = require("./lib");
       }
       if (left()) (B.missed ||= []).push(`down at ${T().at.map(Math.round)}, ${left()} left, was for ring ${k} at ${Math.round(R[Math.min(k, R.length - 1)][1])} m, hill ${Math.round(S.plan.beacons[1][1])} m`);
     };
+    // Towards the bell last heard, by what is said of it.
+    const listen = async () => {
+      const h = T().hint, near = h.match(/A bell, ([a-z ]+), ([a-z, ]+)\./); if (!near) { await rest(1); return; }
+      const v = { "straight ahead": 0, "behind you": 2.8, "ahead, to the right": 0.8, "ahead, to the left": -0.8, "to your right": 1.7, "to your left": -1.7 }[near[2]];
+      const s = { "right beside you": 0.5, "close by": 1.4, "not far": 3 }[near[1]] || 5;
+      const from = [...T().at];
+      for (let i = 0; i < s / D; i++) { const w = N(); w[0] = Math.sin(v); w[1] = Math.cos(v); w[5] = 1; await step(w); }
+      // (Something stands in the way: a good way round it, now by one side
+      // and now by the other.)
+      if (dist(from) < s * 2.5) { const u = v + ((B.side = !B.side) ? 1.7 : -1.7) + B.n % 7 * 0.15; for (let i = 0; i < 110; i++) { const w = N(); w[0] = Math.sin(u); w[1] = Math.cos(u); w[4] = i % 30 === 0; w[5] = 1; await step(w); } }
+      // (Until it has rung again, from here.)
+      await rest(3.4);
+    };
+    // Flash back what a boat flashed. (The first time it is not said in words.)
+    const signal = async () => {
+      const says = T().hint.match(/Now you, the same: ([a-z, ]+)\./);
+      const hold = async s => { for (let i = 0; i < s / D; i++) { const w = N(); w[8] = 1; await step(w); } await rest(0.35); };
+      if (says) for (const k of says[1].split(", ")) await hold(k === "long" ? 0.8 : 0.2);
+      else if (/Now you/.test(T().hint)) { await hold(0.2); await rest(3); }
+      else await rest(0.3);
+    };
     B.visit = 0;
     // One thing at a time, as the goal has it.
     B.turn = async () => {
@@ -88,9 +109,13 @@ const { start } = require("./lib");
       if (/^Travel to|^The land is lit|^Call out the dark/.test(title) || /^Raise/.test(title) && !m) return title;
       if (/^Glide through the rings/.test(title)) { await rings(); return "flew, " + T().hint; }
       if (t.way === "glide") { await land(); return "came down"; }
+      if (/^Answer the boats/.test(title) && !m) { await signal(); return "flashed: " + t.hint; }
+      if (/^Listen for/.test(title) && !m) { await listen(); return "listened: " + t.hint; }
       if (!m) { await rest(1); return "nowhere to go: " + t.hint; }
       const own = !/Write down|Trade|Ride|Open|oil|old lamp|Begin|trial/i.test(p);
       if (p.startsWith("[E]") && own && m.away < 30) { await press(6); return "pressed " + p.slice(0, 40); }
+      // (What is walked with is not to be run from.)
+      if (/^Walk (with|Lio)/.test(title) && m.away < 60) { B.slow = true; const left = await walk(m.at, 1.2, 3, true); B.slow = false; await rest(0.4); return `walked, ${left} m`; }
       const far = m.away > 25, left = await walk(m.at, far ? 12 : 1.2, far ? 60 : 9, true);
       return `${m.kind} ${left} m as ${T().way}`;
     };
@@ -113,6 +138,7 @@ const { start } = require("./lib");
     if (s.title !== title || news.some(e => /quests|lit/.test(e))) { if (title) say(`  ${String(s.t - since).padStart(4)} s  ${title}`, news.length ? "| " + [...new Set(news)].join(" ") : ""); since = s.t; title = s.title; same = 0; }
     else if (news.length) say("        ", [...new Set(news)].join(" "));
     if (process.env.LOUD) say("   ..", did, JSON.stringify({ ...s, ev: undefined, missed: undefined }));
+    if (/^(flashed|listened|walked)/.test(did)) same -= 0.8; // (These take many small turns.)
     if (++same > 45 || s.t - since > 700) {
       stuck++; say(`  STUCK at "${s.title}" after ${s.t - since} s: ${did}; ${JSON.stringify({ ...s, ev: undefined, missed: undefined })}`);
       await P.evaluate(async () => { const m = bot.goal(); if (m) { stage.play.put(m.at[0] + 1, m.at[1]); for (let i = 0; i < 40; i++) await bot.step(); } });

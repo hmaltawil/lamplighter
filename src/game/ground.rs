@@ -133,9 +133,12 @@ impl Game {
         let mut hit = false;
         for _ in 0..n {
             let p = at;
-            // Someone already inside something may leave it.
-            let stuck = self.solids.stop(p, girth, tall);
-            let free = |q: [f64; 3]| stuck || !self.solids.stop(q, girth, tall);
+            // Someone already caught in something may leave it, but not go on
+            // through it: as much of them as is clear of it now stays clear.
+            let clear = [girth, 0.5 * girth, 0.0]
+                .into_iter()
+                .find(|g| !self.solids.stop(p, *g, tall));
+            let free = |q: [f64; 3]| clear.is_none_or(|g| !self.solids.stop(q, g, tall));
             let to = [p[0] + step[0], p[1], p[2] + step[1]];
             if free(to) {
                 at = to;

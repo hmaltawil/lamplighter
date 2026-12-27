@@ -83,6 +83,13 @@ fn skin(
     at: impl Fn(usize, usize) -> V3,
     col: impl Fn(usize) -> V3,
 ) {
+    // (Each point is asked for a dozen times over, and is slow to work out.)
+    let table = |f: &dyn Fn(usize, usize) -> V3| -> Vec<V3> {
+        let row = |k: usize| (0..n).map(move |i| f(i, k));
+        (0..=rows).flat_map(row).collect()
+    };
+    let points = table(&at);
+    let at = |i: usize, k: usize| points[k * n + i];
     let normal = |i: usize, k: usize| {
         let across = sub(at((i + 1) % n, k), at((i + n - 1) % n, k));
         let down = sub(at(i, (k + 1).min(rows)), at(i, k.max(1) - 1));
@@ -96,6 +103,8 @@ fn skin(
     } else {
         -1.0
     };
+    let normals = table(&normal);
+    let normal = |i: usize, k: usize| normals[k * n + i];
     for i in 0..n {
         let j = (i + 1) % n;
         for k in 0..rows {
@@ -244,6 +253,8 @@ pub fn dress(m: &mut Mesh, j: &Joints, d: &Dress, own: &Own, held: Held, time: f
                 add(scale(right, x * half), scale(fwd, out)),
             )
         };
+        let sheet: [[V3; 11]; 9] = std::array::from_fn(|i| std::array::from_fn(|k| p(i, k)));
+        let p = |i: usize, k: usize| sheet[i][k];
         for i in 0..8 {
             for k in 0..10 {
                 let q = [

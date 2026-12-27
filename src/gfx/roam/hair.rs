@@ -80,6 +80,13 @@ fn sheet(
     out: impl Fn(V3) -> V3,
     c: V3,
 ) {
+    // (Each point is asked for many times over, and is slow to work out.)
+    let table = |f: &dyn Fn(usize, usize) -> V3| -> Vec<V3> {
+        let row = |k: usize| (0..=n).map(move |i| f(i, k));
+        (0..=rows).flat_map(row).collect()
+    };
+    let points = table(&at);
+    let at = |i: usize, k: usize| points[k * (n + 1) + i];
     let facing = |i: usize, k: usize| {
         let across = sub(at((i + 1).min(n), k), at(i.max(1) - 1, k));
         let down = sub(at(i, (k + 1).min(rows)), at(i, k.max(1) - 1));
@@ -90,6 +97,8 @@ fn sheet(
             v
         }
     };
+    let faces = table(&facing);
+    let facing = |i: usize, k: usize| faces[k * (n + 1) + i];
     for i in 0..n {
         for k in 0..rows {
             let q = [(i, k), (i, k + 1), (i + 1, k + 1), (i + 1, k)];
