@@ -220,6 +220,8 @@ pub struct Game {
     slowed: f64,
     shoved: [f64; 2],
     shown_time: Option<f64>,
+    /// Against the clock: held back, the sail slows but does not stop.
+    hurried: bool,
     /// The same, for the dares: beacons that will not light yet, whether the
     /// dark is back over a lit land, light thrown somewhere, a view from
     /// further off, and the part whose goal comes before the others'.
@@ -416,6 +418,7 @@ impl Game {
             slowed: 1.0,
             shoved: [0.0; 2],
             shown_time: None,
+            hurried: false,
             kept_dark: [0; 6],
             benighted: false,
             thrown: None,
@@ -1106,6 +1109,7 @@ impl Game {
         (self.kept_dark, self.thrown, self.far_view) = ([0; 6], None, false);
         (self.pressing, self.using) = (None, wish.tool);
         self.watched = None;
+        self.hurried = false;
         // (What the beacons take up is not also for a part.)
         let act = [
             wish.act && !was.act && self.offered.is_none(),

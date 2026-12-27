@@ -171,8 +171,8 @@ impl Game {
         let (dive, flare) = (gy.max(0.0), (-gy).max(0.0));
         let to = self.stats.get(Stat::Glide) + 11.0 * dive - 5.0 * flare;
         // The best sail, held back for a while, hangs on the wind all but
-        // still. (Not at once: it is also how anyone takes a bend.)
-        self.you.reined = if flare > 0.8 {
+        // still. (Not at once, for that is how anyone takes a bend.)
+        self.you.reined = if !self.hurried && flare > 0.8 {
             self.you.reined + dt
         } else {
             0.0

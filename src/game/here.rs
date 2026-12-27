@@ -269,6 +269,11 @@ impl<'a> Here<'a> {
     /// A count of seconds to show, where the carried flame has none.
     pub fn show_time(&mut self, secs: f64) {
         self.game.shown_time = Some(secs.max(0.0));
+        self.game.hurried = true;
+    }
+    /// They are against the clock, whoever shows it.
+    pub fn hurry(&mut self) {
+        self.game.hurried = true;
     }
     /// Turn them to face `heading`, in a moment.
     pub fn face(&mut self, heading: f64) {

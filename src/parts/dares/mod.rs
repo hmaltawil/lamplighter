@@ -517,6 +517,7 @@ impl Part for Dares {
             here.press(ID);
             let again = self.trials.on.as_ref().is_some_and(|r| r.clock > 1.0)
                 && here.offer("[E] Begin again");
+            here.hurry();
             let at = here.at();
             let mut out = Out::default();
             let did = {
