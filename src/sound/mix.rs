@@ -60,6 +60,8 @@ pub struct Heard {
     /// Day, sunset or night: 0 to 2.
     pub hour: usize,
     pub rain: bool,
+    /// How hard it blows, metres a second, whether or not you move.
+    pub blow: f32,
     /// The water beside the road, how near it is (0 to 1) and on which
     /// side (-1 left, 1 right).
     pub water: Option<(Shore, f32, f32)>,
@@ -258,6 +260,7 @@ pub struct Mixer {
     land: Ease,
     duck: Ease,
     speed: Ease,
+    blow: Ease,
     pedals: Ease,
     effort: Ease,
     coast: Ease,
@@ -319,6 +322,7 @@ impl Mixer {
             land: Ease(0.0),
             duck: Ease(1.0),
             speed: Ease(0.0),
+            blow: Ease(0.0),
             pedals: Ease(0.0),
             effort: Ease(0.0),
             coast: Ease(0.0),
@@ -515,7 +519,9 @@ impl Mixer {
         // The air past your ears: louder and brighter the faster it comes,
         // and less of it behind another rider.
         let gust = self.gust.step(&mut self.r);
-        let air = speed * (1.0 - 0.45 * h.draft) * (0.88 + 0.24 * gust);
+        let blow = self.blow.to(h.blow, 1.5);
+        let still = speed * (1.0 - 0.45 * h.draft) * (0.88 + 0.24 * gust);
+        let air = still.max(blow * (0.35 + 1.0 * gust));
         let push = (air / 11.0).powf(1.35).min(2.4);
         let hollow = 260.0 + 34.0 * air;
         let pan = 0.25 * (gust - 0.5);
@@ -594,7 +600,7 @@ impl Mixer {
             2600.0,
             0.45,
             6500.0,
-            land * 0.045 * s.leaves * sway,
+            land * 0.045 * s.leaves * sway * (1.0 + 0.16 * h.blow),
             0.5 * breeze - 0.25,
         );
 
@@ -764,6 +770,7 @@ impl Mixer {
             sounds: self.place.map_or(&NOWHERE, |p| p.0),
             hour: self.place.map_or(0, |p| p.1),
             rain: false,
+            blow: 0.0,
             water: None,
         };
         let land = self.land.0;

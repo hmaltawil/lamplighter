@@ -35,6 +35,7 @@ impl Ears {
                 sounds: &scenery.spec().sounds,
                 hour: 2,
                 rain: false,
+                blow: 0.0,
                 water: None,
             },
         }
@@ -44,7 +45,7 @@ impl Ears {
     /// pedals' turns a minute, the hour (0 day to 2 night), and how near the
     /// water is (-1 lake to 1 sea, 0 none).
     pub fn hear(&mut self, now: &[f32]) {
-        let &[speed, bike, cadence, hour, water] = now else {
+        let &[speed, bike, cadence, hour, water, rain, blow] = now else {
             return;
         };
         let h = &mut self.heard;
@@ -53,6 +54,9 @@ impl Ears {
         h.chain = 0.5 * bike;
         h.cadence = cadence;
         h.effort = if cadence > 0.0 { 0.8 } else { 0.0 };
+        h.rain = rain > 0.3;
+        h.blow = blow;
+        h.wind = 0.4 + 0.03 * blow;
         h.hour = hour as usize;
         h.water = (water != 0.0).then_some((
             if water < 0.0 { Shore::Lake } else { Shore::Sea },

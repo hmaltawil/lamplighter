@@ -68,6 +68,7 @@
     at(0.65); await breathe();
     if (query.has("land")) land = query.get("land") | 0;
     play = new wasm_bindgen.Play(gl, land, JSON.stringify(kept.lands[land] || {}), JSON.stringify(kept.pack ?? null), JSON.stringify(kept.lands));
+    play.gentle(still);
     CAT = JSON.parse(wasm_bindgen.catalogue());
     LANDS = JSON.parse(wasm_bindgen.lands());
     for (const k of [0, 1]) { wasm_bindgen.unpack(k); at(0.72 + 0.06 * k); await breathe(); }
