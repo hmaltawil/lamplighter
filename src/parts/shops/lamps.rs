@@ -6,7 +6,7 @@ use crate::game::{Here, Way};
 use crate::gfx::roam::survey::{Place, CURRENT_RUNS as RUNS};
 use crate::gfx::roam::wares;
 use crate::parts::{Set, Sign};
-use lamplighter_rules::Reward;
+use lamplighter_rules::{Reward, Stat};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
@@ -63,7 +63,33 @@ fn current(r: f64) -> f64 {
     CURRENT * (1.0 - off * off).max(0.0)
 }
 
+/// Whether their things are good enough for it, from the ground beneath
+/// (measured: the plain sail climbs some 22 m on all its gusts, the best
+/// about 55).
+fn in_reach(kind: Kind, here: &Here) -> bool {
+    let stat = |s| here.stat(s);
+    match kind {
+        Kind::Moored(up) if up <= LOW => stat(Stat::Lift) >= 10.9,
+        Kind::Moored(_) => stat(Stat::Lift) >= 13.4 && stat(Stat::Gusts) >= 5.0,
+        Kind::Current => stat(Stat::Sail) >= 16.0,
+    }
+}
+
 impl Lamps {
+    /// Something was made better: whether an old lamp here is in reach now
+    /// that was not.
+    pub fn new_reach(&self, here: &Here, work: &str, step: usize) -> bool {
+        let made = |k: Kind| match (k, work, step) {
+            (Kind::Moored(up), "sail", 1) => up <= LOW,
+            (Kind::Moored(up), "sail", 3) => up > LOW,
+            (Kind::Current, "keel", 1) => true,
+            _ => false,
+        };
+        self.all
+            .iter()
+            .any(|l| !l.lit && made(l.kind) && in_reach(l.kind, here))
+    }
+
     /// Choose where this land's stand: the same each time it is come to.
     pub fn find(here: &Here) -> Lamps {
         let plan = here.plan();
@@ -122,7 +148,7 @@ impl Lamps {
                         let v = current(away);
                         let out = [(you[0] - l.at[0]) / away, (you[2] - l.at[2]) / away];
                         here.shove([v * out[0], v * out[1]]);
-                        if away < WORST + 14.0 && here.stat(lamplighter_rules::Stat::Sail) < 16.0 {
+                        if away < WORST + 14.0 && !in_reach(l.kind, here) {
                             here.offer(
                                 "The current is stronger than your oars. A better boat would hold",
                             );
@@ -169,11 +195,12 @@ impl Lamps {
     }
 
     pub fn signs(&self, here: &Here) -> Vec<Sign> {
-        // (Seen on the compass only from fairly near: they are for finding.)
+        // (Seen on the compass only from fairly near: they are for finding.
+        // Those their things have become good enough for are on the map.)
         let near = self
             .all
             .iter()
-            .filter(|l| !l.lit && here.away(l.at) < 320.0);
+            .filter(|l| !l.lit && (here.away(l.at) < 320.0 || in_reach(l.kind, here)));
         near.map(|l| {
             let up = match l.kind {
                 Kind::Moored(up) => up,

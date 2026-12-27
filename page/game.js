@@ -509,9 +509,14 @@
       const p = new Path2D(ICON[m.kind]);
       g.lineWidth = 4; g.strokeStyle = "#fbf1da"; g.stroke(p); g.fillStyle = lit ? "#d9620f" : "#1c2145"; g.fill(p, "evenodd"); g.restore();
       if (!m.name && !NAMES[m.kind] && !lit) return;
-      const li = el("li", lit ? "Lit" : m.name || NAMES[m.kind], lit ? "lit" : "");
+      const k = lit ? plan.beacons.findIndex(b => Math.hypot(b[0] - m.at[0], b[2] - m.at[1]) < 1) : -1;
+      const li = el("li", lit ? NAMES[["hearth", "hill", plan.afloat ? "water" : "woods", "sky", "courier", "wisps"][k]] + ", lit" : m.name || NAMES[m.kind], lit ? "lit" : "");
       const far = m.away < 950 ? `${Math.round(m.away / 10) * 10} m away` : `${(m.away / 1000).toFixed(1)} km away`;
       li.append(el("small", m.goal ? far + ", and next" : far)); key.append(li);
+      // From light to light: any beacon that burns can be gone to.
+      if (k >= 0 && m.away > 40) {
+        const b = el("button", "Go there", "do"); b.addEventListener("click", () => by_fire(k, b)); li.append(b);
+      }
     });
     g.font = `italic 27px ${getComputedStyle(body).fontFamily}`; g.textAlign = "center"; g.lineJoin = "round";
     for (const v of plan.villages || []) {
@@ -523,6 +528,13 @@
       g.beginPath(); g.moveTo(0, -26); g.lineTo(17, 18); g.lineTo(0, 8); g.lineTo(-17, 18); g.closePath();
       g.fillStyle = "#e8480f"; g.strokeStyle = "#fbf1da"; g.lineWidth = 5; g.stroke(); g.fill(); g.restore();
     }
+  }
+  function by_fire(k, b) {
+    const r = JSON.parse(play.does("fire", JSON.stringify(k)));
+    if (r.no) { b.replaceWith(el("small", r.no)); return; }
+    shut(); for (const e of r.events) happened(e); save();
+    // (Dark until the land about it is drawn.)
+    body.classList.add("travelling"); there = false; settled = -8; quiet = true;
   }
   function notes() {
     const found = progress(land).notes, page = el("div", null, "page");
@@ -598,7 +610,7 @@
   }
 
   // --- frames ---
-  let last = 0, there = false, settled = 0, once = false, failed = false;
+  let last = 0, there = false, quiet = false, settled = 0, once = false, failed = false;
   function frame(dt, w) {
     if (waiting.length) play.deliver(waiting.shift());
     told = JSON.parse(play.frame(dt, canvas.width, canvas.height, w));
@@ -608,7 +620,8 @@
     if (!there && told.ready && ++settled > 3) {
       there = true; at(1); body.classList.remove("loading", "travelling");
       if (view === "title") { begin.disabled = false; begin.textContent = count(progress(land).lit) ? "Go on" : "Set out"; }
-      else welcome();
+      else if (!quiet) welcome();
+      quiet = false;
     }
     return told;
   }

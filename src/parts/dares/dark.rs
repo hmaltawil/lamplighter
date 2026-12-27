@@ -114,6 +114,8 @@ pub struct Out {
     pub mend: f64,
     /// Shades let go: which kind.
     pub released: Vec<shades::Kind>,
+    /// One was caught as it struck: time drags for a moment.
+    pub caught: bool,
     /// Glims a thief has taken (below nought) or given up again.
     pub purse: i64,
 }
@@ -177,7 +179,7 @@ impl Dice {
 
 // --- the lantern -----------------------------------------------------------
 
-const FLARE_COST: f64 = 22.0;
+pub const FLARE_COST: f64 = 22.0;
 const BEAM_COST: f64 = 6.5;
 /// The lantern never burns its last by being used.
 const KEPT: f64 = 8.0;
@@ -200,6 +202,8 @@ pub struct Lantern {
     pub white: bool,
     /// Seconds since the last blow.
     pub sore: f64,
+    /// What the beam has found near where it was pointed: it bends to it.
+    pub mark: Option<Place>,
 }
 
 impl Default for Lantern {
@@ -212,6 +216,7 @@ impl Default for Lantern {
             burst: false,
             white: false,
             sore: 99.0,
+            mark: None,
         }
     }
 }
@@ -295,6 +300,11 @@ impl Lantern {
         false
     }
 
+    /// Which way the beam goes: at what it has found, or as you look.
+    pub fn aim(&self, here: &Now) -> f64 {
+        self.mark.map_or(here.view, |p| toward(here.at, p))
+    }
+
     /// How far the last flare bursts.
     pub fn wide(&self, power: &Power) -> f64 {
         power.flare * if self.white { 1.6 } else { 1.0 }
@@ -314,7 +324,7 @@ impl Lantern {
             took += here.power.flare_burn * if self.white { 2.0 } else { 1.0 };
         }
         if self.beam && d < here.power.throw + size {
-            let off = wrap(toward(here.at, p) - here.view).abs();
+            let off = wrap(toward(here.at, p) - self.aim(here)).abs();
             if off < 0.24 + ((0.7 + size) / d.max(0.5)).atan() {
                 took += here.power.burn * dt;
             }

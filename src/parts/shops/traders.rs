@@ -33,7 +33,7 @@ const fn who(
 }
 
 /// Three to a land, the first near where one arrives.
-const WHO: [[Who; 3]; 6] = [
+pub const WHO: [[Who; 3]; 6] = [
     [
         who(
             "Tamsin",
