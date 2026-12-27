@@ -185,6 +185,11 @@ impl<'a> Here<'a> {
         self.game.solids.set.push((p, r, top));
     }
 
+    /// The same of a beacon of stone, `size` times as large as most.
+    pub fn solid_beacon(&mut self, p: Place, size: f64) {
+        self.game.solids.beacon(p, size);
+    }
+
     // --- offers: one of each a frame, the first to ask having it ---
 
     /// Show `text` ("[E] Talk to Ansel") and tell whether it was taken up.
@@ -281,6 +286,10 @@ impl<'a> Here<'a> {
     /// See from `eye` towards `target` instead of from behind them.
     pub fn watch(&mut self, eye: Place, target: Place) {
         self.game.watched = Some([eye, target]);
+    }
+    /// Have them look `heading` when it is behind them again.
+    pub fn view_to(&mut self, heading: f64) {
+        self.game.view = [heading, -0.12];
     }
     /// Where the view is from.
     pub fn eye(&self) -> Place {

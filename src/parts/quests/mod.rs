@@ -8,6 +8,7 @@
 
 use super::{Goal, Part, Set, Sign};
 use crate::game::{Here, Way};
+use crate::gfx::roam::people;
 use crate::gfx::roam::survey::Place;
 use deeds::{Along, Guide, Heard, Signals};
 use jobs::{Dice, Job, Work};
@@ -1324,6 +1325,20 @@ impl Quests {
         here.hold();
         if t > 14.0 || (here.answer() && t > 1.0) {
             self.lighting = None;
+            // To Orsolya, or as near to that as the lamp does not stand
+            // between them and the view.
+            let to = self.stand(Who::Wren).unwrap_or(lamp);
+            let to = (to[0] - you[0]).atan2(to[2] - you[2]);
+            let clear = |a: f64| {
+                (0..9).all(|k| {
+                    let r = 0.6 * f64::from(k);
+                    let at = [you[0] - r * a.sin(), you[1], you[2] - r * a.cos()];
+                    far(at, lamp) > 1.9 || r < 0.1
+                })
+            };
+            let turn = |k: i32| 0.2 * f64::from(if k % 2 == 0 { k / 2 } else { -(k / 2) - 1 });
+            let a = (0..32).map(|k| to + turn(k)).find(|a| clear(*a));
+            here.view_to(a.unwrap_or(to));
             return false;
         }
         let a = (you[0] - lamp[0]).atan2(you[2] - lamp[2]);
@@ -1763,6 +1778,12 @@ impl Part for Quests {
             let lay = Lay::new(here);
             for &(who, at, faces) in lay.people() {
                 self.folk.push(Stander::new(who, at, faces));
+            }
+            if let Some(lamp) = lay.first {
+                here.solid_beacon(lamp, people::FIRST);
+                for [x, y, z] in people::ring(lamp) {
+                    here.solid([x, y - 1.0, z], 0.55, 4.0);
+                }
             }
             self.lay = Some(lay);
         }

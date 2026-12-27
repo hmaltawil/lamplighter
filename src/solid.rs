@@ -23,6 +23,9 @@ struct Shape {
     nx: i32,
     nz: i32,
     cells: Vec<u64>,
+    /// Layers with walls all round them: the rooms of a house. No one goes
+    /// in, but nothing is stood on there either.
+    rooms: Vec<u64>,
     /// How far any of it reaches from its middle.
     reach: f64,
 }
@@ -51,6 +54,7 @@ impl Shape {
             nx,
             nz,
             cells: vec![0; (nx * nz) as usize],
+            rooms: vec![0; (nx * nz) as usize],
             reach: lo
                 .iter()
                 .chain(&hi)
@@ -82,15 +86,39 @@ impl Shape {
         s
     }
 
-    fn column(&self, x: f64, z: f64) -> u64 {
+    /// The same of a house, its rooms closed.
+    fn house(m: &Mesh) -> Shape {
+        let mut s = Shape::new(m);
+        let (nx, nz) = (s.nx as usize, s.nz as usize);
+        // (A sill or a step in a wall is no way in.)
+        let wall: Vec<u64> = s.cells.iter().map(|c| c | c << 1 | c >> 1).collect();
+        s.rooms = vec![u64::MAX; nx * nz];
+        // From each of the four sides, what has been met with so far.
+        let mut sweep = |line: &mut dyn Iterator<Item = usize>| {
+            let mut met = 0;
+            for at in line {
+                met |= wall[at];
+                s.rooms[at] &= met;
+            }
+        };
+        for j in 0..nz {
+            sweep(&mut (0..nx).map(|i| j * nx + i));
+            sweep(&mut (0..nx).rev().map(|i| j * nx + i));
+        }
+        for i in 0..nx {
+            sweep(&mut (0..nz).map(|j| j * nx + i));
+            sweep(&mut (0..nz).rev().map(|j| j * nx + i));
+        }
+        s
+    }
+
+    fn at(&self, x: f64, z: f64) -> Option<usize> {
         let (i, j) = (
             (x / CELL).floor() as i32 - self.x0,
             (z / CELL).floor() as i32 - self.z0,
         );
-        if i < 0 || j < 0 || i >= self.nx || j >= self.nz {
-            return 0;
-        }
-        self.cells[(j * self.nx + i) as usize]
+        let within = i >= 0 && j >= 0 && i < self.nx && j < self.nz;
+        within.then(|| (j * self.nx + i) as usize)
     }
 }
 
@@ -120,14 +148,16 @@ impl Solid {
         }
     }
 
-    /// The filled layers over (x, z), and a layer's height.
-    fn column(&self, s: &Shape, x: f64, z: f64) -> (u64, f64) {
+    /// The filled layers over (x, z), those of its rooms, and a layer's
+    /// height.
+    fn column(&self, s: &Shape, x: f64, z: f64) -> (u64, u64, f64) {
         // (The render's z runs south.)
         let (px, pz) = (x - self.at[0], self.at[2] - z);
         let (sin, cos) = self.turn;
         let k = self.scale[0].max(1e-3);
-        let col = s.column((cos * px - sin * pz) / k, (sin * px + cos * pz) / k);
-        (col, CELL * self.scale[1].max(1e-3))
+        let at = s.at((cos * px - sin * pz) / k, (sin * px + cos * pz) / k);
+        let (col, rooms) = at.map_or((0, 0), |at| (s.cells[at], s.rooms[at]));
+        (col, rooms, CELL * self.scale[1].max(1e-3))
     }
 
     fn stops(&self, [x, y, z]: [f64; 3], girth: f64, tall: f64) -> bool {
@@ -141,7 +171,8 @@ impl Solid {
                 [(0.0, 0.0), (1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)]
                     .iter()
                     .any(|(a, b)| {
-                        let (col, h) = self.column(s, x + a * girth, z + b * girth);
+                        let (col, rooms, h) = self.column(s, x + a * girth, z + b * girth);
+                        let col = col | rooms;
                         if col == 0 {
                             return false;
                         }
@@ -167,7 +198,7 @@ impl Solid {
                     .then_some(self.at[1] + top)
             }
             Form::Model(s) => {
-                let (col, h) = self.column(s, x, z);
+                let (col, _, h) = self.column(s, x, z);
                 let below = (up / h).floor();
                 if col == 0 || below < 1.0 {
                     return None;
@@ -205,10 +236,10 @@ fn passes(k: usize) -> bool {
 }
 
 impl Solids {
-    fn shape(&mut self, id: usize, model: impl Fn() -> Mesh) -> Rc<Shape> {
+    fn shape(&mut self, id: usize, of: impl Fn() -> Shape) -> Rc<Shape> {
         self.shapes
             .entry(id)
-            .or_insert_with(|| Rc::new(Shape::new(&model())))
+            .or_insert_with(|| Rc::new(of()))
             .clone()
     }
 
@@ -227,8 +258,9 @@ impl Solids {
             }
             let group = OBJECTS[k].group;
             let shape = match group {
-                Group::Building | Group::Still if k != terrain::ROCK => {
-                    Some(self.shape(k, OBJECTS[k].model))
+                Group::Building => Some(self.shape(k, || Shape::house(&(OBJECTS[k].model)()))),
+                Group::Still if k != terrain::ROCK => {
+                    Some(self.shape(k, || Shape::new(&(OBJECTS[k].model)())))
                 }
                 Group::Bush => continue,
                 _ => None,
@@ -261,13 +293,23 @@ impl Solids {
             if passes(w.model) || !near {
                 continue;
             }
-            let s = self.shape(1000 + w.model, || wonders::model(w.model));
+            let s = self.shape(1000 + w.model, || Shape::new(&wonders::model(w.model)));
             self.add(Solid {
                 form: Form::Model(s),
                 at: w.at,
                 turn: (w.rot as f64).sin_cos(),
                 scale: [w.scale[0] as f64, w.scale[1] as f64],
             });
+        }
+    }
+
+    /// A beacon of stone (`props::beacon`) at `p`, `size` times as large: its
+    /// steps to go up, and the pillar in the middle.
+    pub fn beacon(&mut self, p: [f64; 3], size: f64) {
+        // (Each a hair lower than it is drawn, so that none is too high a
+        // step for the largest.)
+        for (r, top) in [(2.3, 0.22), (1.75, 0.455), (1.2, 0.69), (0.6, 3.0)] {
+            self.set.push((p, r * size, top * size));
         }
     }
 
@@ -301,6 +343,18 @@ impl Solids {
             })
     }
 
+    /// Which way is out, for someone caught in something at `p`.
+    pub fn out(&self, p: [f64; 3], girth: f64, tall: f64) -> Option<[f64; 2]> {
+        (1..=30).find_map(|k| {
+            let r = 0.2 * f64::from(k);
+            (0..16).find_map(|i| {
+                let (s, c) = (f64::from(i) * std::f64::consts::TAU / 16.0).sin_cos();
+                let q = [p[0] + r * s, p[1], p[2] + r * c];
+                (!self.stop(q, girth, tall)).then_some([s, c])
+            })
+        })
+    }
+
     /// The highest thing to stand on under someone at `p`.
     pub fn floor(&self, p: [f64; 3]) -> Option<f64> {
         self.near(p[0], p[2])
@@ -316,6 +370,10 @@ impl Solids {
     pub fn wall(&self, p: [f64; 3]) -> bool {
         self.near(p[0], p[2]).any(|s| {
             matches!(s.form, Form::Model(_)) && s.stops([p[0], p[1] - 0.6, p[2]], 0.2, 0.8)
+        }) || self.set.iter().any(|(at, r, top)| {
+            // (What is as thick and as high as a wall.)
+            let up = p[1] - at[1];
+            *r > 0.8 && *top > 3.0 && up < *top && (p[0] - at[0]).hypot(p[2] - at[2]) < r + 0.2
         })
     }
 }
