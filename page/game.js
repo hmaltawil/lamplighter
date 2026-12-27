@@ -5,17 +5,16 @@
   const body = document.body, canvas = $("view");
   const query = new URLSearchParams(location.search);
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
-  const flame = cls => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 24 32"); s.innerHTML = '<use href="#flame"/>'; if (cls) s.setAttribute("class", cls); return s; };
-  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const still = () => set.calm || matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // --- what is kept between visits ---
   const KEPT = "lamplighter.1";
+  let leaving = false;
   let kept = { land: 0, lands: {}, set: {} };
   try { kept = { ...kept, ...JSON.parse(localStorage.getItem(KEPT) || "{}") }; } catch {}
-  const set = kept.set = { quality: "auto", sound: 70, music: 50, look: 100, invert: false, fps: false, ...kept.set };
-  const keep = () => { try { localStorage.setItem(KEPT, JSON.stringify(kept)); } catch {} };
+  const set = kept.set = { quality: "auto", sound: 70, music: 50, look: 100, invert: false, fps: false, padlook: 100, mirror: false, lefty: false, latch: false, shake: true, far: 100, follow: true, size: 100, linger: 0, plain: false, calm: false, tips: true, ...kept.set };
+  const keep = () => { if (leaving) return; try { localStorage.setItem(KEPT, JSON.stringify(kept)); } catch {} };
   const progress = k => ({ lit: [], notes: [], ...kept.lands[k] });
-  const count = a => (a || []).filter(Boolean).length;
 
   // --- loading ---
   const bar = $("bar").firstElementChild, begin = $("begin");
@@ -98,110 +97,44 @@
     kept.land = k; keep();
   }
 
-  // --- hands ---
-  const held = new Set(), taps = {}; // (a tap shorter than a frame still counts)
-  const KEYS = { KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", Space: "jump", ShiftLeft: "fast", ShiftRight: "fast", KeyE: "act", Enter: "act", KeyF: "ride", KeyQ: "tool" };
-  let look = [0, 0], stick = [0, 0], view = "title";
+  const canFill = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+  const filled = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  // --- what the player has in hand, sees and reads: files of their own ---
+  let view = "title";
+  const G = {
+    canvas, set, keep, kept, el, Sound, Parts, CAT, LANDS, progress,
+    view: () => view, look: v => { view = v; last = 0; once = true; }, told: () => told, play: () => play, plan: () => plan, land: () => land, visit: () => visit, road: () => road, heights: () => chart,
+    open: leaf => G.sheet.open(leaf), shut: () => G.sheet.shut(), leaf: () => G.sheet.leaf(), slid: (...a) => G.map.padded(...a),
+    ask: (part, what) => ask(part, what), pack: () => pack(), save: () => save(), again: () => again(), tip: (...a) => G.over.tip(...a),
+    begin: () => { if (!begin.disabled) begin.click(); }, wake: () => Sound.wake(), behind: () => play.behind(),
+    swap: () => ask("finds", { next: true }), by_fire: k => by_fire(k),
+    fill, filled, canFill, rate: () => rate, sight: () => play.sight(set.far / 100, set.follow),
+    partLeaves: () => Parts.all().flatMap(p => p.leaves || []),
+    travel: k => { body.classList.add("travelling"); setTimeout(() => arrive(k), still() ? 0 : 700); },
+    dark: () => { kept.lands[land] = { notes: progress(land).notes }; keep(); G.travel(land); },
+    // Kept, and the page begun afresh with it.
+    leave: () => { keep(); leaving = true; location.reload(); },
+    changed: () => { G.over?.afresh(); },
+    settled: key => {
+      page.style.setProperty("--size", set.size / 100);
+      body.classList.toggle("plain", set.plain); body.classList.toggle("calm", set.calm); body.classList.toggle("lefty", set.lefty);
+      if (key === "quality") { step = 1; sized(); once = true; }
+      if (!key || key === "fps") show_fps();
+      if (!key || key === "far" || key === "follow") G.sight();
+      if (!key || key === "sound" || key === "music") Sound.volume({ sound: (set.sound / 100) ** 1.5, music: (set.music / 100) ** 1.5 });
+      if (key === "size") G.over.afresh();
+    },
+  };
+  const page = document.documentElement;
+  const hands = G.hands = makeHands(G), over = G.over = makeOver(G), sheet = G.sheet = makeSheet(G);
+  G.map = makeMap(G);
+  const { say, banner, tip, got, glims, count, ICON, icon, write } = over, { lettered } = hands;
   const playing = () => view === "play";
-  addEventListener("keydown", e => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.code === "Escape" && view === "sheet") { shut(); e.preventDefault(); return; }
-    if (view === "title" && (e.code === "Enter" || e.code === "Space") && !begin.disabled) { e.preventDefault(); begin.click(); return; }
-    if (e.repeat) { if (playing() && KEYS[e.code]) e.preventDefault(); return; }
-    if (e.code === "KeyG") { fill(); e.preventDefault(); return; }
-    const sheet = { KeyM: "map", KeyB: "bag", KeyN: "notes", KeyT: "travel", Escape: "menu", KeyP: "menu" }[e.code];
-    if (sheet && view !== "title") { view === "sheet" && $("sheet").dataset.leaf === sheet ? shut() : open(sheet); e.preventDefault(); return; }
-    const k = KEYS[e.code];
-    if (!k || !playing()) return;
-    held.add(k); taps[k] = 1; fingers(false); e.preventDefault();
-  });
-  addEventListener("keyup", e => held.delete(KEYS[e.code]));
-  addEventListener("blur", () => { held.clear(); stick = [0, 0]; });
-  canvas.addEventListener("contextmenu", e => e.preventDefault());
-
-  let drag = null;
-  const turn = (dx, dy, k) => {
-    const s = k * set.look / 100;
-    look[0] += dx * s; look[1] -= dy * s * (set.invert ? -1 : 1);
-  };
-  const locked = () => document.pointerLockElement === canvas;
-  canvas.addEventListener("pointerdown", e => {
-    if (!playing()) return;
-    Sound.wake();
-    if (e.pointerType === "touch") {
-      fingers(true);
-      if (e.clientX < innerWidth * 0.42 && !thumb) { thumb = { id: e.pointerId, x: e.clientX, y: e.clientY }; place(e); }
-      else if (!drag) drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
-    } else {
-      fingers(false);
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
-      try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch {}
-    }
-    try { canvas.setPointerCapture(e.pointerId); } catch {}
-  });
-  let thumb = null;
-  const knob = $("stick").firstElementChild;
-  function place(e) {
-    const dx = e.clientX - thumb.x, dy = e.clientY - thumb.y, far = Math.hypot(dx, dy), k = far > 52 ? 52 / far : 1;
-    stick = far < 7 ? [0, 0] : [dx * k / 52, -dy * k / 52];
-    knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
-  }
-  canvas.addEventListener("pointermove", e => {
-    if (!playing()) return;
-    if (thumb?.id === e.pointerId) return place(e);
-    if (locked()) return turn(e.movementX, e.movementY, 0.0024);
-    if (drag?.id === e.pointerId) {
-      turn(e.clientX - drag.x, e.clientY - drag.y, e.pointerType === "touch" ? 0.0062 : 0.0042);
-      drag.x = e.clientX; drag.y = e.clientY;
-    }
-  });
-  const lift = e => {
-    if (thumb?.id === e.pointerId) { thumb = null; stick = [0, 0]; knob.style.transform = ""; }
-    if (drag?.id === e.pointerId) drag = null;
-  };
-  canvas.addEventListener("pointerup", lift); canvas.addEventListener("pointercancel", lift);
-  // (Leaving the pointer's lock with Escape opens the menu, as the key would.)
-  document.addEventListener("pointerlockchange", () => { if (!locked() && playing() && !letGo) open("menu"); letGo = false; });
-  let letGo = false;
-  let touching = false;
-  function fingers(on) {
-    if (on === touching) return;
-    touching = on; body.classList.toggle("fingers", on); shown = {};
-  }
-  for (const [id, k] of [["t-jump", "jump"], ["t-act", "act"], ["t-ride", "ride"], ["t-fast", "fast"], ["t-tool", "tool"]]) {
-    const b = $(id);
-    b.addEventListener("pointerdown", e => {
-      e.preventDefault(); taps[k] = 1;
-      if (k === "fast") { held.has(k) ? held.delete(k) : held.add(k); b.classList.toggle("held", held.has(k)); }
-      else { held.add(k); b.classList.add("held"); try { b.setPointerCapture(e.pointerId); } catch {} }
-    });
-    if (k !== "fast") for (const up of ["pointerup", "pointercancel"]) b.addEventListener(up, () => { held.delete(k); b.classList.remove("held"); });
-  }
-  const pad = { was: {} };
-  function wish(dt) {
-    const on = k => held.has(k) || taps[k] ? 1 : 0;
-    let go = [on("right") - on("left") + stick[0], on("up") - on("down") + stick[1]];
-    let [jump, fast, act, ride, tool] = ["jump", "fast", "act", "ride", "tool"].map(on);
-    const g = [...(navigator.getGamepads?.() || [])].find(Boolean);
-    if (g) {
-      const a = k => { const v = g.axes[k] || 0; return Math.abs(v) < 0.16 ? 0 : v; }, b = k => g.buttons[k]?.pressed ? 1 : 0;
-      go = [go[0] + a(0), go[1] - a(1)];
-      turn(a(2) * dt * 1000, a(3) * dt * 700, 0.0026);
-      jump ||= b(0); act ||= b(2); ride ||= b(3); fast ||= b(1) || b(7) || b(10); tool ||= b(5) || b(4);
-      if (b(9) && !pad.was.menu) open("menu");
-      if (b(8) && !pad.was.map) open("map");
-      pad.was = { menu: b(9), map: b(8) };
-    }
-    const far = Math.max(1, Math.hypot(...go)), l = look;
-    look = [0, 0];
-    for (const k in taps) delete taps[k];
-    return [go[0] / far, go[1] / far, l[0], l[1], jump, fast, act, ride, tool];
-  }
 
   // --- the size and quality of the picture ---
   // From the finest down: quality, share of the picture's points, most points across.
   const STEPS = [[2, 1, 2200], [2, 1, 1600], [1, 1, 1500], [1, 0.8, 1500], [0, 0.85, 1280], [0, 0.65, 1280], [0, 0.55, 1024]];
-  let step = 1, times = [], calm = 0;
+  let step = 1, times = [], calm = 0, rate = "";
   function sized() {
     const s = set.quality === "auto" ? STEPS[step] : [[0, 0.75, 1280], [1, 0.9, 1600], [2, 1, 2560]][+set.quality];
     const k = Math.min(devicePixelRatio || 1, s[2] / innerWidth, 2);
@@ -210,10 +143,7 @@
     times = [];
   }
   // --- filling the screen, and the count of frames ---
-  const page = document.documentElement;
-  const canFill = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
-  const filled = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
-  const noFill = () => { $("nofull").hidden = false; $("s-full").checked = filled(); if (playing()) say("Full screen is not available here. In most browsers F11 does the same."); };
+  const noFill = () => { if ($("s-full")) $("s-full").checked = filled(); if (playing()) say("Full screen is not available here. In most browsers F11 does the same."); };
   // (Asked for with a key or a press each time: browsers allow it no other way.)
   function fill() {
     if (!canFill) return noFill();
@@ -224,12 +154,11 @@
   }
   for (const e of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(e, () => {
     const on = filled();
-    body.classList.toggle("filled", on); $("s-full").checked = on;
+    body.classList.toggle("filled", on); if ($("s-full")) $("s-full").checked = on;
     $("full").setAttribute("aria-label", on ? "Leave full screen" : "Full screen");
   });
   $("full").addEventListener("click", () => { fill(); canvas.focus(); });
-  $("s-full").addEventListener("change", fill);
-  if (!canFill) { $("full").hidden = true; $("s-full").disabled = true; $("nofull").hidden = false; }
+  if (!canFill) $("full").hidden = true;
 
   let counted = 0, since = 0;
   function count_frame(now) {
@@ -241,105 +170,21 @@
     since = now; counted = 0;
   }
   const show_fps = () => { $("fps").hidden = !set.fps; since = 0; };
-  addEventListener("resize", () => { sized(); if (view === "sheet") { once = true; if ($("sheet").dataset.leaf === "map") map(); } });
+  addEventListener("resize", () => { sized(); if (view === "sheet") { once = true; if (sheet.leaf() === "map") G.map.draw(); } });
   function pace(ms) {
     if (document.hidden || ms > 400) return;
     times.push(ms);
     if (times.length < 70) return;
     const typical = times.sort((a, b) => a - b)[42];
     times = [];
-    $("rate").textContent = `About ${Math.round(1000 / typical)} frames a second at ${canvas.width} × ${canvas.height}.`;
+    rate = `About ${Math.round(1000 / typical)} frames a second at ${canvas.width} × ${canvas.height}.`;
     if (set.quality !== "auto") return;
     if (typical > 24 && step < STEPS.length - 1) { step += typical > 45 ? 2 : 1; step = Math.min(step, STEPS.length - 1); calm = -99; sized(); }
     else if (typical < 17.5 && ++calm > 12 && step > 0) { calm = -99; step--; sized(); }
   }
 
-  // --- over the view ---
-  const compass = $("compass"), needles = [], points = [["N", 0], ["E", 90], ["S", 180], ["W", -90], ["NE", 45], ["SE", 135], ["SW", -135], ["NW", -45]].map(([t, a]) => { const s = el("span", t); compass.append(s); return [s, a * Math.PI / 180]; });
-  const ICON = { hearth: "M12 2 20 12 12 22 4 12z", hill: "M12 3 22 21H2z", water: "M2 9c3-4 6-4 10 0s7 4 10 0v5c-3 4-6 4-10 0s-7-4-10 0z", woods: "M12 1 19 13h-4l5 7H4l5-7H5z", sky: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 5a5 5 0 1 1 0 10 5 5 0 0 1 0-10z", courier: "M3 5l9 7-9 7zM12 5l9 7-9 7z", wisps: "M6 14a4 4 0 1 0 .1 0zM17 12a4 4 0 1 0 .1 0zM11 3a4 4 0 1 0 .1 0z", lit: "M12 1c2 5 8 8 8 14a8 8 0 0 1-16 0c0-4 3-6 4-9 2 1 2 3 2 4 2-2 3-5 2-9z" };
-  const NAMES = { hearth: "By the road", hill: "On the hill", water: "On the water", woods: "In the woods", sky: "Beyond the rings", courier: "Down the road", wisps: "Among the wisps" };
-  for (let i = 0; i < 6; i++) $("lamps").append(flame());
-  const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
-  let shown = {};
-  const put = (key, value, f) => { if (shown[key] !== value) { shown[key] = value; f(value); } };
-  function icon(kind) { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 24 24"); s.innerHTML = `<path d="${ICON[kind]}" fill-rule="evenodd"/>`; return s; }
-  const lettered = (node, text) => { node.replaceChildren(...text.split(/(\[\w+\])/).filter(Boolean).map(s => s[0] === "[" ? (touching ? "" : el("kbd", s.slice(1, -1))) : s)); };
-
-  let width = 0;
-  function write(t) {
-    if (!width || shown.width !== innerWidth) { width = compass.clientWidth; shown.width = innerWidth; }
-    const across = a => width / 2 + a / 1.15 * width / 2;
-    for (const [s, a] of points) {
-      const x = wrap(a - t.view), off = Math.abs(x) > 1.2;
-      s.style.visibility = off ? "hidden" : ""; if (!off) s.style.transform = `translateX(${across(x)}px) translateX(-50%)`;
-    }
-    // Where to go first, then what is nearest: whatever would lie over
-    // something already there is left out, and so is what is far or done.
-    const room = [], order = t.marks.map((m, i) => [m, i]).sort(([a], [b]) => b.goal - a.goal || a.away - b.away);
-    for (const [m, i] of order) {
-      let n = needles[i];
-      const key = m.kind + m.goal;
-      if (!n || n.dataset.key !== key) { const s = icon(m.kind); s.dataset.key = key; s.setAttribute("class", m.kind === "lit" ? "lit" : m.goal ? "now" : ""); n ? n.replaceWith(s) : compass.append(s); n = needles[i] = s; }
-      const x = m.goal ? Math.max(-1, Math.min(1, m.bearing)) : m.bearing, at = across(x);
-      const off = Math.abs(x) > 1.2 || (!m.goal && (m.kind === "lit" || m.away > 700 || room.some(r => Math.abs(r - at) < 24)));
-      n.style.visibility = off ? "hidden" : "";
-      if (!off) { room.push(at); n.style.transform = `translateX(${at - 8}px)`; n.style.opacity = m.goal ? 1 : Math.max(.4, 1 - m.away / 900); }
-    }
-    for (const [s, a] of points) if (room.some(r => Math.abs(r - across(wrap(a - t.view))) < 22)) s.style.visibility = "hidden";
-    for (let i = t.marks.length; i < needles.length; i++) needles[i].style.visibility = "hidden";
-    put("glims", t.glims, v => { $("purse").lastElementChild.textContent = v.toLocaleString("en"); });
-    const full = t.light / t.holds;
-    put("light", Math.round(full * 100), v => { $("light").classList.toggle("on", v < 99); $("light").classList.toggle("low", v < 30); $("light").firstElementChild.style.width = v + "%"; });
-    put("tool", t.tool, v => { $("tool").hidden = $("t-tool").hidden = !v; if (v) { lettered($("tool"), "[Q] " + v); $("t-tool").textContent = v.split(" ")[0]; } });
-    const g = t.marks.find(m => m.goal), mark = $("mark");
-    const seen = g && g.ahead && g.x > 0.02 && g.x < 0.98 && g.y > 0.1 && g.y < 0.95 && g.away > 9;
-    put("mark", !!seen, v => { mark.hidden = !v; });
-    if (seen) {
-      mark.style.transform = `translate(${g.x * innerWidth}px, ${g.y * innerHeight}px) translate(-50%, -100%)`;
-      put("away", g.away < 1000 ? Math.round(g.away / 5) * 5 + " m" : (g.away / 1000).toFixed(1) + " km", v => { mark.lastElementChild.textContent = v; });
-    }
-    put("goal", t.goal, v => { $("goal").firstElementChild.textContent = v; });
-    put("hint", t.hint, v => { $("goal").lastElementChild.textContent = touching ? v.replace(" (F)", "") : v; });
-    put("lamps", t.lit.join(), () => [...$("lamps").children].forEach((s, i) => s.setAttribute("class", i < count(t.lit) ? "lit" : "")));
-    put("prompt", t.prompt, v => {
-      $("prompt").hidden = !v; if (v) lettered($("prompt"), v);
-      $("t-act").classList.toggle("on", !!v && v.startsWith("["));
-    });
-    put("timer", t.timer == null ? null : Math.ceil(t.timer), v => {
-      $("timer").hidden = v == null;
-      if (v != null) { $("timer").lastElementChild.textContent = `${Math.floor(v / 60)}:${String(v % 60).padStart(2, "0")}`; $("timer").classList.toggle("low", v < 20); }
-    });
-    if (t.timer != null) $("timer").firstElementChild.style.scale = 0.45 + 0.55 * Math.min(t.timer / 125, 1);
-    Parts.each("tell", id => [t.parts[id], t]);
-    put("most", Math.round(t.holds_gusts), v => $("gusts").replaceChildren(...Array.from({ length: v }, () => { shown.gusts = null; return el("i"); })));
-    put("gusts", Math.round(t.gusts * 20), v => [...$("gusts").children].forEach((s, i) => s.style.setProperty("--f", Math.max(0, Math.min(1, v / 20 - i)) * 100 + "%")));
-    put("wind", t.wind ? Math.round(t.wind[0] * 50) : null, v => { if (v != null) $("wind").firstElementChild.style.width = v * 2 + "%"; });
-    put("winded", !!t.wind?.[1], v => $("wind").classList.toggle("low", v));
-    put("blows", !!t.wind && t.wind[0] < 0.99, v => $("wind").classList.toggle("on", v));
-    put("aloft", t.way === "glide" || (t.gusts < t.holds_gusts - 0.02 && t.way === "foot"), v => $("gusts").classList.toggle("on", v));
-  }
-  function say(text, ms = 5200) {
-    const p = el("p"); lettered(p, text); $("says").append(p);
-    while ($("says").children.length > 3) $("says").firstChild.remove();
-    setTimeout(() => { p.className = "go"; setTimeout(() => p.remove(), 700); }, ms);
-  }
-  let bannerDue = 0;
-  function banner(title, text, ms = 5200) {
-    const b = $("banner"); b.hidden = true; void b.offsetWidth;
-    b.firstElementChild.textContent = title; b.lastElementChild.textContent = text; b.hidden = false;
-    clearTimeout(bannerDue); bannerDue = setTimeout(() => { b.hidden = true; }, ms);
-  }
-  const told_once = kept.told ||= {};
-  const tip = (key, text) => { if (!told_once[key]) { told_once[key] = 1; say(text, 8500); keep(); } };
   const save = () => { kept.lands[land] = JSON.parse(play.saved()); kept.pack = JSON.parse(play.pack()); keep(); };
   const pack = () => JSON.parse(play.pack());
-  // Something got, at the side for a moment.
-  function got(...what) {
-    const p = el("p"); p.append(...what); $("got").append(p);
-    while ($("got").children.length > 5) $("got").firstChild.remove();
-    setTimeout(() => { p.className = "go"; setTimeout(() => p.remove(), 600); }, 2800);
-  }
-  const glims = n => { const s = el("span", null, "glims"), i = document.createElementNS("http://www.w3.org/2000/svg", "svg"); i.innerHTML = '<use href="#glim"/>'; s.append(i, n.toLocaleString("en")); return s; };
   const many = (id, n) => `${CAT.items[id]?.name ?? id}${n > 1 ? " × " + n : ""}`;
   function given({ why, given: g }) {
     const line = [];
@@ -383,231 +228,46 @@
     else if (what === "carry") banner("Run", "The flame lasts two minutes.", 3000);
     else if (what === "out") say("The flame has gone out. The brazier has another.");
     else if (what === "note") { const n = LANDS[land].notes[a]; say(`${n[0]}. ${n[1]}`, 9000); }
-    else if (what === "glide") tip("glide", touching ? "Push forward to dive, pull back to slow, Fast for a gust of wind. Jump lets go." : "[W] dives, [S] slows, [Shift] spends a gust of wind to climb. [Space] lets go.");
-    else if (what === "ride") tip("ride", touching ? "Forward canters, Fast gallops while its breath lasts, Jump leaps. It keeps to a road by itself." : "[W] canters, [Shift] gallops while its breath lasts, [Space] leaps, [F] gets down. It keeps to a road by itself.");
-    else if (what === "down") tip("down", touching ? "The horse waits here. The horseshoe whistles for it from anywhere." : "The horse waits here. [F] whistles for it from anywhere.");
+    else if (what === "glide") tip("glide", hands.hand === "touch" ? "Push forward to dive, pull back to slow, Fast for a gust of wind. Jump lets go." : "[W] dives, [S] slows, [Shift] spends a gust of wind to climb. [Space] lets go.");
+    else if (what === "ride") tip("ride", hands.hand === "touch" ? "Forward canters, Fast gallops while its breath lasts, Jump leaps. It keeps to a road by itself." : "[W] canters, [Shift] gallops while its breath lasts, [Space] leaps, [F] gets down. It keeps to a road by itself.");
+    else if (what === "down") tip("down", hands.hand === "touch" ? "The horse waits here. The horseshoe whistles for it from anywhere." : "The horse waits here. [F] whistles for it from anywhere.");
+    else if (what === "pinned") say("You are at your mark.", 3000);
     else if (what === "nohorse") say("There is nowhere near here for the horse to stand", 3500);
     else if (what === "boat") tip("boat", "Steer for any shallow shore to step out.");
   }
 
-  // --- the sheet of paper ---
-  const leaves = {}, lives = new Set();
-  function open(leaf) {
-    if (view === "title" || !$(leaf)) return;
-    view = "sheet"; held.clear(); stick = [0, 0];
-    $("t-fast").classList.remove("held");
-    if (locked()) { letGo = true; document.exitPointerLock(); }
-    $("sheet").hidden = false; $("sheet").dataset.leaf = leaf;
-    for (const l of document.querySelectorAll(".leaf")) l.classList.toggle("on", l.id === leaf);
-    for (const b of document.querySelectorAll(".paper nav [data-open]")) {
-      b.classList.toggle("on", b.dataset.open === leaf);
-      if (b.dataset.open === leaf) { const n = b.parentNode; n.scrollLeft = b.offsetLeft - n.offsetLeft - (n.clientWidth - b.offsetWidth) / 2; }
-    }
-    (leaves[leaf] || (() => {}))();
-    $("close").focus({ preventScroll: true });
-    save();
-  }
-  function shut() { $("sheet").hidden = true; view = "play"; last = 0; canvas.focus(); }
-  for (const b of document.querySelectorAll("[data-open]")) b.addEventListener("click", () => open(b.dataset.open));
-  $("close").addEventListener("click", shut);
-  $("sheet").addEventListener("click", e => { if (e.target === $("sheet")) shut(); });
-
-  // The bag: standing, what is carried and what has been made better.
-  const SORTS = [["supply", "Supplies"], ["stuff", "For making"], ["curio", "Curios"], ["token", "For others"]];
-  function bag() {
-    const p = pack(), r = told?.rank || 1, now = CAT.ranks[r - 1], next = CAT.ranks[r], out = [];
-    out.push(el("h2", `${now[1]}, rank ${r}`));
-    const bar = el("div", null, "meter"), fill = el("i"); bar.append(fill);
-    fill.style.width = (next ? (p.renown - now[0]) / (next[0] - now[0]) : 1) * 100 + "%";
-    const land = CAT.opens.findIndex(o => o === r + 1);
-    out.push(bar, el("p", next ? `${next[0] - p.renown} renown to ${next[1]}${land > 0 ? ", which opens the way to " + LANDS[land].name : ""}.` : "There is no higher standing. The lands know your lantern."));
-    const purse = el("p"); purse.append("You carry ", glims(p.glims), " glims."); out.push(purse);
-    for (const [sort, title] of SORTS) {
-      const all = Object.entries(p.bag).filter(([id]) => CAT.items[id]?.sort === sort);
-      if (!all.length) continue;
-      const list = el("ul", null, "shelf");
-      for (const [id, n] of all) {
-        const i = CAT.items[id], li = el("li"); li.append(el("b", i.name), el("small", ` × ${n}`), el("p", i.says));
-        if (id === "oil" && told.light < told.holds - 1) { const b = el("button", "Fill the lantern", "do"); b.addEventListener("click", () => { ask("pack", { use: "oil" }); again(); }); li.append(b); }
-        list.append(li);
-      }
-      out.push(el("h2", title), list);
-    }
-    if (!Object.keys(p.bag).length) out.push(el("p", "Nothing in it yet but a tinderbox and some string.", "quiet"));
-    const made = CAT.works.filter(w => p.works[w.id]);
-    if (made.length) {
-      const list = el("ul", null, "shelf");
-      for (const w of made) { const li = el("li"), n = p.works[w.id]; li.append(el("b", w.name), el("small", ` ${n} of ${w.steps.length}`), el("p", w.steps.slice(0, n).map(s => s.says).join(". ") + ".")); list.append(li); }
-      out.push(el("h2", "Made better"), list);
-    }
-    $("bag").replaceChildren(...out);
-  }
   // Draw the open leaf afresh, with the game's numbers as they now are.
-  function again() { frame(0, [0, 0, 0, 0, 0, 0, 0, 0, 0]); for (const e of told.events) happened(e); leaves[$("sheet").dataset.leaf]?.(); }
-
-  const SPAN = 4200, SIDE = 150;
-  let painted = null;
-  function paintLand() {
-    const c = document.createElement("canvas"); c.width = c.height = SIDE;
-    const g = c.getContext("2d"), im = g.createImageData(SIDE, SIDE), h = k => chart[2 * k];
-    let lo = 1e9, hi = -1e9;
-    for (let k = 0; k < SIDE * SIDE; k++) if (chart[2 * k + 1] >= 0) { lo = Math.min(lo, h(k)); hi = Math.max(hi, h(k)); }
-    const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
-    // Water at its edge and deep, land low and high, and woods; Midwinter's
-    // is a pale chart, for land under snow.
-    const [shoal, deep, low, high, trees] = land === 5
-      ? [[156, 184, 194], [74, 108, 132], [242, 236, 222], [188, 194, 204], [112, 136, 132]]
-      : [[146, 186, 190], [92, 140, 156], [233, 217, 176], [196, 158, 110], [142, 158, 104]];
-    for (let j = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++) {
-      const k = j * SIDE + i, wood = chart[2 * k + 1];
-      let col;
-      if (wood < 0) col = mix(shoal, deep, Math.min(-h(k) / 9, 1));
-      else {
-        const e = k + (i < SIDE - 1 ? 1 : 0), s = k + (j < SIDE - 1 ? SIDE : 0), up = (h(k) - lo) / Math.max(hi - lo, 1);
-        const slope = chart[2 * e + 1] < 0 || chart[2 * s + 1] < 0 ? 0 : (h(e) - h(k)) + (h(s) - h(k));
-        col = mix(low, high, up);
-        col = mix(col, trees, Math.min(wood, 1) * 0.55);
-        const shade = 1 + Math.max(-0.3, Math.min(0.22, slope / 34));
-        col = col.map(v => v * shade);
-      }
-      im.data.set([...col, 255], 4 * k);
-    }
-    g.putImageData(im, 0, 0);
-    painted = { visit, c };
-  }
-  function map() {
-    const c = $("chart"), key = $("key"), px = 1100, g = c.getContext("2d");
-    c.width = c.height = px;
-    g.fillStyle = "#e9d9b0"; g.fillRect(0, 0, px, px);
-    key.replaceChildren();
-    if (!plan) return;
-    if (chart) { if (painted?.visit !== visit) paintLand(); g.imageSmoothingQuality = "high"; g.drawImage(painted.c, 0, 0, px, px); }
-    const X = x => (x - plan.start[0] + SPAN / 2) / SPAN * px, Y = z => (plan.start[2] + SPAN / 2 - z) / SPAN * px;
-    // The lanes first, so that the main road runs over their ends.
-    g.lineJoin = g.lineCap = "round";
-    g.beginPath();
-    for (const l of plan.lanes || []) l.points.forEach((p, i) => { if (i % 3 && i < l.points.length - 1) return; g[i ? "lineTo" : "moveTo"](X(p[0]), Y(p[2])); });
-    g.strokeStyle = "#7a5533"; g.lineWidth = 5.5; g.stroke(); g.strokeStyle = "#f2e0b8"; g.lineWidth = 2.6; g.stroke();
-    if (road) {
-      g.beginPath();
-      for (let i = 0; i < road.length; i += 2) g[i ? "lineTo" : "moveTo"](X(road[i]), Y(road[i + 1]));
-      g.lineJoin = "round"; g.strokeStyle = "#5b3a22"; g.lineWidth = 9; g.stroke(); g.strokeStyle = "#fbf1da"; g.lineWidth = 5; g.stroke();
-    }
-    for (const v of plan.villages || []) {
-      const x = X(v.at[0]), y = Y(v.at[2]);
-      for (const [dx, dy, k] of [[-13, 2, 0.8], [13, 3, 0.8], [0, -3, 1.1]]) {
-        g.beginPath(); g.moveTo(x + dx - 9 * k, y + dy); g.lineTo(x + dx, y + dy - 11 * k); g.lineTo(x + dx + 9 * k, y + dy);
-        g.lineTo(x + dx + 7 * k, y + dy); g.lineTo(x + dx + 7 * k, y + dy + 10 * k); g.lineTo(x + dx - 7 * k, y + dy + 10 * k); g.lineTo(x + dx - 7 * k, y + dy); g.closePath();
-        g.fillStyle = "#fbf1da"; g.fill(); g.strokeStyle = "#5b3a22"; g.lineWidth = 2.4; g.stroke();
-      }
-    }
-    const title = el("li"); title.append(el("h2", LANDS[land].name), el("small", `${count(told?.lit)} of 6 beacons lit`)); key.append(title);
-    told?.marks.forEach(m => {
-      const lit = m.kind === "lit", x = X(m.at[0]), y = Y(m.at[1]), s = m.goal ? 46 : 34;
-      if (m.goal) { g.beginPath(); g.arc(x, y, 38, 0, 7); g.strokeStyle = "#a13f0e"; g.lineWidth = 5; g.stroke(); }
-      g.save(); g.translate(x - s / 2, y - s / 2); g.scale(s / 24, s / 24);
-      const p = new Path2D(ICON[m.kind]);
-      g.lineWidth = 4; g.strokeStyle = "#fbf1da"; g.stroke(p); g.fillStyle = lit ? "#d9620f" : "#1c2145"; g.fill(p, "evenodd"); g.restore();
-      if (!m.name && !NAMES[m.kind] && !lit) return;
-      const k = lit ? plan.beacons.findIndex(b => Math.hypot(b[0] - m.at[0], b[2] - m.at[1]) < 1) : -1;
-      const li = el("li", lit ? NAMES[["hearth", "hill", plan.afloat ? "water" : "woods", "sky", "courier", "wisps"][k]] + ", lit" : m.name || NAMES[m.kind], lit ? "lit" : "");
-      const far = m.away < 950 ? `${Math.round(m.away / 10) * 10} m away` : `${(m.away / 1000).toFixed(1)} km away`;
-      li.append(el("small", m.goal ? far + ", and next" : far)); key.append(li);
-      // From light to light: any beacon that burns can be gone to.
-      if (k >= 0 && m.away > 40) {
-        const b = el("button", "Go there", "do"); b.addEventListener("click", () => by_fire(k, b)); li.append(b);
-      }
-    });
-    g.font = `italic 27px ${getComputedStyle(body).fontFamily}`; g.textAlign = "center"; g.lineJoin = "round";
-    for (const v of plan.villages || []) {
-      const half = g.measureText(v.name).width / 2 + 8, x = Math.max(half, Math.min(px - half, X(v.at[0]))), y = Y(v.at[2]) + 38;
-      g.strokeStyle = "#f2e5c6"; g.lineWidth = 7; g.strokeText(v.name, x, y); g.fillStyle = "#3a2414"; g.fillText(v.name, x, y);
-    }
-    if (told) {
-      g.save(); g.translate(X(told.at[0]), Y(told.at[1])); g.rotate(told.facing);
-      g.beginPath(); g.moveTo(0, -26); g.lineTo(17, 18); g.lineTo(0, 8); g.lineTo(-17, 18); g.closePath();
-      g.fillStyle = "#e8480f"; g.strokeStyle = "#fbf1da"; g.lineWidth = 5; g.stroke(); g.fill(); g.restore();
-    }
-  }
-  function by_fire(k, b) {
+  function again() { frame(0, [0, 0, 0, 0, 0, 0, 0, 0, 0]); for (const e of told.events) happened(e); sheet.again(); }
+  // From light to light: to any beacon that burns. Says why not, if it cannot be.
+  function by_fire(k) {
     const r = JSON.parse(play.does("fire", JSON.stringify(k)));
-    if (r.no) { b.replaceWith(el("small", r.no)); return; }
-    shut(); for (const e of r.events) happened(e); save();
+    if (r.no) return r.no;
+    sheet.shut(); for (const e of r.events) happened(e); save();
     // (Dark until the land about it is drawn.)
     body.classList.add("travelling"); there = false; settled = -8; quiet = true;
   }
-  function notes() {
-    const found = progress(land).notes, page = el("div", null, "page");
-    const all = LANDS.reduce((n, _, k) => n + count(progress(k).notes), 0);
-    const sights = play.sights(), WAYS = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
-    LANDS[land].notes.forEach(([name, text], i) => {
-      const d = el("div", null, found[i] ? "" : "no"), [x, z, far] = sights.subarray(3 * i, 3 * i + 3);
-      const way = told && WAYS[Math.round(Math.atan2(x - told.at[0], z - told.at[1]) / Math.PI * 4 + 8) % 8];
-      const hint = far < 0 || !told ? "None within sight of here. Try further along the road." : far < 15 ? "Right beside you." : `The nearest is about ${Math.round(far / 10) * 10} m to the ${way}.`;
-      d.append(el("h3", name), el("p", found[i] ? text : hint));
-      page.append(d);
-    });
-    $("notes").replaceChildren(el("h2", `Things seen in ${LANDS[land].name}`), el("p", `${count(found)} of 5 here, ${all} of 30 in all the lands.`), page);
-  }
-  const TINT = ["#55702f,#26381c", "#2f7a7c,#17394a", "#8a7f86,#3b3f5c", "#2f7fa6,#1d3d63", "#b4637c,#4a2a4d", "#5a7fb0,#1c2f55"];
-  function travel() {
-    const list = el("div", null, "lands");
-    LANDS.forEach((l, k) => {
-      const b = el("button"), n = count(progress(k).lit), shut_off = k !== land && !play.is_open(k);
-      b.disabled = shut_off;
-      b.style.background = `linear-gradient(170deg, ${TINT[k]})`;
-      if (k === land) b.className = "here";
-      b.append(el("b", l.name), el("span", k === land ? `You are here. ${n} of 6 lit` : shut_off ? `Opens at rank ${CAT.opens[k]}, ${CAT.ranks[CAT.opens[k] - 1][1]}` : n === 6 ? "Lit, all six" : n ? `${n} of 6 lit` : "Dark"));
-      b.addEventListener("click", () => {
-        if (k === land) return shut();
-        shut(); body.classList.add("travelling"); setTimeout(() => arrive(k), still ? 0 : 700);
-      });
-      list.append(b);
-    });
-    $("travel").replaceChildren(el("h2", "Where to?"), el("p", "Each land keeps its own beacons just as you left them. Renown opens the way to the next."), list);
-  }
-  const HOW = [["Walk", "[W] [A] [S] [D] or the arrows"], ["Look", "The mouse: click the view, or drag"], ["Jump", "[Space], and again in the air to open the glider"], ["Run, sprint, gust", "[Shift]"], ["Light, take, note", "[E]"], ["Horse", "[F] on and off"], ["Boat", "Wade into deep water"], ["Use what is in hand", "[Q]"], ["Map, quests, bag, notebook, travel", "[M] [J] [B] [N] [T]"], ["Full screen", "[G]"], ["Finds, and making things", "[C]"]];
-  const HOW_FINGERS = [["Walk", "Left thumb"], ["Look", "Drag on the right"], ["Jump", "Jump, and again in the air to open the glider"], ["Run, sprint, gust", "Fast"], ["Light, take, note", "Act"], ["Boat", "Wade into deep water"]];
-  function menu() {
-    $("controls").replaceChildren(...(touching ? HOW_FINGERS : HOW).flatMap(([a, b]) => { const d = el("dd"); lettered(d, b); return [el("dt", a), d]; }));
-    $("again").className = ""; $("again").textContent = "Put this land's beacons out again";
-  }
-  Object.assign(leaves, { map, bag, notes, travel, menu });
-  const heard = () => Sound.volume({ sound: (set.sound / 100) ** 1.5, music: (set.music / 100) ** 1.5 });
-  const bind = (id, key, after) => {
-    const i = $(id), tick = i.type === "checkbox";
-    tick ? i.checked = set[key] : i.value = set[key];
-    i.addEventListener("input", () => { set[key] = tick ? i.checked : i.type === "range" ? +i.value : i.value; keep(); after?.(); });
-  };
-  bind("s-quality", "quality", () => { step = 1; sized(); once = true; });
-  bind("s-sound", "sound", heard); bind("s-music", "music", heard); bind("s-look", "look"); bind("s-invert", "invert"); bind("s-fps", "fps", show_fps); show_fps();
-  heard();
-  $("again").addEventListener("click", e => {
-    const b = e.currentTarget;
-    if (!b.className) { b.className = "sure"; b.textContent = "Press again to put them out"; return; }
-    kept.lands[land] = { notes: progress(land).notes }; keep();
-    shut(); body.classList.add("travelling"); setTimeout(() => arrive(land), still ? 0 : 700);
-  });
 
   // --- the other parts ---
   Parts.start({
     // Let go of the pointer, so that something over the view can be clicked.
-    free: () => { if (locked()) { letGo = true; document.exitPointerLock(); } },
-    el, icon, glims, many, lettered, banner, got, tip, ask, pack, open, shut, again, playing, glance: () => { once = true; },
-    say: (text, ms) => say(text, ms), touching: () => touching, told: () => told, land: () => land,
+    free: () => hands.release(), hands,
+    el, icon, glims, many, lettered, banner, got, tip, ask, pack, open: sheet.open, shut: sheet.shut, tabs: sheet.tabs, again, playing, glance: () => { once = true; },
+    say: (text, ms) => say(text, ms), touching: () => hands.hand === "touch", told: () => told, land: () => land,
     items: CAT.items, works: CAT.works, ranks: CAT.ranks, opens: CAT.opens, lands: LANDS,
     lacks: id => play.lacks(id), asks: id => play.asks(id), set, hud: $("hud"), sound: Sound,
   });
   for (const part of Parts.all()) {
     Object.assign(ICON, part.icons);
-    for (const { id, name, draw, nav, live } of part.leaves || []) {
+    for (const { id, name, draw, live, key, button } of part.leaves || []) {
       const node = el("div", null, "leaf"); node.id = id;
       $("menu").before(node);
-      leaves[id] = () => draw(node);
-      if (live) lives.add(id);
-      if (nav) { const b = el("button", name); b.dataset.open = id; b.addEventListener("click", () => open(id)); document.querySelector('.paper nav [data-open="travel"]').before(b); }
+      sheet.leaves[id] = () => draw(node);
+      if (live) sheet.lives.add(id);
+      hands.page(id, name, key, button);
     }
   }
+  sheet.shape();
+  G.settled();
 
   // --- frames ---
   let last = 0, there = false, quiet = false, settled = 0, once = false, failed = false;
@@ -619,11 +279,16 @@
     if (told.error && !failed) { failed = true; console.error(told.error); body.classList.add("title"); trouble("This graphics card could not draw the world: " + told.error.slice(0, 200)); }
     if (!there && told.ready && ++settled > 3) {
       there = true; at(1); body.classList.remove("loading", "travelling");
-      if (view === "title") { begin.disabled = false; begin.textContent = count(progress(land).lit) ? "Go on" : "Set out"; }
-      else if (!quiet) welcome();
+      if (view === "title") front(); else if (!quiet) welcome();
       quiet = false;
     }
     return told;
+  }
+  function front() {
+    const lit = LANDS.reduce((n, _, k) => n + count(progress(k).lit), 0), known = lit || kept.pack?.renown;
+    begin.disabled = false; begin.textContent = known ? "Go on" : "Set out"; $("fore").hidden = false;
+    $("standing").hidden = !known;
+    if (known) $("standing").replaceChildren(`${LANDS[land].name}. ${lit} of 36 beacons lit, `, glims(kept.pack?.glims || 0));
   }
   function welcome() {
     const n = count(progress(land).lit);
@@ -632,12 +297,13 @@
   function tick(now) {
     requestAnimationFrame(tick);
     if (stopped || failed) return;
+    hands.tick(now);
     const ms = last ? now - last : 16; last = now;
     // (Behind some pages the view is part of the page, and stays alive.)
-    const live = view === "sheet" && lives.has($("sheet").dataset.leaf);
+    const live = view === "sheet" && sheet.lives.has(sheet.leaf());
     if (view === "sheet" && there && !once && !live) return;
     const idle = view !== "play";
-    const w = idle ? [0, 0, view === "title" && there && !still ? 0.00007 * Math.min(ms, 60) : 0, 0, 0, 0, 0, 0] : wish(Math.min(ms, 60) / 1000);
+    const w = idle ? [0, 0, view === "title" && there && !still() ? 0.00007 * Math.min(ms, 60) : 0, 0, 0, 0, 0, 0] : hands.wish(Math.min(ms, 60) / 1000);
     frame(view === "sheet" && !live ? 0 : Math.min(ms, 100) / 1000, w);
     once = false;
     if (there) { for (const e of told.events) happened(e); if (told.events.includes("save")) save(); if (view === "play") { write(told); pace(ms); if (set.fps) count_frame(now); } }
@@ -646,17 +312,16 @@
   begin.addEventListener("click", () => {
     if (!there) return;
     Sound.start(); view = "play"; last = 0; body.classList.remove("title"); play.behind(); canvas.focus();
-    if (matchMedia("(pointer: coarse)").matches) fingers(true);
     welcome();
-    setTimeout(() => tip("start", touching ? "Left thumb to walk, right to look round. The blue light marks the first beacon." : "[W] [A] [S] [D] to walk, the mouse to look, [Shift] to run. The blue light marks the first beacon."), 5600);
   });
   document.addEventListener("visibilitychange", () => { last = 0; if (document.hidden) { Sound.hush(); if (view !== "title") save(); } else Sound.wake(); });
   addEventListener("pagehide", () => { if (view !== "title") save(); });
 
   canvas.tabIndex = -1;
-  if (matchMedia("(pointer: coarse)").matches) $("howto").textContent = "Sound on if you can. Best held sideways.";
+  if (matchMedia("(pointer: coarse)").matches) { hands.fingers(true); $("howto").textContent = "Sound on if you can. Best held sideways."; }
   else $("howto").textContent = "Keyboard and mouse, or a gamepad. Sound on if you can.";
   sized(); arrive(land, true); at(0.86, "Building the land");
-  if (query.has("still")) window.stage = { play, frame, digger, waiting, get told() { return told; }, get plan() { return plan; }, write, happened, open, shut, say, banner, ask, pack, save, again, go(v) { view = v; body.classList.remove("title"); }, STEPS, arrive, get there() { return there; }, canvas, LANDS, taps, held, fingers, get chart() { return chart; } };
-  else requestAnimationFrame(tick);
+  // (?still steps by hand; ?watch goes on by itself, to be looked into.)
+  if (query.has("still") || query.has("watch")) window.stage = { play, frame, digger, waiting, get told() { return told; }, get plan() { return plan; }, write, happened, open: sheet.open, shut: sheet.shut, hands, over, sheet, map: G.map, set, settled: G.settled, say, banner, ask, pack, save, again, go(v) { view = v; body.classList.remove("title"); }, STEPS, arrive, get there() { return there; }, canvas, LANDS, taps: hands.taps, held: hands.held, fingers: hands.fingers, get chart() { return chart; } };
+  if (!query.has("still")) requestAnimationFrame(tick);
 })();
