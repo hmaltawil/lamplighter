@@ -4,12 +4,13 @@
 
 use super::{Goal, Part, Set, Sign};
 use crate::game::{Here, Way};
-use crate::gfx::roam::finds::{self, Find, GLINTS, THINGS, TREASURES};
+use crate::gfx::roam::finds::{self, Find, GLINTS, MATERIALS, THINGS, TREASURES};
 use crate::gfx::roam::hoard::{Hoard, BURIED, CHESTS, LOOSE};
 use crate::gfx::roam::math::{add, lerp, scale, V3};
 use crate::gfx::roam::survey::{Place, Plan};
 use crate::gfx::roam::terrain::TerrainData;
 use crate::gfx::roam::{props, Mesh, MAT_LAMP, MAT_MATT};
+use crate::rules::goods::item;
 use crate::rules::making::{self, CAKE, GUST, KEEPSAKES, MATERIAL, NEEDLE, TREASURE};
 use crate::rules::{Reward, Stat};
 use lying::{chance, lay_out, Lying};
@@ -45,6 +46,8 @@ struct Kept {
     lands: [Found; 6],
     /// What [Q] uses.
     hand: String,
+    /// What is being gathered for: see `making::takes`.
+    aim: String,
     /// Seconds left of a needle, and of a cake.
     needle: f64,
     cake: f64,
@@ -54,9 +57,16 @@ struct Kept {
 const REGROWS: f64 = 900.0;
 /// Beacons that must burn before the great chest opens.
 const FOR_GREAT: usize = 3;
-/// How far off materials are drawn, and shown by a light alone (m).
+/// How far off materials are drawn, and shown by a light alone (m): what is
+/// common, less so and seldom; and what is being gathered for.
 const SEEN: f64 = 36.0;
-const GLIMPSED: f64 = 85.0;
+const GLIMPSED: [f64; MATERIALS] = [85.0, 95.0, 125.0];
+const WANTED: f64 = 165.0;
+/// So many gathered, each soon after the last (s), and that one is double.
+const RUN: u32 = 6;
+const RUN_GAP: f64 = 12.0;
+/// What may be kept at hand.
+const HANDY: [&str; 3] = [NEEDLE, GUST, CAKE];
 /// From how far off a chest or a treasure is put on the map.
 const NOTED: f64 = 32.0;
 const NEEDLE_LASTS: f64 = 150.0;
@@ -71,8 +81,33 @@ const fn glims(glims: u32, renown: u32) -> Reward {
 }
 /// What there is in a plain chest, a hidden one and the great one; and for
 /// the rest. (About 150 glims and 50 renown a land: see DESIGN.md.)
-const CHEST: [Reward; 3] = [glims(5, 0), glims(8, 0), glims(25, 10)];
-const BURIAL: Reward = glims(8, 3);
+const CHEST: [Reward; CHESTS] = {
+    const fn r(glims: u32, items: &'static [(&'static str, u32)]) -> Reward {
+        Reward {
+            glims,
+            renown: 0,
+            items,
+        }
+    }
+    [
+        // (The first holds what leads to the next.)
+        r(8, &[(NEEDLE, 1)]),
+        r(8, &[("oil", 1)]),
+        r(8, &[(GUST, 2)]),
+        r(12, &[(NEEDLE, 1), (CAKE, 1)]),
+        r(12, &[(GUST, 3)]),
+        r(12, &[("flare", 2)]),
+        r(12, &[("oil", 2)]),
+        r(12, &[(CAKE, 2)]),
+        r(12, &[(GUST, 2), ("flare", 1)]),
+        Reward {
+            glims: 30,
+            renown: 10,
+            items: &[("oil", 2), ("flare", 2)],
+        },
+    ]
+};
+const BURIAL: Reward = glims(10, 3);
 const FOUND: Reward = glims(0, 3);
 const WHOLE: Reward = glims(38, 16);
 
@@ -99,6 +134,13 @@ pub struct Finds {
     /// How far open each chest is, dug ones after the others.
     lids: [f32; CHESTS + BURIED],
     next_hum: f64,
+    /// Which of this land's materials are wanted, the nearest of them, and
+    /// whether any was still short when last looked.
+    want: [bool; MATERIALS],
+    nearest: Option<usize>,
+    short: bool,
+    /// How many were gathered one soon after another, and when the last was.
+    run: (u32, f64),
 }
 
 fn far(a: Place, b: Place) -> f64 {
@@ -179,7 +221,8 @@ impl Part for Finds {
         self.look -= here.dt;
         if self.look <= 0.0 {
             self.look = 0.5;
-            let near = |l: &Lying| here.away(l.at) < GLIMPSED + 15.0;
+            self.look_out(here, now);
+            let near = |l: &Lying| here.away(l.at) < self.glimpsed(l.which) + 15.0;
             self.close = (0..self.lying.len())
                 .filter(|&k| near(&self.lying[k]))
                 .collect();
@@ -215,9 +258,13 @@ impl Part for Finds {
     fn does(&mut self, here: &mut Here, what: &Value) -> Result<Value, String> {
         if let Some(id) = what["make"].as_str() {
             let made = making::make_one(here.pack_mut(), id)?;
-            if [GUST, NEEDLE, CAKE].contains(&made.0) && self.kept.hand.is_empty() {
+            if HANDY.contains(&made.0) {
                 self.kept.hand = made.0.into();
             }
+            if self.kept.aim == id {
+                self.kept.aim.clear();
+            }
+            self.look = 0.0;
             here.sound("made");
             here.event(format!("got:{}:{}", made.0, made.1));
             here.event(format!("finds:made:{id}"));
@@ -229,11 +276,40 @@ impl Part for Finds {
             here.save();
             return Ok(Value::Null);
         }
+        if what["next"].as_bool() == Some(true) {
+            self.next_hand(here);
+            return Ok(json!(self.kept.hand));
+        }
+        if let Some(id) = what["aim"].as_str() {
+            self.kept.aim = id.into();
+            (self.look, self.short) = (0.0, false);
+            here.save();
+            return Ok(Value::Null);
+        }
         if what["book"].as_bool() == Some(true) {
             let lands: Vec<_> = self.kept.lands.iter().map(told).collect();
-            return Ok(json!({ "lands": lands, "hand": self.kept.hand }));
+            return Ok(json!({ "lands": lands, "hand": self.kept.hand, "aim": self.kept.aim }));
         }
         Err("Nothing to do".into())
+    }
+
+    fn heard(&mut self, _: &mut Here, event: &str) {
+        let made = event
+            .strip_prefix("improved:")
+            .and_then(|e| e.split(':').next());
+        if made.is_some() && made == self.kept.aim.strip_prefix("work:") {
+            self.kept.aim.clear();
+            self.look = 0.0;
+        }
+    }
+
+    /// What is being gathered for, and how much of it there is.
+    fn tell(&mut self, here: &mut Here) -> Value {
+        let Some((name, needs)) = making::takes(here.pack(), &self.kept.aim) else {
+            return Value::Null;
+        };
+        let have = |(id, n): &(&'static str, u32)| json!([id, here.pack().has(id).min(*n), n]);
+        json!({ "name": name, "needs": needs.iter().map(have).collect::<Vec<_>>() })
     }
 
     fn draw(&mut self, here: &mut Here, set: &mut Set) {
@@ -269,6 +345,11 @@ impl Part for Finds {
         let plan = here.plan();
         let f = &self.kept.lands[self.land];
         let seen = |k: usize| f.seen.contains(&k);
+        let wanted = self.nearest.map(|k| &self.lying[k]).map(|l| Sign {
+            kind: "gather",
+            at: l.at,
+            name: item(MATERIAL[self.land][l.which]).map(|i| i.name.into()),
+        });
         hidden(f, &plan.hoard)
             .filter_map(|(what, at)| {
                 let (kind, name) = match what {
@@ -286,6 +367,7 @@ impl Part for Finds {
                     name: Some(name.into()),
                 })
             })
+            .chain(wanted)
             .collect()
     }
 
@@ -337,6 +419,48 @@ impl Finds {
         });
     }
 
+    fn glimpsed(&self, which: usize) -> f64 {
+        if self.want[which] {
+            WANTED
+        } else {
+            GLIMPSED[which]
+        }
+    }
+
+    /// See what is still wanted for what they gather for, and where the
+    /// nearest of it lies.
+    fn look_out(&mut self, here: &mut Here, now: f64) {
+        let takes = making::takes(here.pack(), &self.kept.aim);
+        let needs = takes.map_or(&[][..], |t| t.1);
+        let short = |id: &str| {
+            needs
+                .iter()
+                .any(|(i, n)| *i == id && here.pack().has(i) < *n)
+        };
+        self.want = MATERIAL[self.land].map(short);
+        let any = needs.iter().any(|n| short(n.0));
+        self.nearest = (0..self.lying.len())
+            .filter(|&k| self.want[self.lying[k].which] && self.lying[k].back <= now)
+            .min_by(|&a, &b| {
+                let away = |k: usize| here.away(self.lying[k].at);
+                away(a).total_cmp(&away(b))
+            });
+        if self.short && !any && takes.is_some() {
+            here.event(format!("finds:ready:{}", self.kept.aim));
+        }
+        self.short = any;
+    }
+
+    /// The next of what may be kept at hand, of those carried.
+    fn next_hand(&mut self, here: &Here) {
+        let at = HANDY.iter().position(|h| *h == self.kept.hand);
+        let from = at.map_or(0, |k| k + 1);
+        let next = (from..from + HANDY.len()).map(|k| HANDY[k % HANDY.len()]);
+        if let Some(id) = next.into_iter().find(|id| here.pack().has(id) > 0) {
+            self.kept.hand = id.into();
+        }
+    }
+
     /// Materials within reach are picked up in passing.
     fn gather(&mut self, here: &mut Here, now: f64) {
         let on_foot = here.way() == Way::Foot;
@@ -360,8 +484,18 @@ impl Finds {
             if self.kept.cake > 0.0 || chance(x, z, now as u32) < here.stat(Stat::Luck) {
                 n *= 2;
             }
+            self.run = if now - self.run.1 < RUN_GAP {
+                (self.run.0 % RUN + 1, now)
+            } else {
+                (1, now)
+            };
+            if self.run.0 == RUN {
+                n *= 2;
+                here.event("finds:run");
+            }
             here.gather(MATERIAL[self.land][which], n);
-            here.sound(["pick0", "pick1", "pick2"][which]);
+            here.sound(&format!("pick{which}-{}", self.run.0));
+            self.look = 0.0;
             self.fly(Find::Material(self.land, which), at, 0.0);
         }
     }
@@ -419,12 +553,8 @@ impl Finds {
         here.sound("chest");
         let key = self.key("chest", k);
         let why = ["A plain chest", "A hidden chest", "The great chest"][c.grand];
-        here.give_once(&key, &CHEST[c.grand], why);
-        self.spill(
-            here,
-            c.at,
-            [[2, 1, 0], [2, 1, (k % 2) as u32], [0, 3, 2]][c.grand],
-        );
+        here.give_once(&key, &CHEST[k], why);
+        self.spill(here, c.at, [[2, 1, 0], [3, 2, 1], [0, 4, 3]][c.grand]);
         if k < BURIED && !self.found().scraps[k] {
             // The chests by the way hold the scraps of map.
             self.found().scraps[k] = true;
@@ -525,12 +655,16 @@ impl Finds {
     /// What is kept at hand, on [Q].
     fn use_hand(&mut self, here: &mut Here) {
         self.kept.needle = (self.kept.needle - here.dt).max(0.0);
+        if here.pack().has(&self.kept.hand) == 0 {
+            self.next_hand(here);
+        }
         let id = self.kept.hand.clone();
         let n = here.pack().has(&id);
         if n == 0 {
             return;
         }
-        let of = |name: &str| format!("{name} ({n})");
+        let more = HANDY.iter().filter(|h| here.pack().has(h) > 0).count() > 1;
+        let of = |name: &str| format!("{name} ({n}){}", if more { "  [X] next" } else { "" });
         #[allow(clippy::collapsible_match)]
         match id.as_str() {
             GUST if here.way() != Way::Boat => {
@@ -588,7 +722,8 @@ impl Finds {
         let now = self.kept.lands[self.land].time;
         for l in self.close.iter().map(|k| &self.lying[*k]) {
             let away = far(v.you, l.at);
-            if away > GLIMPSED || l.back > now {
+            let glimpsed = self.glimpsed(l.which);
+            if away > glimpsed || l.back > now {
                 continue;
             }
             let p = (v.stand)(l.at);
@@ -599,10 +734,12 @@ impl Finds {
                 finds::glint(m, add(p, [0.0, 0.62, 0.0]), 0.2, v.t + turn, c);
             } else {
                 // A spark that comes and goes, fading in as you come nearer.
-                let k = (1.0 - (away - SEEN) / (GLIMPSED - SEEN)) as f32;
+                let k = (1.0 - (away - SEEN) / (glimpsed - SEEN)) as f32;
                 let k = 0.4 + k * (0.5 + 0.5 * (v.t * 2.1 + turn * 9.0).sin());
                 m.mat = MAT_LAMP;
-                props::speck(m, add(p, [0.0, 0.6, 0.0]), 0.06 * k, scale(c, k));
+                // What is wanted, and what is seldom, shows larger.
+                let size = [0.06, 0.07, 0.1][l.which] * if self.want[l.which] { 1.8 } else { 1.0 };
+                props::speck(m, add(p, [0.0, 0.6, 0.0]), size * k, scale(c, k));
             }
         }
     }
