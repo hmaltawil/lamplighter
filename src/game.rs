@@ -95,6 +95,9 @@ pub struct Saved {
     /// Where they last stood on dry ground: they come back there.
     #[serde(default)]
     pub at: Option<[f64; 2]>,
+    /// The player's own mark on the map: east and north.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<[f64; 2]>,
 }
 
 /// Where the nearest road is, seen from a place: the main road or a lane.
@@ -252,6 +255,9 @@ pub struct Game {
     side: f64,
     /// Seconds since the player last turned the view.
     let_be: f64,
+    /// As the player has it: how many times as far off the view stands, and
+    /// whether it comes round behind them by itself.
+    pub sight: (f64, bool),
     eye_back: f64,
     eye_up: f64,
     /// How much more level than `view` the camera looks, under a roof.
@@ -367,6 +373,7 @@ impl Game {
             view: [p.heading, -0.1],
             side: 1.0,
             let_be: 9.0,
+            sight: (1.0, true),
             eye_back: 5.4,
             eye_up: p.ele + 1.5,
             eye_dip: 0.0,
@@ -559,7 +566,7 @@ impl Game {
         self.view[1] = (self.view[1] + ly).clamp(-1.25, 0.6);
         let y = &self.you;
         let going = y.v[0].hypot(y.v[2]).max(y.speed.abs());
-        if self.let_be > 0.9 && going > 1.5 {
+        if self.sight.1 && self.let_be > 0.9 && going > 1.5 {
             // Left alone, the view comes round behind.
             let off = wrap(y.heading - self.view[0]);
             let rate = match y.way {
@@ -587,7 +594,7 @@ impl Game {
             // (Something tall stands there: from lower, and looking up.)
             (back + 4.4, up + 1.7)
         } else {
-            (back, up)
+            (back * self.sight.0, up)
         };
         self.eye_up = ease(self.eye_up, y.at[1] + up, 14.0, dt);
         if (self.eye_up - y.at[1] - up).abs() > 3.0 {
@@ -653,6 +660,13 @@ impl Game {
     fn play(&mut self, wish: &Wish, dt: f64) -> Option<String> {
         let act = wish.act && !self.was.act;
         let p = self.you.at;
+        if let Some([x, z]) = self.saved.pin {
+            if (x - p[0]).hypot(z - p[2]) < 10.0 {
+                self.saved.pin = None;
+                self.say("pinned");
+                self.say("save");
+            }
+        }
         let plan = self.plan.take()?;
         let mut prompt = None;
         let slow = self.you.way != Way::Glide;
@@ -1797,6 +1811,10 @@ impl Game {
         }
         for s in signs {
             mark(s.kind, s.at, false, s.name);
+        }
+        if let Some([x, z]) = self.saved.pin {
+            let g = self.ground(x, z).unwrap_or(y.at[1]);
+            mark("pin", [x, g + 2.5, z], false, Some("Your mark".into()));
         }
         if let Some((g, (kind, at))) = on.as_ref().and_then(|g| Some((g, g.at?))) {
             mark(kind, at, true, Some(g.title.clone()));
