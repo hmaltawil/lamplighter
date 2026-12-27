@@ -130,7 +130,7 @@ Parts.add("finds", game => {
     };
     list("To use up", could.filter(m => !m.once));
     list("To keep", could.filter(m => m.once));
-    out.push(el("p", (game.touching() ? "What is kept at hand has a button of its own." : "What is kept at hand is used with Q.") + (could.length < makings.length ? " There is more to make of what grows in lands not open yet." : ""), "finds-chests"));
+    out.push(el("p", (game.touching() ? "What is kept at hand has a button of its own." : "What is kept at hand is used with " + (game.hands.named("tool") ?? "a key of its own") + ".") + (could.length < makings.length ? " There is more to make of what grows in lands not open yet." : ""), "finds-chests"));
     return out;
   }
 
@@ -147,13 +147,6 @@ Parts.add("finds", game => {
   }
   const show = c => { queue.push(c); if (!busy) next(); };
 
-  addEventListener("keydown", e => {
-    if (e.code !== "KeyC" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || document.body.classList.contains("title")) return;
-    const s = document.getElementById("sheet");
-    !s.hidden && s.dataset.leaf === "finds" ? game.shut() : game.open("finds");
-    e.preventDefault();
-  });
-
   return {
     icons: {
       chest: "M3 11a5 5 0 0 1 5-6h8a5 5 0 0 1 5 6h-7v-1h-4v1zM3 13h7v3h4v-3h7v7H3z",
@@ -161,7 +154,7 @@ Parts.add("finds", game => {
       dig: "M5 2 12 9 19 2 22 5 15 12 22 19 19 22 12 15 5 22 2 19 9 12 2 5z",
       needle: "M12 1 17 12 12 23 7 12zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z",
     },
-    leaves: [{ id: "finds", name: "Finds", nav: true, draw }],
+    leaves: [{ id: "finds", name: "Finds", nav: true, key: "KeyC", button: 14, draw }],
     happened(what, rest) {
       // Beside each thing got, its picture.
       if (what === "got" || what === "given") return queueMicrotask(() => {

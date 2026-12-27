@@ -3,7 +3,7 @@
 Parts.add("shops", game => {
   const { el, glims } = game;
   const ask = what => game.ask("shops", what);
-  let cat = null, wants = {}, now = null, tab = "works", shown = "", trying = "", pads = 0;
+  let cat = null, wants = {}, now = null, tab = "works", shown = "", trying = "";
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const button = (text, key, does, cls = "do") => {
@@ -42,7 +42,7 @@ Parts.add("shops", game => {
   function opened(leaf, more) {
     cat ||= ask({ catalogue: true }).said;
     if (!Object.keys(wants).length) for (const w of cat.wants) wants[w.id] = w;
-    if (shown !== leaf) { shown = leaf; trying = ""; now = ask({ show: { ...stand(), ...more } }).said; pad(); }
+    if (shown !== leaf) { shown = leaf; trying = ""; now = ask({ show: { ...stand(), ...more } }).said; }
     now = ask({}).said;
   }
   const purse = p => { const s = el("p", null, "shops-purse"); s.append(glims(p.glims)); return s; };
@@ -156,29 +156,6 @@ Parts.add("shops", game => {
     fill(node, ...out);
   }
 
-  // The pad: up and down go from one thing to the next, A takes, B shuts.
-  function pad() {
-    const mine = ++pads, was = {};
-    const tick = () => {
-      if (mine !== pads || $("sheet").hidden || !["stall", "wardrobe"].includes($("sheet").dataset.leaf)) return;
-      const g = [...(navigator.getGamepads?.() || [])].find(Boolean);
-      if (g) {
-        const b = k => !!g.buttons[k]?.pressed, y = g.axes[1] || 0, x = g.axes[0] || 0;
-        const is = { next: b(13) || b(15) || y > 0.6 || x > 0.6, last: b(12) || b(14) || y < -0.6 || x < -0.6, take: b(0), shut: b(1) };
-        const all = [...$("sheet").querySelectorAll("button:not(:disabled)")].filter(e => e.offsetParent), at = all.indexOf(document.activeElement);
-        const go = by => { const e = all[(at + by + all.length) % all.length]; e?.focus(); e?.scrollIntoView({ block: "nearest" }); };
-        if (is.next && !was.next) go(1);
-        if (is.last && !was.last) go(-1);
-        if (is.take && was.take === false) document.activeElement?.click();
-        if (is.shut && was.shut === false) return game.shut();
-        Object.assign(was, is);
-      }
-      requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  }
-  const $ = id => document.getElementById(id);
-
   return {
     icons: {
       trader: "M4 10 6 4h12l2 6zM5 12h14v5H5zM8 18a2 2 0 1 0 .1 0zM16 18a2 2 0 1 0 .1 0z",
@@ -186,10 +163,10 @@ Parts.add("shops", game => {
     },
     leaves: [
       { id: "stall", name: "Trader", live: !still, draw },
-      { id: "wardrobe", name: "Wardrobe", nav: true, live: !still, draw: wardrobe },
+      { id: "wardrobe", name: "Wardrobe", nav: true, key: "KeyO", live: !still, draw: wardrobe },
     ],
     // (Called only while playing: the page has been shut.)
-    tell() { if (shown) { shown = ""; trying = ""; pads++; ask({ show: null }); } },
+    tell() { if (shown) { shown = ""; trying = ""; ask({ show: null }); } },
     happened(what, rest, whole) {
       // (At the stall the page itself shows it.)
       if (what === "improved" && shown !== "stall") {
