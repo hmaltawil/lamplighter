@@ -43,6 +43,8 @@ pub enum Find {
     Thing(usize),
     /// A turned patch of earth.
     Mound,
+    /// One of those that keep a chest shut.
+    Candle,
 }
 
 /// What is made or given rather than found, by its id in the pack: only
@@ -2170,6 +2172,11 @@ pub fn model(what: Find) -> Rc<Mesh> {
                     chest(&mut m, grand, 0.0);
                     m
                 }
+                Find::Candle => {
+                    let mut m = Mesh::default();
+                    candle(&mut m);
+                    m
+                }
                 Find::Mound => {
                     let mut m = Mesh::default();
                     mound(&mut m);
@@ -2179,6 +2186,37 @@ pub fn model(what: Find) -> Rc<Mesh> {
         });
         made.clone()
     })
+}
+
+/// A candle on a worn stone, a metre high in all.
+fn candle(m: &mut Mesh) {
+    m.mat = MAT_MATT;
+    let stone = [0.30, 0.31, 0.34];
+    let foot = [(0.30, -0.4), (0.27, 0.10), (0.20, 0.20), (0.165, 0.52)];
+    m.lathe([0.0; 3], &foot, 9, scale(stone, 0.85));
+    let head = [(0.165, 0.52), (0.25, 0.60), (0.26, 0.68), (0.0, 0.70)];
+    m.lathe([0.0; 3], &head, 9, stone);
+    let wax = [0.86, 0.78, 0.60];
+    let stub = [(0.115, 0.69), (0.085, 0.73), (0.075, 0.96), (0.0, 0.94)];
+    m.lathe([0.0; 3], &stub, 9, wax);
+    for k in 0..4 {
+        // What ran down it.
+        let a = k as f32 * 1.7 + 0.4;
+        let at = [
+            0.078 * a.cos(),
+            0.80 + 0.03 * (k % 3) as f32,
+            0.078 * a.sin(),
+        ];
+        m.egg(at, [0.018, 0.09, 0.018], scale(wax, 0.96));
+    }
+    m.tube(
+        [0.0, 0.93, 0.0],
+        [0.01, 1.02, 0.0],
+        0.008,
+        0.006,
+        4,
+        [0.04; 3],
+    );
 }
 
 /// A chest, its lid `open` 0 to 1.
@@ -2345,7 +2383,7 @@ mod tests {
     use super::*;
 
     fn all() -> Vec<Find> {
-        let mut all = vec![Find::Mound];
+        let mut all = vec![Find::Mound, Find::Candle];
         all.extend((0..3).map(Find::Chest));
         all.extend((0..THINGS.len()).map(Find::Thing));
         for l in 0..6 {

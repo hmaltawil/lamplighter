@@ -82,10 +82,10 @@ const { start } = require("./lib");
     B.turn = async () => {
       const m = goal(), t = T(), title = t.goal, p = t.prompt || "";
       const talk = t.parts.quests?.talk;
-      if (talk?.choices?.length) { S.ask("quests", { choose: talk.choices.length - 1 }); await rest(0.3); return "said: " + talk.choices.at(-1)[0]; }
+      if (talk?.choices?.length) { const k = /^Raise/.test(title) ? 0 : talk.choices.length - 1; S.ask("quests", { choose: k }); await rest(0.3); return "said: " + talk.choices[k][0]; }
       if (talk) { await press(6); return "talk"; }
       if (title === "See off the shades" || p.startsWith("Too dark")) { await drive(); return "drove off"; }
-      if (/^Travel to|^Raise|^The land is lit|^Call out the dark/.test(title)) return title;
+      if (/^Travel to|^The land is lit|^Call out the dark/.test(title) || /^Raise/.test(title) && !m) return title;
       if (/^Glide through the rings/.test(title)) { await rings(); return "flew, " + T().hint; }
       if (t.way === "glide") { await land(); return "came down"; }
       if (!m) { await rest(1); return "nowhere to go: " + t.hint; }

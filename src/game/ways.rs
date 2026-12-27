@@ -2,8 +2,16 @@
 
 use super::*;
 
+/// How long the sail is held right back before it hangs, if it can (s).
+const HANGS: f64 = 1.4;
+
 impl Game {
     pub(super) fn walk(&mut self, wish: &Wish, jump: bool, ride: bool, dt: f64) {
+        let stop = jump || ride;
+        let go = wish.go[0].abs() + wish.go[1].abs() > 0.3;
+        if self.approaches(stop, dt) || self.fusses(stop || go, dt) {
+            return;
+        }
         let [gx, gy] = wish.go;
         let push = gx.hypot(gy).min(1.0);
         let top = self
@@ -60,26 +68,7 @@ impl Game {
             }
         }
         self.fall(dt);
-        let y = &mut self.you;
-        let moved = (y.at[0] - p[0]).hypot(y.at[2] - p[2]) / dt.max(1e-3);
-        y.speed = ease(y.speed, moved, 12.0, dt);
-        // A stride of both steps: longer the faster they go.
-        let length = 1.25 + 0.27 * y.speed;
-        let old = y.stride;
-        if y.grounded {
-            y.stride += y.speed * dt / length;
-        }
-        let steps = (y.stride * 2.0).floor() != (old * 2.0).floor();
-        if steps && y.grounded && y.speed > 1.0 {
-            let paved = self.surface() != "grass";
-            self.say(if deep > 0.05 {
-                "sound:splash"
-            } else if paved {
-                "sound:step"
-            } else {
-                "sound:grass"
-            });
-        }
+        self.stride(p, dt);
         if ride && self.you.grounded && deep < 0.6 {
             self.mount();
             if self.riding() {
@@ -91,9 +80,30 @@ impl Game {
         }
     }
 
+    /// Their feet go on, and are heard, they having come from `p`.
+    pub(super) fn stride(&mut self, p: [f64; 3], dt: f64) {
+        let y = &mut self.you;
+        let moved = (y.at[0] - p[0]).hypot(y.at[2] - p[2]) / dt.max(1e-3);
+        y.speed = ease(y.speed, moved, 12.0, dt);
+        // A stride of both steps: longer the faster they go.
+        let length = 1.25 + 0.27 * y.speed;
+        let old = y.stride;
+        if y.grounded {
+            y.stride += y.speed * dt / length;
+        }
+        let steps = (y.stride * 2.0).floor() != (old * 2.0).floor();
+        if steps && y.grounded && y.speed > 1.0 {
+            let wet = self.water().is_some_and(|w| w - p[1] > 0.05);
+            let on = if wet { "water" } else { self.surface() };
+            let loud = (2.0 + self.you.speed * 0.9).min(9.0).round();
+            self.say(format!("sound:step-{on}-{loud}"));
+        }
+    }
+
     pub(super) fn open_glider(&mut self) {
         let y = &mut self.you;
         y.way = Way::Glide;
+        y.reined = 0.0;
         y.speed = y.v[0].hypot(y.v[2]).max(10.0);
         y.lift = 0.0;
         let above = {
@@ -160,8 +170,14 @@ impl Game {
         // Forward dives for speed, back holds it up and slow.
         let (dive, flare) = (gy.max(0.0), (-gy).max(0.0));
         let to = self.stats.get(Stat::Glide) + 11.0 * dive - 5.0 * flare;
-        // The best sail hangs on the wind instead, all but still.
-        let hang = if flare > 0.5 {
+        // The best sail, held back for a while, hangs on the wind all but
+        // still. (Not at once: it is also how anyone takes a bend.)
+        self.you.reined = if flare > 0.8 {
+            self.you.reined + dt
+        } else {
+            0.0
+        };
+        let hang = if self.you.reined > HANGS {
             self.stats.get(Stat::Hang)
         } else {
             0.0
@@ -316,6 +332,7 @@ impl Game {
             // The kite's rig: straight up, and flying.
             let y = &mut self.you;
             y.way = Way::Glide;
+            y.reined = 0.0;
             y.speed = y.speed.max(12.0);
             y.lift = 0.0;
             y.v[1] = 17.0;

@@ -143,6 +143,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "lamplighter-listen"
+version = "0.1.0"
+
+[[package]]
 name = "lamplighter-rules"
 version = "0.1.0"
 dependencies = [
