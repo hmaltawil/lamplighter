@@ -956,7 +956,7 @@ impl Game {
             ),
             Trial::Hill => (
                 "Light the hilltop beacon",
-                "Climb on foot. From the top, jump and jump again to open the glider.".into(),
+                "Your horse will take you up. From the top, jump and jump again to open the glider.".into(),
             ),
             Trial::Far if plan.is_some_and(|p| p.afloat) => (
                 "Light the beacon on the water",
