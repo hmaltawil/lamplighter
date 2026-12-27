@@ -111,7 +111,7 @@ pub fn flame(m: &mut Mesh, p: V3, size: f32, t: f32) {
     let s = size;
     let seed = (p[0] * 0.37 + p[2] * 0.73).rem_euclid(9.0);
     let flicker = 0.92 + 0.08 * (t * 8.3 + seed).sin() * (t * 5.1).sin();
-    let c = scale(sparks::FIRE, 1.35);
+    let c = scale(sparks::FIRE, 0.95);
     // (From across the land, a warm star.)
     let least = if s > 0.5 { 0.0075 } else { 0.0 };
     let mid = up(p, 1.1 * s);
@@ -119,7 +119,7 @@ pub fn flame(m: &mut Mesh, p: V3, size: f32, t: f32) {
         m,
         mid,
         6.5 * s,
-        scale([1.0, 0.42, 0.10], 0.42 * flicker),
+        scale([1.0, 0.34, 0.06], 0.4 * flicker),
         least,
     );
     for (x, z, r, h, k) in [

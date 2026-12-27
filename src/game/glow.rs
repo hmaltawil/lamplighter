@@ -38,6 +38,8 @@ struct Burst {
     what: What,
     at: Place,
     born: f64,
+    /// Which way they looked then.
+    way: f32,
 }
 
 #[derive(Default)]
@@ -68,7 +70,14 @@ fn flown(v: V3, drag: f32, g: f32, t: f32) -> V3 {
 
 impl Glow {
     /// What has happened since the last frame.
-    fn see(&mut self, events: &[String], pack: (u32, u32), at: Place, plan: &Plan, now: f64) {
+    fn see(
+        &mut self,
+        events: &[String],
+        pack: (u32, u32),
+        (at, way): (Place, f32),
+        plan: &Plan,
+        now: f64,
+    ) {
         self.bursts
             .retain(|b| (0.0..b.what.lasts()).contains(&(now - b.born)));
         let mut new = |what, at| {
@@ -77,6 +86,7 @@ impl Glow {
                     what,
                     at,
                     born: now,
+                    way,
                 });
             }
         };
@@ -139,7 +149,8 @@ impl Game {
         let now = self.clock;
         let at = self.lantern;
         let has = (self.pack.glims, self.pack.rank());
-        self.glow.see(&self.events, has, at, plan, now);
+        self.glow
+            .see(&self.events, has, (at, self.view[0] as f32), plan, now);
 
         let lantern = rel(at);
         let t = (now % 3600.0) as f32;
@@ -174,7 +185,7 @@ impl Game {
                     sparks::halo(m, lantern, 1.6, scale(GOLD, 0.9 * k), 0.0);
                     puff(m, lantern, 9, 1.5, age / 0.9, GOLD);
                 }
-                What::Won => won(m, from, age),
+                What::Won => won(m, from, b.way, age),
                 What::Rank => rose(m, rel(self.you.at), age),
             }
         }
@@ -282,11 +293,11 @@ fn puff(m: &mut Mesh, p: V3, n: usize, fast: f32, f: f32, c: V3) {
 /// down round it.
 fn catches(m: &mut Mesh, p: V3, age: f32) {
     let flash = (age * 9.0).min(1.0) * (-(age - 0.1).max(0.0) * 1.5).exp();
-    sparks::halo(m, p, 15.0, scale([1.0, 0.52, 0.16], 1.5 * flash), 0.02);
+    sparks::halo(m, p, 15.0, scale([1.0, 0.45, 0.11], 1.3 * flash), 0.02);
     if age < 3.5 {
         let k = (age * 3.0).min(1.0) * (1.0 - age / 3.5).powi(2);
         let r = 6.0 + 5.0 * (1.0 - (-age * 2.0).exp());
-        sparks::rays(m, p, r, scale([1.0, 0.6, 0.24], 0.9 * k), age * 0.35);
+        sparks::rays(m, p, r, scale([1.0, 0.46, 0.12], 0.9 * k), age * 0.35);
     }
     for k in 0..150 {
         // Most of them at once, and more for a while after.
@@ -301,7 +312,7 @@ fn catches(m: &mut Mesh, p: V3, age: f32) {
         let v = [a.cos() * wide, 9.0 + 11.0 * own(k, 5), a.sin() * wide];
         let at = |t: f32| add(p, flown(v, 1.1, 5.5, t));
         let f = t / life;
-        let c = lerp([1.0, 0.72, 0.32], [1.0, 0.22, 0.03], (f * 1.5).min(1.0));
+        let c = lerp([1.0, 0.50, 0.12], [1.0, 0.16, 0.02], (f * 1.5).min(1.0));
         let wink = 0.7 + 0.3 * (t * 26.0 + own(k, 6) * 60.0).sin();
         let long = scale(sub(at(t + 0.035), at(t)), 0.6);
         let c = scale(c, 1.7 * (1.0 - f).powf(1.2) * wink);
@@ -329,7 +340,7 @@ fn coins(m: &mut Mesh, from: V3, lantern: V3, n: usize, age: f32) {
         };
         let shine = 0.65 + 0.35 * (t * 30.0 + k as f32).sin();
         let long = scale(sub(at(t + 0.02), at(t)), 0.6);
-        let c = scale([1.0, 0.60, 0.14], 1.5 * shine * (t * 10.0).min(1.0));
+        let c = scale([1.0, 0.50, 0.08], 1.6 * shine * (t * 10.0).min(1.0));
         sparks::spark(m, at(t), 0.018, c, long);
     }
     // The lantern takes them in.
@@ -344,18 +355,20 @@ fn found(m: &mut Mesh, p: V3, age: f32) {
 }
 
 /// A trial won: embers thrown high, that open out like flowers.
-fn won(m: &mut Mesh, p: V3, age: f32) {
-    const COLOURS: [V3; 3] = [[1.0, 0.62, 0.2], [1.0, 0.36, 0.1], [1.0, 0.86, 0.6]];
+fn won(m: &mut Mesh, p: V3, way: f32, age: f32) {
+    const COLOURS: [V3; 3] = [[1.0, 0.50, 0.10], [1.0, 0.26, 0.04], [1.0, 0.70, 0.34]];
     for (n, c) in COLOURS.into_iter().enumerate() {
         let t = age - 0.55 * n as f32;
         if t < 0.0 {
             continue;
         }
-        let a = 1.1 + n as f32 * 2.2;
-        let top = [a.cos() * 9.0, 13.0 + 3.0 * n as f32, a.sin() * 9.0];
+        // Ahead of them, where they are looking.
+        let a = way + [-0.32, 0.30, 0.02][n];
+        let top = [a.sin() * 24.0, [8.0, 9.5, 12.0][n], -a.cos() * 24.0];
         let up = |t: f32| {
             let u = (t / 0.8).min(1.0);
-            add(p, scale(top, u * (2.0 - u)))
+            let ahead = scale(top, 0.75 + 0.25 * u);
+            add(p, [ahead[0], top[1] * u * (2.0 - u), ahead[2]])
         };
         if t < 0.8 {
             let long = scale(sub(up(t), up((t - 0.09).max(0.0))), 0.5);
@@ -363,7 +376,7 @@ fn won(m: &mut Mesh, p: V3, age: f32) {
             continue;
         }
         let (t, mid) = (t - 0.8, add(p, top));
-        sparks::halo(m, mid, 7.0, scale(c, 0.9 * (-t * 4.0).exp()), 0.0);
+        sparks::halo(m, mid, 6.0, scale(c, 0.8 * (-t * 6.0).exp()), 0.0);
         for k in 0..70 {
             let life = 1.5 + 0.9 * own(k, n);
             if t >= life {

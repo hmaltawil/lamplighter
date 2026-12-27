@@ -157,6 +157,8 @@ const Sound = (() => {
     dig: t => { [0, 0.24, 0.5].forEach(d => { hush(t + d, 0.2, 0.3, 900, 280, 0.7, 0.03); tone(85, t + d + 0.03, 0.1, 0.2, { slide: 50 }); }); kinds.chest(t + 0.55); },
     treasure: t => { bowl(hz(note(0)), t, 0.2); [0, 2, 4].forEach((k, i) => sing(hz(note(k)), t + 0.1, 3.4, 0.09, { pan: i * 0.4 - 0.4 })); run(harp, [0, 2, 4, 5, 7, 9, 10, 12], t + 0.1, 0.1, 0.14); run(glass, [14, 12, 15, 17], t + 1, 0.16, 0.07); },
     made: t => { [0, 0.17, 0.31].forEach(d => hush(t + d, 0.06, 0.2, 1300, 700, 1.4)); run(harp, [4, 5, 7], t + 0.45, 0.08, 0.12); },
+    // Into the water: the slap, the hole closing, and drops falling back.
+    splash: t => { hush(t, 0.5, 0.42, 1600, 420, 0.6, 0.012); tone(130, t + 0.03, 0.2, 0.22, { slide: 62 }); hush(t + 0.12, 0.8, 0.18, 700, 1900, 0.8, 0.12); for (let i = 0; i < 7; i++) { const f = r(700, 1500); tone(f, t + 0.3 + r(0, 0.55), 0.05, 0.035, { slide: f * 1.5 }); } },
     out: t => { hush(t, 0.7, 0.25, 2400, 500, 0.8); run(harp, [5, 3, 1], t + 0.05, 0.17, 0.12); drum(t + 0.1, 0.3, 0.9); },
     // The dark, and the trials (src/parts/dares).
     beam: t => { hush(t, 0.5, 0.16, 500, 2600, 0.8, 0.08); sing(hz(note(5)), t, 0.9, 0.16); },
@@ -185,7 +187,7 @@ const Sound = (() => {
     thief: t => [9, 8, 9, 6].forEach((k, i) => tone(hz(note(k)), t + i * 0.08, 0.09, 0.09, { type: "triangle" })),
     count: t => harp(hz(note(4)), t, 0.2),
     go: t => { run(harp, [5, 9], t, 0.02, 0.24); hush(t, 0.3, 0.2, 700, 2000); drum(t, 0.4); },
-    medal: t => { drum(t, 0.4); drum(t + 0.55, 0.5, 0.92); run(harp, [0, 2, 4, 5, 7, 9], t, 0.1, 0.15); [0, 2, 4].forEach((k, i) => sing(hz(note(k)), t + 0.4, 2.4, 0.08, { pan: i * 0.4 - 0.4 })); run(glass, [12, 14, 15], t + 0.6, 0.11, 0.07); },
+    medal: t => { drum(t, 0.4); drum(t + 0.55, 0.5, 0.92); run(harp, [0, 2, 4, 5, 7, 9], t, 0.1, 0.15); [0, 2, 4].forEach((k, i) => sing(hz(note(k)), t + 0.4, 2.4, 0.08, { pan: i * 0.4 - 0.4 })); run(glass, [12, 14, 15], t + 0.6, 0.11, 0.07); [0, 0.55, 1.1].forEach(d => opens(t + d)); },
     great: t => { tone(deep(5), t, 4.5, 0.3, { type: "sawtooth", rise: 1.4 }); tone(deep(6.1), t + 0.4, 4, 0.14, { type: "sawtooth", rise: 1.6 }); hush(t, 3.6, 0.4, 120, 420, 0.7, 1.6); [0, 0.9, 1.8, 2.4, 2.8].forEach((d, i) => drum(t + d, 0.4 + 0.1 * i, 0.85)); },
     torn: t => { hush(t, 1.1, 0.45, 3600, 500, 0.7, 0.02); run(harp, [3, 5, 7, 9], t + 0.1, 0.08, 0.15); sing(hz(note(5)), t + 0.1, 1.6, 0.09); },
     ended: t => { busy = t + 3; hush(t, 3.5, 0.3, 240, 2600, 0.6, 1.2); drum(t + 0.4, 0.5); run(harp, [0, 2, 4, 5, 7, 9, 10, 12], t + 0.6, 0.24, 0.15); [0, 2, 4, 5, 7].forEach((k, i) => sing(hz(note(k)), t + 0.8, 5.4, 0.1, { pan: i / 4 - 0.5 })); run(glass, [14, 15, 17, 19], t + 2.6, 0.2, 0.08); bowl(hz(note(0)), t + 2.5, 0.2); },
@@ -195,6 +197,12 @@ const Sound = (() => {
     sheep: t => { const f = r(300, 380); for (let i = 0; i < 5; i++) tone(f * (i % 2 ? 1.05 : 1), t + i * 0.085, 0.13, 0.085, { type: "triangle", slide: f * 0.93 }); },
     reindeer: t => { for (let i = 0; i < 6; i++) hush(t + i * 0.17 + (i % 2) * 0.05, 0.022, 0.32, r(1500, 2100), 1100, 5); },
   };
+  // Embers thrown up (src/game/glow.rs), that open overhead and crackle.
+  function opens(t) {
+    hush(t, 0.75, 0.07, 700, 2600, 1.2, 0.05);
+    hush(t + 0.8, 0.45, 0.24, 900, 160, 0.6, 0.006); tone(105, t + 0.8, 0.28, 0.2, { slide: 48 });
+    for (let i = 0; i < 12; i++) hush(t + 1 + r(0, 1) ** 1.5 * 1.1, 0.018, r(0.04, 0.12), r(2600, 5200), 2200, 3);
+  }
   // Leather.
   function creak(t, vol) {
     for (let i = 0; i < 5; i++) hush(t + i * 0.022, 0.02, vol * r(0.6, 1.2), r(700, 1000), 500, 5);
@@ -271,7 +279,7 @@ const Sound = (() => {
   // A beacon takes: the tune it adds a note to was made before it was
   // wanted. The band leaves it the floor.
   function lights(t, nth) {
-    catches(t, 0.5); drum(t, 0.5, 0.85);
+    catches(t, 0.5); hush(t + 0.3, 2.6, 0.2, 380, 1500, 0.6, 0.35); drum(t, 0.5, 0.85);
     busy = t + 0.6 + 0.27 * nth;
     const tune = beacons.get(nth);
     if (tune) { const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = tune; g.gain.value = 0.85; s.connect(g).connect(fx); s.start(t + 0.1); }

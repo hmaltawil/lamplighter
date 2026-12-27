@@ -215,6 +215,10 @@ pub(super) fn by_lantern(source: &str) -> String {
     let ours = "uniform vec3 u_lantern_col;
 uniform float u_shine;
 uniform vec3 u_blaze;
+// (Night drains the colours out of what is seen; not out of fire.)
+vec3 vivid(vec3 c) {
+    return max((c - u_desat * dot(c, vec3(0.3, 0.6, 0.1))) / (1.0 - u_desat), vec3(0.0));
+}
 vec3 glow_from(vec3 at, vec3 p, vec3 n, float reach, vec3 col) {
     vec3 l = at - p;
     float d2 = dot(l, l);
@@ -234,7 +238,7 @@ vec3 lamp_light(vec3 p, vec3 n) {
         float front = d > 0.0 ? exp(-d * d / (wide * wide)) : exp(d / (wide * 4.0));
         c += vec3(0.75, 0.30, 0.08) * u_blaze.z * front * (0.35 + 0.65 * u_lamp) * (0.55 + 0.45 * n.y);
     }
-    return c;
+    return mix(c, vivid(c), 0.7);
 }
 ";
     format!("{}{ours}{}", &source[..from], &source[to..])

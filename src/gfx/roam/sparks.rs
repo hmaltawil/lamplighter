@@ -19,7 +19,7 @@ const RAYS: f32 = 3.0;
 
 /// The colours fire goes through.
 pub const FIRE: V3 = [1.0, 0.40, 0.07];
-pub const GOLD: V3 = [1.0, 0.62, 0.20];
+pub const GOLD: V3 = [1.0, 0.50, 0.12];
 
 fn put(m: &mut Mesh, p: V3, size: f32, c: V3, kind: f32, d: V3, seed: f32) {
     m.glows.extend_from_slice(&[
@@ -86,7 +86,7 @@ pub fn embers(m: &mut Mesh, p: V3, s: f32, n: usize, t: f32) {
         // Bright, then red, then out; and they wink.
         let wink = 0.75 + 0.25 * (t * 23.0 + own * 90.0).sin();
         let b = (1.0 - f).powf(1.3) * (f * 14.0).min(1.0) * wink;
-        let c = lerp([1.0, 0.24, 0.03], [1.0, 0.62, 0.2], (1.0 - f).powi(2));
+        let c = lerp([1.0, 0.18, 0.02], [1.0, 0.48, 0.10], (1.0 - f).powi(2));
         spark(
             m,
             here,
@@ -184,7 +184,7 @@ void main() {
         float f = max(1.0 - d, 0.0);
         c *= f * f * (0.25 + 0.75 / (1.0 + 26.0 * d));
     } else if (v_kind < 1.5) {
-        c *= max(exp(-d * 5.0) - 0.007, 0.0) + 2.0 * exp(-d * 30.0);
+        c *= max(exp(-d * 5.0) - 0.007, 0.0) + 0.9 * exp(-d * 30.0);
     } else if (v_kind < 2.5) {
         float y = v_q.y * 0.5 + 0.5;
         float t = u_time * 0.9 + v_seed;
@@ -202,8 +202,8 @@ void main() {
         if (a <= 0.003) discard;
         vec3 edge = c * vec3(0.95, 0.42, 0.35);
         vec3 heart = mix(c, vec3(1.0, 0.86, 0.52) * max(c.r, c.b), 0.75);
-        c = mix(edge, c * 1.25, smoothstep(0.05, 0.4, heat));
-        c = mix(c, heart * 1.9, smoothstep(0.35, 0.95, heat - 0.35 * y));
+        c = mix(edge, c * 1.15, smoothstep(0.05, 0.45, heat));
+        c = mix(c, heart * 1.7, smoothstep(0.4, 1.05, heat - 0.35 * y));
         c *= a;
         a *= 0.8;
     } else {
@@ -213,7 +213,7 @@ void main() {
         c *= max(1.0 - r, 0.0) * max(1.0 - r, 0.0) * (0.15 + 0.85 * ray * ray) * smoothstep(0.02, 0.2, r);
     }
     // The same to the eye at every hour.
-    c *= 1.0 / max(u_exposure, 0.05);
+    c = vivid(c) / max(u_exposure, 0.05);
     if (max(c.r, max(c.g, c.b)) < 0.0004 && a <= 0.0) discard;
     if (u_encode > 0.5) c = clamp(c * u_exposure, 0.0, 1.0);
     frag = vec4(c, a);
