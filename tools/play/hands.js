@@ -12,7 +12,7 @@ const only = process.argv[2]; // (keys, gamepad or touch: one of them alone)
     page.on("pageerror", e => { bad++; console.log("  PAGE", e.message); });
     page.on("console", m => { if (m.type() === "error" && !/404/.test(m.text())) { bad++; console.log("  PAGE", m.text().slice(0, 300)); } });
     await page.addInitScript(() => {
-      if (!sessionStorage.kept) { sessionStorage.kept = 1; localStorage.setItem("lamplighter.1", JSON.stringify({ set: { quality: "0" }, lands: { 0: { lit: [true] } }, pack: { glims: 50, renown: 30 } })); }
+      if (!sessionStorage.kept) { sessionStorage.kept = 1; localStorage.setItem("lamplighter.1", JSON.stringify({ set: { quality: "0" }, lands: { 0: { lit: [true] } }, pack: { glims: 50, renown: 30, parts: { quests: { read: true } } } })); }
       window.pad = null; navigator.getGamepads = () => [window.pad];
 const frames = async n => { while (n--) await new Promise(r => requestAnimationFrame(r)); };
       window.press = async k => { pad.buttons[k] = { pressed: true, value: 1 }; await frames(3); pad.buttons[k] = { pressed: false, value: 0 }; await frames(3); };

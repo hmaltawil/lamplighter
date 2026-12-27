@@ -314,8 +314,11 @@
   begin.addEventListener("click", () => {
     if (!there) return;
     Sound.start(); view = "play"; last = 0; body.classList.remove("title"); play.behind(); canvas.focus();
-    welcome();
+    // (Once her letter is read.)
+    when_quiet(welcome, 0);
   });
+  // Said once nobody is speaking and nothing is being read.
+  const when_quiet = (then, ms) => setTimeout(() => body.classList.contains("quests-talking") ? when_quiet(then, 700) : then(), ms);
   document.addEventListener("visibilitychange", () => { last = 0; if (document.hidden) { Sound.hush(); if (view !== "title") save(); } else Sound.wake(); });
   addEventListener("pagehide", () => { if (view !== "title") save(); });
 
