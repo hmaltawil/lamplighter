@@ -1,10 +1,13 @@
 /* Traders, what they buy and sell, and having things made better */
 /* The page lies to one side, and the figure stands in the rest of the view. */
-#sheet[data-leaf="stall"], #sheet[data-leaf="wardrobe"] { background: linear-gradient(90deg, #0b102900 34%, #0b102999 62%); place-items: center end; }
-#sheet[data-leaf="stall"] .paper, #sheet[data-leaf="wardrobe"] .paper { width: min(620px, 58%); height: min(760px, 100%); }
-#sheet[data-leaf="stall"] .paper nav button, #sheet[data-leaf="wardrobe"] .paper nav button { padding: .4rem .7rem; }
+#sheet:is([data-leaf="stall"], [data-leaf="gear"], [data-leaf="wardrobe"]) { background: linear-gradient(90deg, #0b102900 34%, #0b102999 62%); place-items: center end; }
+#sheet:is([data-leaf="stall"], [data-leaf="gear"], [data-leaf="wardrobe"]) .paper { width: min(620px, 58%); height: min(760px, 100%); }
+/* (There is no room for names along the top; the row under it has them.) */
+#sheet:is([data-leaf="gear"], [data-leaf="wardrobe"]) .paper nav [data-open] { padding: .4rem .3rem; flex: 1 1 0; justify-content: center; }
+#sheet:is([data-leaf="gear"], [data-leaf="wardrobe"]) .paper nav [data-open] span { display: none; }
 #sheet[data-leaf="stall"] .paper nav [data-open] { display: none; }
 #sheet[data-leaf="stall"] .paper nav { border: 0; padding: 4px 6px 0; justify-content: flex-end; }
+#sheet[data-leaf="stall"] #close { flex: none; padding: .4rem .8rem; }
 #stall { padding: 0 1.4rem 1.4rem; }
 #stall .shops-head { display: flex; justify-content: space-between; gap: 1rem; padding: 0 0 .8rem; }
 #stall .shops-head p { font-style: italic; margin-top: .3rem; max-width: 34ch; }
@@ -38,6 +41,7 @@
 #stall > h2, #wardrobe > h2 { margin-top: 1.2rem; }
 .shops-brief { list-style: none; padding: 0; }
 .shops-brief li { padding: .55rem 0; }
+.shops-brief .shops-foot { margin-top: 0; }
 .shops-brief p { font-size: .95rem; }
 .shops-spare { padding: .9rem 0; border-bottom: 1px solid #1c214540; }
 .shops-more summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-size: .97rem; text-decoration: underline; text-underline-offset: 3px; }
@@ -65,8 +69,8 @@ body:has(#sheet:not([hidden])[data-leaf="stall"]) #got { visibility: hidden; }
 #wardrobe .shops-row button.on { border-color: var(--ink); background: var(--ink); color: var(--paper); }
 
 @media (orientation: portrait) {
-  #sheet[data-leaf="stall"], #sheet[data-leaf="wardrobe"] { background: linear-gradient(0deg, #0b102999 45%, #0b102900 66%); place-items: end center; }
-  #sheet[data-leaf="stall"] .paper, #sheet[data-leaf="wardrobe"] .paper { width: 100%; height: 62%; }
+  #sheet:is([data-leaf="stall"], [data-leaf="gear"], [data-leaf="wardrobe"]) { background: linear-gradient(0deg, #0b102999 45%, #0b102900 66%); place-items: end center; }
+  #sheet:is([data-leaf="stall"], [data-leaf="gear"], [data-leaf="wardrobe"]) .paper { width: 100%; height: 62%; }
 }
 @media (max-width: 480px) {
   #sheet .shops-tabs { gap: 0; justify-content: space-between; }

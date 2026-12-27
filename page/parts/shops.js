@@ -3,7 +3,7 @@
 Parts.add("shops", game => {
   const { el, glims } = game;
   const ask = what => game.ask("shops", what);
-  let cat = null, wants = {}, now = null, tab = "works", side = "works", shown = "", trying = "";
+  let cat = null, wants = {}, now = null, tab = "works", shown = "", trying = "";
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const button = (text, key, does, cls = "do") => {
@@ -191,7 +191,7 @@ Parts.add("shops", game => {
       if (b.disabled) { if (p.glims < w.glims) foot.append(el("small", `${w.glims - p.glims} glims short`)); foot.append(aim(w.id, node, draw)); }
       li.append(foot); tries(li, { want: w.id }, w.id); list.append(li);
     }
-    return [list, el("p", "Every trader has something the others do not. Under Gear, What you wear says who has what.", "quiet")];
+    return [list, el("p", "Every trader has something the others do not. In your bag, under Worn, it says who has what.", "quiet")];
   }
 
   // --- buying and selling ---
@@ -253,13 +253,13 @@ Parts.add("shops", game => {
 
   // --- the wardrobe: what they have, and what there is, wherever they are ---
   const SLOTS = { clothes: "Clothes", cape: "Cape", hat: "Hat", lamp: "Lantern", flame: "Lantern flame", sail: "Sail", coat: "Horse", cloth: "Saddle cloth" };
-  function wardrobe(node) {
-    opened("wardrobe", {});
-    const p = game.pack(), tabs = el("div", null, "tabs shops-tabs");
-    for (const [id, name] of [["works", "Your things"], ["wear", "What you wear"]]) { const b = button(name, "side-" + id, () => { side = id; look({}); node.scrollTop = 0; wardrobe(node); }, ""); b.setAttribute("aria-pressed", id === side); tabs.append(b); }
+  const beside = (leaf, all) => function show(node) {
+    opened(leaf, {});
     const no = el("p", null, "shops-no"); no.setAttribute("role", "status");
-    fill(node, tabs, no, ...(side === "works" ? works(node, p, wardrobe, false) : worn(node, p)));
-  }
+    fill(node, no, ...all(node, game.pack(), show));
+  };
+  const gear = beside("gear", (node, p, draw) => works(node, p, draw, false));
+  const wardrobe = beside("wardrobe", (node, p) => worn(node, p));
   function worn(node, p) {
     const out = [];
     for (const s of cat.slots) {
@@ -323,7 +323,8 @@ Parts.add("shops", game => {
     },
     leaves: [
       { id: "stall", name: "Trader", live: !still, draw },
-      { id: "wardrobe", name: "Gear", nav: true, key: "KeyO", live: !still, draw: wardrobe },
+      { id: "gear", name: "Gear", nav: true, live: !still, draw: gear },
+      { id: "wardrobe", name: "Worn", nav: true, key: "KeyO", live: !still, draw: wardrobe },
     ],
     // (Called only while playing: the page has been shut.)
     tell(mine, told) {
