@@ -3,7 +3,7 @@
 
 use crate::goods::item;
 use crate::pack::{Pack, LANDS, OPENS};
-use crate::works::Stat;
+use crate::works::{work, Stat};
 
 /// The materials of each land, from what lies about to what is a find.
 pub const MATERIAL: [[&str; 3]; LANDS] = [
@@ -163,6 +163,19 @@ impl Making {
     }
 }
 
+/// What `aim` is called and still takes: a making by its id, or the next step
+/// of a work as "work:boots". `None` when there is no more to do for it.
+pub fn takes(pack: &Pack, aim: &str) -> Option<(&'static str, &'static [(&'static str, u32)])> {
+    if let Some(id) = aim.strip_prefix("work:") {
+        let w = work(id)?;
+        let have = pack.works.get(id).copied().unwrap_or(0) as usize;
+        return Some((w.name, w.steps.get(have)?.needs));
+    }
+    let m = making(aim)?;
+    let done = m.once() && pack.has(m.makes.0) > 0;
+    (!done).then_some((item(m.makes.0)?.name, m.needs))
+}
+
 /// Make something: what, and how many.
 pub fn make_one(pack: &mut Pack, id: &str) -> Result<(&'static str, u32), String> {
     let m = making(id).ok_or("Nobody knows how to make that")?;
@@ -228,6 +241,18 @@ mod tests {
             let cost: u32 = m.needs.iter().map(|(i, n)| worth(i) * n).sum();
             assert!(cost >= worth(m.makes.0) * m.makes.1, "{}", m.id);
         }
+    }
+
+    #[test]
+    fn what_is_aimed_for_is_a_making_or_the_next_step_of_a_work() {
+        let mut p = Pack::default();
+        assert_eq!(takes(&p, "pin").unwrap().0, "Feather pin");
+        p.put("pin", 1);
+        assert_eq!(takes(&p, "pin"), None);
+        assert_eq!(takes(&p, "work:boots").unwrap().1, &[("straw", 4)]);
+        p.works.insert("boots".into(), 3);
+        assert_eq!(takes(&p, "work:boots"), None);
+        assert_eq!(takes(&p, ""), None);
     }
 
     #[test]
