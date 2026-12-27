@@ -233,6 +233,11 @@ pub struct Game {
     /// still hidden.
     rising: f64,
     scent: Option<Place>,
+    /// Lamps and fires of the lanes that shades keep away from.
+    lamplight: Vec<Place>,
+    /// Sat down somewhere: for a frame; and until they are up again.
+    seated: bool,
+    ashore: bool,
     far_view: bool,
     pressing: Option<&'static str>,
     /// Where they are to be put down when the land is there.
@@ -432,6 +437,9 @@ impl Game {
             thrown: None,
             rising: 0.0,
             scent: None,
+            lamplight: Vec::new(),
+            seated: false,
+            ashore: false,
             far_view: false,
             pressing: None,
             back_to: None,
@@ -503,6 +511,7 @@ impl Game {
         }
         places.extend(plan.dares.kept_clear().into_iter().map(|p| (p[0], p[2])));
         places.extend(plan.hoard.places().map(|p| (p[0], p[2])));
+        places.extend(plan.wayside.kept_clear().map(|p| (p[0], p[2])));
         roam::bridge::keep_clear(places);
         self.ways = Rc::new(Ways::of(&plan));
         roam::ways::show(self.land, Some(self.ways.clone()));
@@ -1130,6 +1139,7 @@ impl Game {
         self.offered = prompt;
         self.tool = None;
         (self.held, self.slowed, self.shown_time) = (false, 1.0, None);
+        self.seated = false;
         (self.kept_dark, self.thrown, self.far_view) = ([0; 6], None, false);
         (self.pressing, self.using) = (None, wish.tool);
         self.watched = None;
@@ -1142,6 +1152,7 @@ impl Game {
         if !self.arrived {
             self.arrived = true;
             self.scent = None;
+            self.lamplight.clear();
             self.with_parts(0.0, [false; 2], |p, here| p.arrive(here));
         }
         self.with_parts(dt, act, |p, here| p.step(here));
@@ -1473,7 +1484,9 @@ impl Game {
             dt,
         );
         y.glide = ease32(y.glide, on(gliding), 9.0, dt);
-        y.sit = ease32(y.sit, on(y.way == Way::Boat), 9.0, dt);
+        let sits = y.way == Way::Boat || self.seated;
+        y.sit = ease32(y.sit, on(sits), 9.0, dt);
+        self.ashore = y.way != Way::Boat && (self.seated || self.ashore && y.sit > 0.02);
         if y.climb.is_some() && y.way == Way::Horse {
             y.ride = 1.0;
         }
@@ -1600,7 +1613,7 @@ impl Game {
         if let Some(col) = touch.2 {
             body::morsel(&mut m, &j, col);
         }
-        if y.sit > 0.02 {
+        if y.sit > 0.02 && !self.ashore {
             let mut f = body::frame(heading, y.lean + 0.03 * (time * 1.1).sin());
             f.pos = [0.0, -0.05, 0.0];
             self.boat.fit(&dress);
@@ -1618,7 +1631,7 @@ impl Game {
                 * (y.speed as f32 / 9.0).clamp(0.0, 1.0);
             let back = scale(frame.fwd, sway - 0.012 * y.speed as f32);
             body::lantern(&mut m, body::crook(&frame, &stance), back, bright, &dress)
-        } else if y.sit > 0.5 {
+        } else if y.sit > 0.5 && !self.ashore {
             body::frame(heading, y.lean).at(2.33, 1.3, 0.0)
         } else {
             body::lantern(&mut m, hook, swing, bright, &dress)

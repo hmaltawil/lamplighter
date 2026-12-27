@@ -66,6 +66,8 @@ How the game fits together, its numbers and its look: [DESIGN.md](DESIGN.md).
   small things; `OWN` in the table gives each village its layout, its heart
   and its trade, modelled in `greens.rs`), and the land's plan carries them to the rest of the game.
   `src/gfx/way_shaders.rs` paints what every road is made of, land by land.
+  `wayside.rs` puts lamps and places to stop at along the lanes, modelled in
+  `rests.rs`; `src/parts/wayside/` is what there is to do there.
 - `src/gfx/roam/`: the game's part of the 3D world: `character.rs` (the
   lamplighter's poses, dress, cape, hat, glider and boat), `horse.rs` (how
   the horse moves), `props.rs` (beacons, flames, rings), `sparks.rs` (fire,

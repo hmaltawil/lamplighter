@@ -106,6 +106,8 @@ pub struct Plan {
     pub dares: super::courses::Dares,
     #[serde(default)]
     pub hoard: Hoard,
+    #[serde(default)]
+    pub wayside: super::wayside::Wayside,
     /// The branch roads (the first three are the villages' streets), the
     /// villages, the signposts, and where lamps stand (east and north).
     #[serde(default)]
@@ -493,9 +495,11 @@ pub fn plan(route: &Route, from: f64) -> Plan {
         signs: laid.signs,
         lamps: geo.ways.lamps.clone(),
         hoard: Hoard::default(),
+        wayside: Default::default(),
     };
     // (Last, so what is hidden keeps clear of all the rest.)
     plan.hoard = hoard::hoard(geo, route, from, &plan);
+    plan.wayside = super::wayside::lay(&land, &plan);
     plan
 }
 

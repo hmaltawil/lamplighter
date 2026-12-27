@@ -17,12 +17,14 @@ pub mod hoard;
 pub mod horse;
 pub mod people;
 pub mod props;
+pub mod rests;
 pub mod sparks;
 pub mod survey;
 pub mod wares;
 pub mod ways;
 #[allow(clippy::approx_constant)]
 mod ways_table;
+pub mod wayside;
 pub mod wild;
 
 pub(crate) use super::math;

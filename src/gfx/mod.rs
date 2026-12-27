@@ -2631,6 +2631,8 @@ struct WaysMap {
     land: i32,
     tex: Option<glow::Texture>,
     corner: [f64; 2],
+    /// How many of the lamps lit since are on it.
+    lit: usize,
 }
 
 /// A texture that can be drawn into.
@@ -7425,6 +7427,32 @@ impl GlState {
     #[cfg(target_arch = "wasm32")]
     unsafe fn ways_pass(&mut self, gl: &glow::Context) {
         let Some(new) = roam::ways::newer(self.ways.stamp) else {
+            let Some(tex) = self.ways.tex else { return };
+            let (squares, lit) = roam::ways::since(self.ways.lit);
+            if squares.is_empty() {
+                return;
+            }
+            self.ways.lit = lit;
+            unsafe {
+                gl.active_texture(glow::TEXTURE0 + UNIT_WAYS);
+                gl.bind_texture(glow::TEXTURE_2D, Some(tex));
+                gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 4);
+                for ([x, z], n, texels) in &squares {
+                    gl.tex_sub_image_2d(
+                        glow::TEXTURE_2D,
+                        0,
+                        *x as i32,
+                        *z as i32,
+                        *n as i32,
+                        *n as i32,
+                        glow::RGBA,
+                        glow::UNSIGNED_BYTE,
+                        glow::PixelUnpackData::Slice(Some(texels)),
+                    );
+                }
+                gl.generate_mipmap(glow::TEXTURE_2D);
+                gl.active_texture(glow::TEXTURE0);
+            }
             return;
         };
         unsafe {

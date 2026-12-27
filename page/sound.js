@@ -261,6 +261,25 @@ const Sound = (() => {
     teabowl: ["clink", 21, 1], fan: ["flap", 2100], papercrane: ["rustle", 3600], spintop: ["spin", 7], foxmask: ["knock", 5, 3], goldkoi: ["chord", 12],
     horncup: ["blown", -3], boneskate: ["scrape", 2600], runestick: ["knock", 0, 4], brooch: ["clink", 29, 2], sledgebell: ["jingle", 31], northjar: ["sky", 7],
   };
+  // By the lanes: a lamp that catches (0 to 9, higher as the lane fills), the
+  // five that sing in each land, and its bell.
+  const wayside = (t, [what, n]) => {
+    if (what === "lamp") { hush(t, 0.3, 0.14, 260, 900, 0.6, 0.05); harp(hz(note(3 + +n)), t + 0.06, 0.17); glass(hz(note(8 + +n)), t + 0.13, 0.06); return; }
+    if (what === "bell") {
+      const f = hz([-5, -2, 0, -3, -14, -9][n]);
+      [0, 1.6].forEach((d, i) => { const v = 1 - 0.55 * i; tone(f, t + d, 3.4, 0.2 * v, { rise: 0.004 }); bowl(f * 2, t + d, 0.13 * v); tone(f * 2.76, t + d, 1.4, 0.06 * v); tone(f * 5.4, t + d, 0.5, 0.03 * v); hush(t + d, 0.05, 0.12 * v, 1900, 900); });
+      return;
+    }
+    const f = hz(note([0, 2, 3, 5, 7][n]));
+    [
+      () => { bowl(f, t, 0.24); tone(f, t, 1.8, 0.1, { rise: 0.02 }); hush(t, 0.05, 0.1, 900, 400); },
+      () => { bell(f, t, 0.2); tone(f * 2, t, 1.6, 0.04); },
+      () => { tone(f, t, 0.9, 0.17, { type: "triangle", rise: 0.003 }); tone(f * 2.9, t, 0.25, 0.06); hush(t, 0.03, 0.18, 2600, 1300, 2, 0.001); },
+      () => { tone(f / 2, t, 1.4, 0.2, { rise: 0.14 }); hush(t, 1.2, 0.12, f * 1.2, f, 5, 0.16); },
+      () => { glass(f * 2, t, 0.2); tone(f * 4.1, t, 0.5, 0.03); },
+      () => { bowl(f / 2, t, 0.22); sing(f, t, 1.6, 0.09); },
+    ][+what]();
+  };
   const struck = {
     knock: (t, n, k = 1) => { for (let i = 0; i < k; i++) { tone(hz(n), t + i * 0.13, 0.09, 0.2, { type: "triangle", slide: hz(n - 5), rise: 0.002 }); hush(t + i * 0.13, 0.03, 0.12, 1800, 900, 1, 0.002); } },
     clink: (t, n, k = 1) => { for (let i = 0; i < k; i++) { bell(hz(n + (i % 2) * 3), t + i * 0.11, 0.13); tone(hz(n + 19), t + i * 0.11, 0.12, 0.03); } },
@@ -299,7 +318,8 @@ const Sound = (() => {
       // One of a herd's, so loud (1 to 9) and from the left (0) or right (8).
       const [, k, v, side] = name.split("-").map(Number), pan = (side - 4) / 4.4, f = [523, 587, 659, 392][k % 4], vol = 0.02 + 0.2 * (v / 9) ** 1.6;
       for (const d of [0, r(0.26, 0.34), r(0.55, 0.7)]) { bell(f, t + d, vol * r(0.6, 1), { pan }); hush(t + d, 0.03, vol * 0.8, f * 4, f * 3, 3, 0.002, pan); }
-    } else if (/^pick\d-\d$/.test(name)) gathered(t, +name[4], +name[6]);
+    } else if (name.startsWith("way-")) wayside(t, name.slice(4).split("-"));
+    else if (/^pick\d-\d$/.test(name)) gathered(t, +name[4], +name[6]);
     else if (name.startsWith("touch-")) { const [how, ...more] = TOUCH[name.slice(6)] || ["knock", 5]; struck[how](t, ...more); }
     else if (name.startsWith("hoof-")) {
       const [, on, v] = name.split("-");

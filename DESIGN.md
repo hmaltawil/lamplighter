@@ -36,9 +36,10 @@ What a whole land should give, before that:
 | Quests (4 to 6; 30 to 120 glims, 10 to 30 renown each) | 350 | 100 |
 | Dares (first win; again pays a fifth of the glims and no renown) | 300 | 80 |
 | Finds: treasures, chests, a full set | 150 | 50 |
-| A land | about 1,440 | 420 |
+| Along the lanes: lamps, four places | 200 | 40 |
+| A land | about 1,640 | 460 |
 
-So about 12,000 glims in all. The works in `works.rs` cost 7,000; outfits, tack
+So about 13,500 glims in all. The works in `works.rs` cost 7,000; outfits, tack
 and other wants should come to about 5,000 more, so everything can be had, but
 not at once. A small job pays about 20 glims, a good one 100. A first work is
 affordable within ten minutes, and about one more each quarter of an hour after.
@@ -277,6 +278,25 @@ comes. How each looks is in `look` in `src/gfx/mod.rs`.
 `node tools/play/skies.js 0 3` runs a quarter of an hour of it in lands 0 and 3
 and says what came; `stage.play.weather("storm")` holds one, for pictures.
 
+## Along the lanes
+
+The branch roads have lamps, four places to stop at, and people going by.
+`src/gfx/roam/wayside.rs` says where it all stands (laid last, so nothing else
+moves for it), `rests.rs` has the models, `src/parts/wayside/` what they do,
+`ways.rs` the trodden path to each place and the light on the road.
+
+- **Lamps**, one about every ninety metres of a lane between villages. They
+  catch from the lantern of whoever passes within 6 m on foot or horse, and
+  burn for good. A whole lane lit pays 6 glims and 2 a lamp, and shades keep
+  off it (`Here::lamplight`); all of a land's pay 40 and 8 renown.
+- **A view** with a spyglass that marks places on the map, **a rest** whose
+  fire once lit fills the lantern and keeps shades away, **five that sing** a
+  tune to be played back three times (30 glims, 8 renown), and **a bell**
+  answered by sparks from where something is hidden. Finding one pays 5 and 2.
+- **Travellers** walk from village to village and tell of places not yet found.
+
+`node tools/play/wayside.js 0 3` does all of it in lands 0 and 3.
+
 ## Whose files
 
 One owner each, so branches merge cleanly. Others may add a line or two where
@@ -289,7 +309,7 @@ a list asks for it (a `Stat`, an item, a method in `here.rs`).
 | Sound, music, atmosphere | `page/sound.js`, `src/sound/`, `tools/listen/`, `tools/play/hear.js`, `src/gfx/roam/sparks.rs`, `src/game/glow.rs` (bursts of light, and what glimmers after dark) |
 | Horse and clothes | `src/parts/horse.rs`, `page/parts/horse.*`, `src/game/ride.rs`, `src/horse.rs`, `src/outfit.rs`, `src/gfx/figure.rs`, `src/folk.rs` (what each person looks like in themselves), `src/gfx/roam/hair.rs`, `src/gfx/roam/character.rs` (`Dress`), the riding parts of `step`, `pose`, `figures` and `heard` in `game.rs` |
 | Villagers | `src/parts/villagers/` (`day.rs` what there is to do and where, `lines.rs` names, clothes and what is said), `Doing` in `character.rs`; `tools/play/village.js` watches them |
-| Roads and villages | `src/game/ground.rs`, `src/gfx/roam/survey.rs`, `src/lands.rs`, `src/gfx/terrain*`, the road's shaders |
+| Roads and villages | `src/game/ground.rs`, `src/gfx/roam/survey.rs`, `src/lands.rs`, `src/gfx/terrain*`, the road's shaders, `src/gfx/roam/ways*.rs`, `crafts.rs`, `greens.rs`, `wayside.rs`, `rests.rs`, `src/parts/wayside/`, `page/parts/wayside.js` |
 | Midwinter, and what makes each land its own | the weather and how it is drawn (`src/game/skies.rs`, `look` in `src/gfx/mod.rs`, the sky's shaders), the creatures (`src/parts/wild/`, `page/parts/wild.*`, `src/gfx/roam/wild.rs`), its entries in `src/lands.rs` and `src/scenery.rs`, its route in `src/route.rs`, its own model and shader files in `src/gfx/`, its colour in `TINT` in `game.js`, its three things in `COMMON` (tell finds) |
 | Shops and upgrades | `src/parts/shops/`, `page/parts/shops.*`, `rules/src/works.rs`, `SHOPS` in `goods.rs` |
 | Quests and characters | `src/parts/quests/`, `page/parts/quests.*`, `QUESTS` in `goods.rs` |

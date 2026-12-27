@@ -4,7 +4,7 @@
 //! is in `lines.rs`.
 
 mod day;
-mod lines;
+pub mod lines;
 
 use super::{Part, Set};
 use crate::folk::{self, Own};
