@@ -85,7 +85,7 @@ const { start } = require("./lib");
       if (talk?.choices?.length) { S.ask("quests", { choose: talk.choices.length - 1 }); await rest(0.3); return "said: " + talk.choices.at(-1)[0]; }
       if (talk) { await press(6); return "talk"; }
       if (title === "See off the shades" || p.startsWith("Too dark")) { await drive(); return "drove off"; }
-      if (/^Travel to|^Raise|^The land is lit/.test(title)) return title;
+      if (/^Travel to|^Raise|^The land is lit|^Call out the dark/.test(title)) return title;
       if (/^Glide through the rings/.test(title)) { await rings(); return "flew, " + T().hint; }
       if (t.way === "glide") { await land(); return "came down"; }
       if (!m) { await rest(1); return "nowhere to go: " + t.hint; }
@@ -118,7 +118,7 @@ const { start } = require("./lib");
       await P.evaluate(async () => { const m = bot.goal(); if (m) { stage.play.put(m.at[0] + 1, m.at[1]); for (let i = 0; i < 40; i++) await bot.step(); } });
       same = 0; since = s.t; if (stuck > 12) break;
     }
-    if (/^Travel to|^Raise|^The land is lit/.test(did) || s.title === "The land is lit") {
+    if (/^Travel to|^Raise|^The land is lit|^Call out the dark/.test(did) || /^The land is lit|^Call out the dark/.test(s.title)) {
       const works = await P.evaluate(() => JSON.parse(stage.play.pack()));
       say(` LEFT ${names[land]}: ${Math.round((s.t - began) / 60)} min, ${s.lit} lit, ${s.glims} glims, ${s.renown} renown, bag ${JSON.stringify(works.bag)}; "${s.title}"`);
       if (process.env.SAVE) fs.writeFileSync(process.env.SAVE, await P.evaluate(() => { stage.save(); return localStorage.getItem("lamplighter.1"); }));
