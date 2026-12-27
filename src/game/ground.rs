@@ -138,7 +138,13 @@ impl Game {
             let clear = [girth, 0.5 * girth, 0.0]
                 .into_iter()
                 .find(|g| !self.solids.stop(p, *g, tall));
-            let free = |q: [f64; 3]| clear.is_none_or(|g| !self.solids.stop(q, g, tall));
+            // (Right inside it, there is only the shortest way out.)
+            let out = clear.map_or_else(|| self.solids.out(p, girth, tall), |_| None);
+            let free = |q: [f64; 3]| match (clear, out) {
+                (Some(g), _) => !self.solids.stop(q, g, tall),
+                (None, Some(o)) => (q[0] - p[0]) * o[0] + (q[2] - p[2]) * o[1] > 0.0,
+                (None, None) => true,
+            };
             let to = [p[0] + step[0], p[1], p[2] + step[1]];
             if free(to) {
                 at = to;
