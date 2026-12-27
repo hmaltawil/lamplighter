@@ -177,7 +177,7 @@ impl Game {
         y.heading += y.turning * dt;
         let sink = self.stats.get(Stat::Sink).max(0.6) + 6.0 * dive * dive - 0.55 * flare;
         // Warm air over a burning beacon.
-        let mut lift = 0.0f64;
+        let mut lift = std::mem::take(&mut self.rising);
         if let Some(plan) = &self.plan {
             for (b, on) in plan.beacons.iter().zip(self.saved.lit) {
                 let up = p[1] - b[1];

@@ -13,6 +13,7 @@ mod finds;
 mod horse;
 pub mod quests;
 mod shops;
+mod wild;
 
 /// In the order they run, and so the order they are offered things in.
 pub fn all() -> Vec<Box<dyn Part>> {
@@ -22,6 +23,7 @@ pub fn all() -> Vec<Box<dyn Part>> {
         Box::<dares::Dares>::default(),
         Box::<finds::Finds>::default(),
         Box::<horse::Horse>::default(),
+        Box::<wild::Wild>::default(),
     ]
 }
 
@@ -81,6 +83,9 @@ pub struct Goal {
     pub at: Option<(&'static str, Place)>,
 }
 
+/// A dark patch under something: see `Roam::shades`.
+pub type Shade = (Place, f32, [f32; 2]);
+
 /// What is set in the land this frame. Shapes are drawn about where the
 /// player arrived: [`Set::rel`] turns a place into one of the mesh's.
 pub struct Set {
@@ -91,6 +96,7 @@ pub struct Set {
     from: Place,
     you: Place,
     people: Vec<Someone>,
+    shades: Vec<Shade>,
 }
 
 /// Someone to draw.
@@ -110,11 +116,12 @@ impl Set {
             from,
             you,
             people: Vec::new(),
+            shades: Vec::new(),
         }
     }
 
-    pub fn done(self) -> (Vec<f32>, Vec<Someone>) {
-        (self.mesh.v, self.people)
+    pub fn done(self) -> (Vec<f32>, Vec<Someone>, Vec<Shade>) {
+        (self.mesh.v, self.people, self.shades)
     }
 
     pub fn rel(&self, p: Place) -> V3 {
@@ -165,6 +172,13 @@ impl Set {
             dress: *p.dress,
             tall: 1.0,
         });
+    }
+
+    /// The dark under something that stands at `p`, `r` across to each side
+    /// and `long` the way it faces.
+    pub fn shade(&mut self, p: Place, facing: f64, r: f32, long: f32) {
+        let (s, c) = (facing as f32).sin_cos();
+        self.shades.push((p, r, [long * s, -long * c]));
     }
 
     /// Someone whose clothes the part makes itself, in `mesh`.

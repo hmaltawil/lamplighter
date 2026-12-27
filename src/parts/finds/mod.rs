@@ -755,7 +755,9 @@ impl Finds {
             return;
         }
         self.next_hum = here.clock() + 0.5;
-        let Some((what, at)) = self.nearest(here) else {
+        let near = self.nearest(here);
+        here.set_scent(near.map(|n| n.1));
+        let Some((what, at)) = near else {
             return;
         };
         let (away, reach) = (here.away(at), here.stat(Stat::Sense));

@@ -104,7 +104,10 @@ const makeSheet = game => {
   // --- the notebook ---
   let book = "seen";
   leaves.notes = () => {
-    const top = tabs([["seen", "Things seen"], ["said", "What was said"]], book, id => { book = id; leaves.notes(); });
+    // (A part may have pages of its own in it: `book` in what it gives.)
+    const more = Parts.all().flatMap(p => p.book || []);
+    const top = tabs([["seen", "Things seen"], ...more.map(b => [b.id, b.name]), ["said", "What was said"]], book, id => { book = id; leaves.notes(); });
+    for (const b of more) if (b.id === book) { $("notes").replaceChildren(top); return b.draw($("notes")); }
     if (book === "said") {
       const list = el("ul", null, "said"); for (const l of [...over.log].reverse()) list.append(el("li", l));
       return $("notes").replaceChildren(top, over.log.length ? list : el("p", "Nobody has said anything yet today."));
