@@ -644,7 +644,7 @@ pub const QUESTS: &[Quest] = &[
             step(
                 Light(1),
                 "Light the hilltop beacon",
-                "Climb on foot. From the top, jump and jump again to open the glider.",
+                "Your horse will take you up. From the top, jump and jump again to open the glider.",
                 &["I saw it from the yard. Now, the mill. The jackdaws have had three cogs out of it. They like the shine."],
             ),
             step(
