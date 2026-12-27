@@ -22,6 +22,15 @@ Parts.add("dares", game => {
   let shown = {}, line = "", hurts = 0;
   const put = (key, value, f) => { if (shown[key] !== value) { shown[key] = value; f(value); } };
   const NONE = {};
+  // How each great one goes about it, the first time it does.
+  const WAYS = {
+    crows: "Crows. They go round once, and then they stoop. Step aside, or turn any light on them.",
+    dive: "It has gone under. Get off the ring: that is where it comes up.",
+    flock: "Its flock is coming, all in a line. Find a gap, or jump.",
+    ray: "Its light goes round low over the ground. Jump it as it comes.",
+    flight: "It crosses over you. Keep out from under it, and off the rings it leaves.",
+    dusk: "The dark is closing in from all sides. Stand by a lamp that burns until it has gone over.",
+  };
   // The one found in no land but this, when it is first met.
   const OWN = {
     straw: "Somebody's scarecrow, but nobody's field. It only walks while you are not looking.",
@@ -67,6 +76,8 @@ Parts.add("dares", game => {
       tip("dares-hurt", "They hurt nothing but your light. It comes back by itself when they leave you be, and by a lit beacon at once.");
     },
     caught() { tip("dares-caught", "Caught as it struck. It stands open for a moment: light tells twice on it now, and the burst cost you nothing."); },
+    way(w) { tip(`dares-way-${w}`, WAYS[w]); },
+    sheltered() { say("The lamp keeps it off you.", 2400); },
     giddy() { say("It has run itself giddy.", 2000); },
     released() { tip("dares-released", "It was only holding on to light that was not its own. Some of that is yours again now, and a lit beacon gives you the rest."); },
     low() { say("Too little light left to throw. Keep away from them a moment, or stand by a lit beacon.", 3600); },

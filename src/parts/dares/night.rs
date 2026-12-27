@@ -47,6 +47,33 @@ pub enum Attack {
     Call,
     /// One of the lamps put out, unless it is stopped with a flare.
     Snuff,
+    /// Old Murk's: crows, that go round once and stoop.
+    Crows,
+    /// The Drowned Bell's: goes under, and comes up by you.
+    Dive,
+    /// The Lost Herder's: a dark flock, driven across the ground.
+    Flock,
+    /// The Wrecker's: its false light, swung round low.
+    Ray,
+    /// The Paper Moth's: over you to the far side, and what falls from it.
+    Flight,
+    /// The Long Night's: the dark closes in, and only a lamp keeps it off.
+    Dusk,
+}
+
+impl Attack {
+    /// What it is announced by, and explained as the first time.
+    fn call(self) -> (&'static str, &'static str) {
+        match self {
+            Attack::Crows => ("sound:crows", "way:crows"),
+            Attack::Dive => ("sound:well", "way:dive"),
+            Attack::Flock => ("sound:flock", "way:flock"),
+            Attack::Ray => ("sound:horn", "way:ray"),
+            Attack::Flight => ("sound:flutter", "way:flight"),
+            Attack::Dusk => ("sound:dusk", "way:dusk"),
+            _ => ("sound:groan", ""),
+        }
+    }
 }
 
 /// How a land's great one fights.
@@ -78,7 +105,7 @@ fn ways(land: usize) -> Ways {
     };
     match land {
         0 => w(
-            &[Toll, Grasp],
+            &[Toll, Crows, Grasp, Crows],
             85.0,
             3.6,
             1.5,
@@ -89,7 +116,7 @@ fn ways(land: usize) -> Ways {
             13.0,
         ),
         1 => w(
-            &[Toll, Fan, Toll],
+            &[Toll, Dive, Fan, Toll, Dive],
             115.0,
             3.2,
             1.4,
@@ -100,7 +127,7 @@ fn ways(land: usize) -> Ways {
             15.0,
         ),
         2 => w(
-            &[Grasp, Fan, Grasp, Toll],
+            &[Flock, Grasp, Fan, Flock, Toll],
             150.0,
             3.0,
             1.3,
@@ -111,7 +138,7 @@ fn ways(land: usize) -> Ways {
             17.0,
         ),
         3 => w(
-            &[Fan, Snuff, Call, Toll],
+            &[Ray, Fan, Snuff, Ray, Call, Toll],
             185.0,
             2.8,
             1.2,
@@ -122,18 +149,18 @@ fn ways(land: usize) -> Ways {
             19.0,
         ),
         4 => w(
-            &[Fan, Call, Snuff, Grasp],
+            &[Flight, Fan, Call, Flight, Snuff, Grasp],
             225.0,
             2.6,
             1.15,
             2,
             7,
             3,
-            (Kind::Moth, 4),
+            (Kind::Paper, 2),
             21.0,
         ),
         _ => w(
-            &[Toll, Fan, Grasp, Snuff, Call],
+            &[Toll, Fan, Dusk, Snuff, Grasp, Dusk, Call],
             270.0,
             2.3,
             1.05,
@@ -153,6 +180,9 @@ pub const RING: f64 = 17.0;
 const DOWN: f64 = 9.0;
 /// How far from the middle you may go before it lets you be.
 const EDGE: f64 = 46.0;
+/// How long the bell is under, and the moth in the air (s).
+const UNDER: f64 = 2.3;
+const ALOFT: f64 = 2.6;
 
 /// Where the lamps of a land's last fight stand.
 pub fn lamps(land: usize, middle: Place, ground: &dyn Fn(f64, f64) -> f64) -> Vec<Place> {
@@ -172,6 +202,9 @@ enum Mood {
     Stalk,
     Wind(Attack, f64, usize),
     Down(f64),
+    /// Under the ground, or over it: seconds since, from where, to where.
+    Under(f64, Place, Place),
+    Aloft(f64, Place, Place),
     /// Its last: seconds since.
     End(f64),
 }
@@ -194,6 +227,8 @@ pub struct Fight {
     pub rear: f64,
     pub burnt: f64,
     pub down: f64,
+    /// How high over the ground it is.
+    pub high: f64,
     mood: Mood,
     wait: f64,
     next: usize,
@@ -230,6 +265,7 @@ impl Fight {
             rear: 0.0,
             burnt: 0.0,
             down: 0.0,
+            high: 0.0,
             mood: Mood::Rise(0.0),
             wait: 2.0,
             next: 0,
@@ -273,6 +309,17 @@ impl Fight {
         self.lamps
             .iter()
             .position(|(q, lit)| !lit && flat(*q, p) < 2.7)
+    }
+
+    /// The dark is closing in: the burning lamp to make for.
+    pub fn shelter(&self, shades: &Shades, p: Place) -> Option<Place> {
+        let dusk = |h: &Hazard| matches!(h, Hazard::Dusk { spent: false, .. });
+        let coming = matches!(self.mood, Mood::Wind(Attack::Dusk, ..));
+        if !coming && !shades.hazards.0.iter().any(dusk) {
+            return None;
+        }
+        let lit = self.lamps.iter().filter(|l| l.1).map(|l| l.0);
+        lit.min_by(|a, b| flat(*a, p).total_cmp(&flat(*b, p)))
     }
 
     fn kindle(&mut self, k: usize, out: &mut Out) {
@@ -327,7 +374,8 @@ impl Fight {
                 }
             }
         }
-        if !matches!(self.mood, Mood::Down(_)) && self.lamps.iter().all(|l| l.1) {
+        let about = matches!(self.mood, Mood::Under(..) | Mood::Aloft(..));
+        if !about && !matches!(self.mood, Mood::Down(_)) && self.lamps.iter().all(|l| l.1) {
             self.mood = Mood::Down(DOWN);
             shades.hazards.0.clear();
             out.say("torn");
@@ -357,12 +405,21 @@ impl Fight {
                 let v = (d * 0.8).min(2.6 * quick);
                 self.at[0] += go.sin() * v * dt;
                 self.at[2] += go.cos() * v * dt;
+                // (Old Murk is a scarecrow still: it walks when unseen.)
+                let seen = wrap(toward(you, self.at) - here.view).abs() < 0.8;
+                if self.land == 0 && !seen && flat(self.at, self.middle) < 9.0 {
+                    let a = toward(self.at, you);
+                    if flat(self.at, you) > 5.0 {
+                        self.at[0] += 4.2 * a.sin() * dt;
+                        self.at[2] += 4.2 * a.cos() * dt;
+                    }
+                }
                 self.wait -= dt * quick;
                 if self.wait <= 0.0 {
                     let mut attack = w.attacks[self.next % w.attacks.len()];
                     self.next += 1;
                     let lit = self.lamps.iter().filter(|l| l.1).count();
-                    if attack == Attack::Snuff && lit == 0 {
+                    if matches!(attack, Attack::Snuff | Attack::Dusk) && lit == 0 {
                         attack = Attack::Fan;
                     }
                     if self.phase > 0 && self.next % 6 == 5 && shades.all.len() < 3 {
@@ -373,7 +430,11 @@ impl Fight {
                         _ => 1,
                     };
                     self.mood = Mood::Wind(attack, w.wind / quick, times);
-                    out.say("sound:groan");
+                    let (sound, way) = attack.call();
+                    out.say(sound);
+                    if !way.is_empty() {
+                        out.say(way);
+                    }
                 }
             }
             Mood::Wind(attack, t, times) => {
@@ -388,7 +449,21 @@ impl Fight {
                     self.rest(&w);
                 } else if t <= 0.0 {
                     self.strike(attack, &w, here, shades, out);
-                    self.mood = if times > 1 {
+                    self.mood = if attack == Attack::Dive {
+                        let to = self.by(here, 0.0, 13.0);
+                        shades.hazards.0.push(Hazard::Grasp {
+                            at: to,
+                            r: 4.2,
+                            age: 0.0,
+                            due: UNDER - 0.35,
+                            hurt: w.hurt,
+                            spent: false,
+                        });
+                        Mood::Under(0.0, self.at, to)
+                    } else if attack == Attack::Flight {
+                        out.say("sound:flutter");
+                        Mood::Aloft(0.0, self.at, self.by(here, 9.0, 14.0))
+                    } else if times > 1 {
                         Mood::Wind(attack, 0.75 / quick, times - 1)
                     } else {
                         self.rest(&w);
@@ -422,6 +497,56 @@ impl Fight {
                     out.say("closed");
                 }
             }
+            Mood::Under(t, from, to) => {
+                let t = t + dt;
+                let sunk = (t / 0.7).min((UNDER - t) / 0.45).clamp(0.0, 1.0);
+                self.there = 1.0 - sunk;
+                let u = ((t - 0.7) / (UNDER - 1.15)).clamp(0.0, 1.0);
+                for k in [0, 2] {
+                    self.at[k] = from[k] + (to[k] - from[k]) * u;
+                }
+                self.mood = Mood::Under(t, from, to);
+                if t >= UNDER {
+                    self.there = 1.0;
+                    shades.hazards.0.push(Hazard::Wave {
+                        at: self.at,
+                        r: 3.0,
+                        speed: 9.0,
+                        reach: 20.0,
+                        hurt: w.hurt,
+                        spent: false,
+                        wait: 0.35,
+                    });
+                    self.rest(&w);
+                }
+            }
+            Mood::Aloft(t, from, to) => {
+                let was = t;
+                let t = t + dt;
+                let u = (t / ALOFT).min(1.0);
+                self.high = 7.5 * (u * std::f64::consts::PI).sin();
+                for k in [0, 2] {
+                    self.at[k] = from[k] + (to[k] - from[k]) * u;
+                }
+                // What falls from its wings.
+                let every = 0.27 / quick;
+                if (was / every).floor() < (t / every).floor() && u > 0.12 && u < 0.92 {
+                    shades.hazards.0.push(Hazard::Grasp {
+                        at: here.on(self.at[0], self.at[2]),
+                        r: 2.0,
+                        age: 0.0,
+                        due: 0.75,
+                        hurt: w.hurt * 0.8,
+                        spent: false,
+                    });
+                }
+                rear = 0.8;
+                self.mood = Mood::Aloft(t, from, to);
+                if t >= ALOFT {
+                    self.high = 0.0;
+                    self.rest(&w);
+                }
+            }
             Mood::End(_) => {}
         }
         self.rear = ease(self.rear, rear, 4.0, dt);
@@ -430,10 +555,10 @@ impl Fight {
         let turn = wrap(toward(self.at, you) - self.heading);
         let rate = if down > 0.0 { 0.6 } else { 2.2 };
         self.heading = wrap(self.heading + turn * (1.0 - (-rate * dt).exp()));
-        self.at[1] = (here.ground)(self.at[0], self.at[2]);
+        self.at[1] = (here.ground)(self.at[0], self.at[2]) + self.high;
         // It will not be walked through.
         let d = flat(self.at, you);
-        if d < 2.6 && here.up() < 8.0 && self.there > 0.6 {
+        if d < 2.6 && here.up() < 8.0 && self.there > 0.6 && self.high < 2.0 {
             out.blow(0.0, self.at, you, 40.0 * dt * (2.6 - d));
         }
         let off = flat(self.middle, you);
@@ -450,6 +575,19 @@ impl Fight {
             return Stands::Left;
         }
         Stands::On
+    }
+
+    /// `past` you as it sees you, but no further than `most` from its middle.
+    fn by(&self, here: &Now, past: f64, most: f64) -> Place {
+        let a = toward(self.at, here.at);
+        let to = [
+            here.at[0] + past * a.sin(),
+            0.0,
+            here.at[2] + past * a.cos(),
+        ];
+        let k = (most / flat(self.middle, to).max(0.1)).min(1.0);
+        let on = |i: usize| self.middle[i] + (to[i] - self.middle[i]) * k;
+        here.on(on(0), on(2))
     }
 
     fn rest(&mut self, w: &Ways) {
@@ -532,6 +670,73 @@ impl Fight {
                     shades.call(kind, at, self.land);
                 }
             }
+            Attack::Dive | Attack::Flight => {}
+            Attack::Crows => {
+                let n = 3 + self.phase;
+                let up = [self.at[0], self.at[1] + 6.0, self.at[2]];
+                for k in 0..n {
+                    let a = k as f64 / n as f64 * TAU;
+                    shades.hazards.0.push(Hazard::Crow {
+                        at: [up[0] + a.sin(), up[1], up[2] + a.cos()],
+                        v: [7.0 * a.sin(), 3.0, 7.0 * a.cos()],
+                        round: self.at,
+                        age: 0.0,
+                        wait: 1.0 + 0.6 * k as f64,
+                        hurt: w.hurt * 0.7,
+                    });
+                }
+            }
+            Attack::Flock => {
+                // From behind it, through where you are, abreast and with a
+                // gap or two.
+                let way = toward(self.at, you) + self.dice.between(-0.5, 0.5);
+                let n = 9i32;
+                let gap = (self.dice.roll() * 5.0) as i32 - 2;
+                for k in 0..n {
+                    let side = k - n / 2;
+                    if side == gap || side == gap + 1 {
+                        continue;
+                    }
+                    let (x, back) = (1.9 * f64::from(side), 22.0 + 1.3 * self.dice.roll());
+                    let at = here.on(
+                        you[0] - back * way.sin() + x * way.cos(),
+                        you[2] - back * way.cos() - x * way.sin(),
+                    );
+                    shades.hazards.0.push(Hazard::Runner {
+                        at,
+                        way,
+                        speed: 10.0 * quick,
+                        far: 44.0,
+                        hurt: w.hurt * 0.9,
+                        spent: false,
+                    });
+                }
+            }
+            Attack::Ray => {
+                let side = if self.dice.roll() < 0.5 { 1.0 } else { -1.0 };
+                for k in 0..1 + self.phase / 2 {
+                    shades.hazards.0.push(Hazard::Ray {
+                        at: self.at,
+                        way: toward(self.at, you) - side * (1.5 + 3.1 * k as f64),
+                        turn: side * 1.25 * quick,
+                        left: 5.0 / quick,
+                        far: 34.0,
+                        hurt: w.hurt,
+                        spent: false,
+                    });
+                }
+            }
+            Attack::Dusk => {
+                let lit = self.lamps.iter().filter(|l| l.1).map(|l| l.0);
+                shades.hazards.0.push(Hazard::Dusk {
+                    at: self.middle,
+                    r: EDGE,
+                    speed: 9.5 * quick,
+                    safe: lit.collect(),
+                    hurt: w.hurt * 1.4,
+                    spent: false,
+                });
+            }
             Attack::Snuff => {
                 let lit: Vec<usize> = (0..self.lamps.len()).filter(|&k| self.lamps[k].1).collect();
                 if !lit.is_empty() {
@@ -578,6 +783,8 @@ mod tests {
                 let to = to.min_by(|a, b| flat(*a, h.at).total_cmp(&flat(*b, h.at)));
                 (to.unwrap_or(f.at), false)
             };
+            let shelter = f.shelter(&s, h.at);
+            let goal = shelter.unwrap_or(goal);
             let mut go = toward(h.at, goal);
             h.view = go;
             if let (Some(p), false) = (near_shade, down) {
@@ -592,11 +799,24 @@ mod tests {
                             vy = 7.4;
                         }
                     }
-                    Hazard::Grasp { at, .. } if flat(*at, h.at) < 3.6 => go = toward(*at, h.at),
+                    Hazard::Runner { at, .. } if flat(*at, h.at) < 3.4 && h.at[1] <= 0.0 => {
+                        vy = 7.4;
+                    }
+                    Hazard::Ray { at, way, turn, .. } => {
+                        let gap = wrap(toward(*at, h.at) - way) * turn.signum();
+                        if (0.0..0.35).contains(&gap) && h.at[1] <= 0.0 {
+                            vy = 7.4;
+                        }
+                    }
+                    Hazard::Grasp { at, r, .. } if flat(*at, h.at) < r + 0.6 => {
+                        go = toward(*at, h.at);
+                    }
                     _ => {}
                 }
             }
-            let pace = if light || down && flat(f.at, h.at) < 9.0 {
+            let pace = if shelter.is_some_and(|q| flat(q, h.at) < 3.0) {
+                0.0
+            } else if light || down && flat(f.at, h.at) < 9.0 {
                 1.5
             } else {
                 7.5

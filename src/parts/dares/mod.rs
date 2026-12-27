@@ -22,7 +22,7 @@ use crate::gfx::roam::haunts;
 use crate::gfx::roam::math::{norm, V3};
 use crate::gfx::roam::props;
 use crate::world::TimeOfDay;
-use dark::{flat, Going, Hazard, Lantern, Now, Out, Place, Power, FLARE_LASTS};
+use dark::{flat, Going, Hazard, Lantern, Now, Out, Place, Power, FLARE_LASTS, SHELTER};
 use lamplighter_rules::pack::Reward;
 use lamplighter_rules::Stat;
 use night::{Fight, Stands};
@@ -760,6 +760,10 @@ impl Part for Dares {
                 let how = "Its heart is bare. Throw your light, and keep the beam on it.";
                 return goal("Throw the light back", how.into(), None);
             }
+            if let Some([x, y, z]) = f.shelter(&self.shades, here.at()) {
+                let how = "The dark is closing in. Stand in the light of a lamp that burns.";
+                return goal("Get to a lamp", how.into(), Some(("lamp", [x, y + 2.4, z])));
+            }
             let out: Vec<Place> = f.lamps.iter().filter(|l| !l.1).map(|l| l.0).collect();
             let near = out
                 .iter()
@@ -822,22 +826,51 @@ impl Dares {
     fn draw_hazards(&self, here: &Here, set: &mut Set) {
         let t = set.t;
         let water = here.water().unwrap_or(f64::MIN);
-        for h in &self.shades.hazards.0 {
+        // The ground at `r` from `at`, all the way round.
+        let ring = |set: &Set, at: &Place, r: f64, n: usize| -> Vec<V3> {
+            let on = |k: usize| {
+                let a = k as f64 / n as f64 * TAU;
+                let (x, z) = (at[0] + r * a.cos(), at[2] - r * a.sin());
+                set.rel([x, here.ground(x, z).unwrap_or(at[1]).max(water), z])
+            };
+            (0..=n).map(on).collect()
+        };
+        for (i, h) in self.shades.hazards.0.iter().enumerate() {
             match h {
+                Hazard::Crow { at, v, .. } => {
+                    let (at, v) = (set.rel(*at), [v[0] as f32, v[1] as f32, -v[2] as f32]);
+                    haunts::crow(&mut set.mesh, at, v, i as f32, t);
+                }
+                Hazard::Runner { at, way, .. } => {
+                    let at = set.rel(*at);
+                    haunts::sheep(&mut set.mesh, at, *way as f32, i as f32, t);
+                }
+                Hazard::Ray { at, way, far, .. } => {
+                    let (s, c) = way.sin_cos();
+                    let on = |k: usize| {
+                        let r = 2.0 + (far - 2.0) * k as f64 / 16.0;
+                        let (x, z) = (at[0] + r * s, at[2] + r * c);
+                        set.rel([x, here.ground(x, z).unwrap_or(at[1]).max(water), z])
+                    };
+                    let along: Vec<V3> = (0..=16).map(on).collect();
+                    let from = set.rel([at[0], at[1] + 6.4, at[2]]);
+                    haunts::ray(&mut set.mesh, from, &along, t);
+                }
+                Hazard::Dusk { at, r, safe, .. } => {
+                    let round = ring(set, at, *r, 56);
+                    haunts::dusk(&mut set.mesh, &round, t);
+                    for p in safe {
+                        let round = ring(set, p, SHELTER, 28);
+                        haunts::shelter(&mut set.mesh, &round, t);
+                    }
+                }
                 Hazard::Wave {
                     at, r, reach, wait, ..
                 } => {
                     if *wait > 0.0 {
                         continue;
                     }
-                    let round: Vec<V3> = (0..=gloom::WAVE)
-                        .map(|k| {
-                            let a = k as f64 / gloom::WAVE as f64 * TAU;
-                            let (x, z) = (at[0] + r * a.cos(), at[2] - r * a.sin());
-                            let y = here.ground(x, z).unwrap_or(at[1]).max(water);
-                            set.rel([x, y, z])
-                        })
-                        .collect();
+                    let round = ring(set, at, *r, gloom::WAVE);
                     let fade = (1.0 - r / reach).clamp(0.0, 1.0).sqrt();
                     gloom::wave(&mut set.mesh, &round, fade as f32, t);
                 }

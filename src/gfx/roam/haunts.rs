@@ -546,3 +546,191 @@ pub fn rime(m: &mut Mesh, p: V3, b: &Bearing, chill: f32, t: f32) {
     m.mat = MAT_MATT;
     marks(m, breast, head, 1.5, b, t);
 }
+
+/// One of Old Murk's crows, going along `v`.
+pub fn crow(m: &mut Mesh, p: V3, v: V3, seed: f32, t: f32) {
+    let f = norm(add(v, [1e-4, 0.0, 0.0]));
+    let r = norm(cross(f, [0.0, 1.0, 0.0]));
+    let top = cross(r, f);
+    // (Wings in, as it stoops.)
+    let steep = (-f[1]).max(0.0);
+    let beat = (t * (13.0 - 7.0 * steep) + seed).sin() * (1.0 - 0.7 * steep);
+    let at = |x: f32, y: f32, z: f32| add(p, add(scale(f, x), add(scale(r, z), scale(top, y))));
+    let ink = [0.016, 0.018, 0.034];
+    m.mat = MAT_FABRIC;
+    m.ellipsoid_in(p, [f, top, r], [0.36, 0.13, 0.13], 5, 8, ink);
+    m.ellipsoid_in(
+        at(0.36, 0.06, 0.0),
+        [f, top, r],
+        [0.13, 0.10, 0.10],
+        4,
+        7,
+        ink,
+    );
+    m.tube(
+        at(0.46, 0.05, 0.0),
+        at(0.64, 0.01, 0.0),
+        0.04,
+        0.005,
+        5,
+        [0.05, 0.05, 0.06],
+    );
+    for side in [-1.0f32, 1.0] {
+        let out =
+            |x: f32, z: f32, lift: f32| at(x, 0.05 + beat * lift, side * z * (1.0 - 0.35 * steep));
+        let root = [out(0.20, 0.08, 0.0), out(-0.18, 0.08, 0.0)];
+        let bend = [out(0.26, 0.48, 0.26), out(-0.16, 0.46, 0.22)];
+        // The wing's own feathers, spread at the tip.
+        let tips = [
+            out(0.10, 1.02, 0.40),
+            out(-0.08, 1.04, 0.38),
+            out(-0.24, 0.94, 0.34),
+            out(-0.34, 0.76, 0.28),
+        ];
+        let mut both = |a: V3, b: V3, c: V3, k: f32| {
+            m.tri(a, b, c, scale(ink, k));
+            m.tri(a, c, b, scale(ink, k * 1.5));
+        };
+        both(root[0], bend[0], bend[1], 1.0);
+        both(root[0], bend[1], root[1], 0.9);
+        for (k, tip) in tips.into_iter().enumerate() {
+            let u = k as f32 / 4.0;
+            let (a, b) = (lerp(bend[0], bend[1], u), lerp(bend[0], bend[1], u + 0.25));
+            both(a, tip, b, 1.2 - 0.1 * k as f32);
+        }
+        m.mat = MAT_LAMP;
+        speck(m, at(0.42, 0.09, side * 0.085), 0.028, scale(COLD, 1.6));
+        m.mat = MAT_FABRIC;
+    }
+    for z in [-0.12f32, 0.0, 0.12] {
+        let (a, b) = (at(-0.28, 0.0, z * 0.4), at(-0.66, 0.0, z * 1.6));
+        m.tube(a, b, 0.05, 0.03, 4, ink);
+    }
+    m.mat = MAT_MATT;
+}
+
+/// One of the dark flock, at a run.
+pub fn sheep(m: &mut Mesh, p: V3, heading: f32, seed: f32, t: f32) {
+    let (f, r) = ways(heading);
+    let gait = t * 15.0 + seed * 3.0;
+    let p = up(p, 0.16 * gait.sin().abs());
+    let on = |x: f32, y: f32, z: f32| up(add(p, add(scale(f, x), scale(r, z))), y);
+    let wool = [0.050, 0.060, 0.110];
+    for (k, (x, z)) in [(0.34, 0.17), (0.34, -0.17), (-0.36, 0.17), (-0.36, -0.17)]
+        .into_iter()
+        .enumerate()
+    {
+        let swing = 0.30 * (gait + if k < 2 { 0.0 } else { PI }).sin();
+        m.tube(
+            on(x, 0.55, z),
+            on(x + swing, 0.03, z),
+            0.06,
+            0.04,
+            5,
+            LINING,
+        );
+    }
+    m.mat = MAT_FABRIC;
+    let axes = [f, [0.0, 1.0, 0.0], r];
+    m.ellipsoid_in(on(0.0, 0.78, 0.0), axes, [0.62, 0.38, 0.38], 6, 9, wool);
+    for k in 0..11 {
+        let kf = k as f32;
+        let u = 1.0 - 2.0 * (kf + 0.5) / 11.0;
+        let a = kf * 2.4 + seed;
+        let w = (1.0 - u * u).sqrt();
+        let q = on(0.52 * u, 0.82 + 0.28 * w * a.cos(), 0.30 * w * a.sin());
+        m.ellipsoid_in(q, UPRIGHT, [0.17, 0.15, 0.17], 3, 5, scale(wool, 1.4));
+    }
+    m.mat = MAT_MATT;
+    let head = on(0.72, 0.92, 0.0);
+    m.ellipsoid_in(head, axes, [0.21, 0.14, 0.12], 5, 7, LINING);
+    for side in [-1.0f32, 1.0] {
+        let ear = up(add(head, scale(r, side * 0.10)), 0.06);
+        m.tube(
+            ear,
+            up(add(ear, scale(r, side * 0.16)), -0.04),
+            0.045,
+            0.01,
+            4,
+            LINING,
+        );
+    }
+    eyes(m, head, heading, 0.15, 0.22, scale(COLD, 1.4));
+    // The dark it kicks up, low, where it has to be jumped.
+    m.mat = MAT_LAMP;
+    for k in 0..5 {
+        let u = (t * 1.8 + k as f32 * 0.2 + seed).fract();
+        let z = 0.3 * (k as f32 * 2.0).sin();
+        speck(
+            m,
+            on(-0.6 - 1.3 * u, 0.12 + 0.35 * u, z),
+            0.05 * (1.0 - u),
+            COLD,
+        );
+    }
+    m.mat = MAT_MATT;
+}
+
+/// The Wrecker's light, swung round low: `at` is the ground under it, from
+/// the middle out, and `from` what it is thrown from.
+pub fn ray(m: &mut Mesh, from: V3, at: &[V3], t: f32) {
+    m.mat = MAT_LAMP;
+    let n = at.len() - 1;
+    for k in 0..n {
+        let u = k as f32 / n as f32;
+        let high = |k: usize| 0.42 + 0.07 * (k as f32 * 1.7 + t * 11.0).sin();
+        let (a, b) = (up(at[k], high(k)), up(at[k + 1], high(k + 1)));
+        let c = lerp([0.55, 0.95, 1.0], COLD, u);
+        m.tube(a, b, 0.10, 0.10, 5, c);
+        m.quad(at[k], at[k + 1], b, a, scale(c, 0.22));
+        m.quad(at[k + 1], at[k], a, b, scale(c, 0.22));
+    }
+    // Threads of it, from its lamp down.
+    for k in 0..4 {
+        let to = at[(n * (k + 1)) / 4];
+        m.tube(from, up(to, 0.42), 0.05, 0.02, 4, scale(COLD, 0.30));
+    }
+    m.mat = MAT_MATT;
+}
+
+/// The dark closing in: `at` is the ground under each corner, the last the
+/// first again.
+pub fn dusk(m: &mut Mesh, at: &[V3], t: f32) {
+    let n = at.len() - 1;
+    let high = |k: usize| {
+        let a = (k % n) as f32 / n as f32 * TAU;
+        3.4 + 0.7 * (a * 7.0 + t * 2.0).sin() + 0.4 * (a * 13.0 - t * 3.1).sin()
+    };
+    for k in 0..n {
+        let (p, q) = (at[k], at[k + 1]);
+        let (pt, qt) = (up(p, high(k)), up(q, high(k + 1)));
+        m.mat = MAT_LAMP;
+        // (Black by night too, with a cold edge to it.)
+        m.quad(p, q, qt, pt, [0.004, 0.012, 0.030]);
+        m.quad(q, p, pt, qt, [0.004, 0.012, 0.030]);
+        m.tube(pt, qt, 0.07, 0.07, 4, scale(COLD, 0.9));
+        m.tube(up(p, 0.15), up(q, 0.15), 0.05, 0.05, 4, scale(COLD, 0.6));
+    }
+    m.mat = MAT_MATT;
+}
+
+/// How far a burning lamp keeps it off: `at` is the ground round it.
+pub fn shelter(m: &mut Mesh, at: &[V3], t: f32) {
+    m.mat = MAT_LAMP;
+    let beat = 0.75 + 0.25 * (t * 6.0).sin();
+    for w in at.windows(2) {
+        m.tube(
+            up(w[0], 0.16),
+            up(w[1], 0.16),
+            0.055,
+            0.055,
+            4,
+            scale(EMBER, beat),
+        );
+    }
+    for (k, q) in at.iter().enumerate().step_by(2) {
+        let u = (t * 0.8 + k as f32 * 0.31).fract();
+        speck(m, up(*q, 0.2 + 1.6 * u), 0.06 * (1.0 - u), WISP);
+    }
+    m.mat = MAT_MATT;
+}
