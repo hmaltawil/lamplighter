@@ -9,7 +9,7 @@ license = "MIT"
 publish = false
 
 [workspace]
-members = ["rules"]
+members = ["rules", "tools/listen"]
 
 [lib]
 crate-type = ["cdylib"]

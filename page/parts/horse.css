@@ -1,0 +1,16 @@
+/* The horse's page */
+#horse .horse-name { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem; }
+#horse .horse-name label { display: flex; align-items: baseline; gap: .8rem; font-size: 1.1rem; }
+#horse .horse-name input { font: inherit; font-size: 1.5rem; color: var(--ink); background: none; border: 0; border-bottom: 2px solid var(--ink); border-radius: 0; width: 12ch; min-height: 44px; padding: 0 .2rem; user-select: text; -webkit-user-select: text; }
+#horse .horse-name input::placeholder { color: #1c214599; }
+#horse .horse-trust { display: flex; align-items: center; gap: .5rem; margin: .4rem 0; }
+#horse .horse-trust svg { width: 38px; height: 38px; fill: none; stroke: var(--ink); stroke-width: 1.2; opacity: .45; }
+#horse .horse-trust svg.on { fill: var(--flame); stroke: var(--ember); opacity: 1; }
+#horse .horse-next { width: 110px; height: 7px; border-radius: 4px; background: #1c214526; overflow: hidden; margin-left: .5rem; }
+#horse .horse-next i { display: block; height: 100%; width: calc(var(--on) * 100%); background: var(--ember); }
+#horse .horse-eats { list-style: none; padding: 0; }
+#horse .horse-eats li { display: flex; align-items: center; justify-content: space-between; min-height: 48px; }
+#horse .horse-eats li.none { opacity: .6; }
+#horse p + h2 { margin-top: 1.4rem; }
+#horse .horse-name + p { margin-top: .7rem; }
+#horse .horse-kept { font-style: italic; }

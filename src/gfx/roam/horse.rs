@@ -30,6 +30,18 @@ pub struct Moves {
     pub graze: f32,
     /// Frightened, or listening: head up, ears about.
     pub alarm: f32,
+    /// Its head turned (radians, right positive), and held low to someone's
+    /// hand, 0 to 1.
+    pub gaze: f32,
+    pub dip: f32,
+    /// Shaking its mane out, scraping with a fore foot, and standing with a
+    /// hind foot tipped, each 0 to 1.
+    pub shake: f32,
+    pub paw: f32,
+    pub rest: f32,
+    /// Up on its hind legs, and sat back on them to stop, 0 to 1.
+    pub rear: f32,
+    pub brace: f32,
     pub time: f32,
 }
 
@@ -383,7 +395,7 @@ impl Stance {
             + 0.002 * breath * still;
         // (In the air it follows the line it flies.)
         let fly = m.climb.clamp(-0.5, 0.6) * 0.75 * m.air;
-        let rock = g.rock * wave(1.0, 0.04) + fly;
+        let rock = g.rock * wave(1.0, 0.04) + fly + 0.13 * m.brace;
         let low = 0.030 * smoothstep(6.0, 15.0, m.speed);
         let middle = [-0.05, 1.15, 0.0];
         let sway = (m.time * 0.5).sin() * 0.008 * still;
@@ -391,17 +403,27 @@ impl Stance {
             &moved([0.0, up - low, sway + 0.5 * g.twice * wave(1.0, 0.1)]),
             &turned(middle, ACROSS, rock),
         );
+        // Rearing, it goes up about its hips, which sink a little under it.
+        let whole = mul(
+            &moved([-0.10 * m.rear, -0.13 * m.rear - 0.07 * m.brace, 0.0]),
+            &mul(&turned([-0.62, 1.12, 0.0], ACROSS, 0.72 * m.rear), &whole),
+        );
         let bend = (m.turning * 0.16).clamp(-0.22, 0.22);
         b[CHEST] = whole;
         b[LOIN] = whole;
         // The quarters swing under as the hind feet come forward.
-        let tuck = g.tuck * wave(1.0, 0.88) * 0.55 - 0.16 * m.air * (1.0 - m.climb.abs());
+        let tuck =
+            g.tuck * wave(1.0, 0.88) * 0.55 - 0.16 * m.air * (1.0 - m.climb.abs()) + 0.30 * m.brace;
         b[LOIN] = mul(&b[LOIN], &turned(REST[CHEST][0], ACROSS, tuck * 0.4));
         b[CROUP] = mul(
             &b[LOIN],
             &mul(
                 &turned(REST[CROUP][0], ACROSS, tuck * 0.6),
-                &turned(REST[CROUP][0], [0.0, 1.0, 0.0], -bend * 0.5),
+                &mul(
+                    &turned(REST[CROUP][0], [0.0, 1.0, 0.0], -bend * 0.5),
+                    // (The hip drops over the foot it rests.)
+                    &turned(REST[CROUP][0], [1.0, 0.0, 0.0], -0.045 * m.rest),
+                ),
             ),
         );
 
@@ -411,10 +433,13 @@ impl Stance {
         let nod = 0.050 * wave(2.0, 0.12) * (1.0 - smoothstep(2.4, 3.4, m.speed))
             - 0.75 * g.rock * wave(1.0, 0.04);
         let look = 0.05 * (m.time * 0.37).sin() * still + 0.03 * (m.time * 0.83).sin() * still;
-        let carry =
-            -g.reach + 0.16 * m.alarm + 0.03 * (m.time * 0.31).sin() * still - fly * 0.7 + nod;
-        let down = m.graze;
-        let chew = down * (m.time * 5.0).sin() * 0.02;
+        let carry = -g.reach + 0.16 * m.alarm + 0.03 * (m.time * 0.31).sin() * still - fly * 0.7
+            + nod
+            + 0.34 * m.brace
+            - 0.50 * m.rear;
+        let down = m.graze.max(0.40 * m.dip);
+        let chew = m.graze * (m.time * 5.0).sin() * 0.02;
+        let toss = 0.34 * m.shake * (m.time * 21.0).sin();
         let mut on = b[CHEST];
         for (k, share, low, turn) in [
             (NECK_1, 0.45, -1.05, 0.9),
@@ -424,10 +449,19 @@ impl Stance {
         ] {
             let at = REST[k][0];
             let a = carry * share * (1.0 - down) + low * down + if k == HEAD { chew } else { 0.0 };
-            let yaw = -(bend + look * (1.0 - down)) * turn;
+            let yaw = -(bend + look * (1.0 - down) + m.gaze / 2.9) * turn;
+            let roll = toss
+                * match k {
+                    NECK_1 => 0.15,
+                    NECK_2 => 0.35,
+                    _ => 0.6,
+                };
             on = mul(
                 &on,
-                &mul(&turned(at, ACROSS, a), &turned(at, [0.0, 1.0, 0.0], yaw)),
+                &mul(
+                    &mul(&turned(at, ACROSS, a), &turned(at, [0.0, 1.0, 0.0], yaw)),
+                    &turned(at, sub(REST[k][1], at), roll),
+                ),
             );
             b[k] = on;
         }
@@ -524,9 +558,42 @@ impl Stance {
             f = f.mix(leap, m.air);
             if k < 2 {
                 // One fore foot forward to graze.
-                f.x += down * if k == 0 { 0.26 } else { -0.10 };
+                f.x += m.graze * if k == 0 { 0.26 } else { -0.10 };
+                f.x += 0.16 * m.brace;
+                if k == 0 && m.paw > 0.0 {
+                    // Lifted, put down out in front, and drawn back.
+                    let u = (m.time * 1.15).fract();
+                    let (up, on) = (smoothstep(0.0, 0.4, u), smoothstep(0.45, 0.95, u));
+                    let lift = (PI * (u / 0.45).min(1.0)).sin();
+                    let scrape = Foot {
+                        x: 0.30 * up - 0.42 * on,
+                        y: 0.20 * lift,
+                        fold: 0.55 * lift,
+                        roll: 0.5 * on,
+                    };
+                    f = f.mix(scrape, m.paw);
+                }
+                // Up in front, striking out at the air.
+                let strike = (m.time * 9.0 + 2.2 * k as f32).sin();
+                let up = Foot {
+                    x: -0.08 + 0.12 * strike,
+                    y: 0.92 + 0.14 * strike,
+                    fold: 0.62 - 0.25 * strike,
+                    roll: 0.5,
+                };
+                f = f.mix(up, m.rear);
                 fore_leg(&mut b, k, &f);
             } else {
+                f.x += 0.34 * m.brace + 0.10 * m.rear;
+                if k == 3 {
+                    let tipped = Foot {
+                        x: 0.06,
+                        y: 0.015,
+                        fold: 0.10,
+                        roll: 0.62,
+                    };
+                    f = f.mix(tipped, m.rest);
+                }
                 hind_leg(&mut b, k - 2, &f);
             }
         }

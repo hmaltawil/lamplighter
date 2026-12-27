@@ -13,6 +13,7 @@ use std::f32::consts::{PI, TAU};
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Looks {
     pub hat: usize,
+    pub lamp: usize,
     pub flame: usize,
     pub sail: usize,
     pub lantern: u8,
@@ -542,6 +543,193 @@ fn star(m: &mut Mesh, p: V3, r: f32, axes: [V3; 3], c: V3) {
 }
 
 // --- the lantern -----------------------------------------------------------
+
+/// The main colour of each lantern, for the page: brass, gourd, glass float,
+/// larch, ship's brass, paper, horn.
+pub const LAMPS: [V3; 7] = [
+    [0.42, 0.25, 0.07],
+    [0.62, 0.22, 0.03],
+    [0.16, 0.42, 0.40],
+    [0.30, 0.15, 0.06],
+    [0.52, 0.33, 0.10],
+    [0.80, 0.64, 0.42],
+    [0.62, 0.50, 0.34],
+];
+
+const UPRIGHT: [V3; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+
+/// The lantern itself, of the kind they carry: `at` goes down from where it
+/// hangs, its flame at 0.235. `glow` is its flame's light.
+pub fn lamp(m: &mut Mesh, at: impl Fn(f32) -> V3, kind: usize, glow: V3) {
+    let up = UPRIGHT[1];
+    let body = LAMPS[kind.min(LAMPS.len() - 1)];
+    let iron = [0.045, 0.040, 0.042];
+    let round = |k: usize, n: usize, r: f32| {
+        let a = k as f32 / n as f32 * TAU + 0.4;
+        [a.cos() * r, 0.0, a.sin() * r]
+    };
+    m.mat = MAT_GLOSS;
+    let ring = if kind == 0 || kind == 4 { body } else { iron };
+    m.torus(at(0.05), [1.0, 0.0, 0.0], 0.05, 0.007, 10, 4, ring);
+    let flame = |m: &mut Mesh, r: V3| {
+        m.mat = MAT_LAMP;
+        m.ellipsoid_in(at(0.235), UPRIGHT, r, 6, 8, glow);
+    };
+    match kind {
+        // A gourd, light showing through its skin and out of holes in it.
+        1 => {
+            m.mat = MAT_MATT;
+            m.tube(at(0.09), at(0.155), 0.012, 0.022, 6, [0.12, 0.16, 0.04]);
+            m.mat = MAT_LAMP;
+            let skin = [body[0] * glow[0], body[1] * glow[1], body[2] * glow[2]];
+            for k in 0..7 {
+                let c = add(at(0.24), round(k, 7, 0.036));
+                m.ellipsoid_in(c, UPRIGHT, [0.052, 0.092, 0.052], 6, 7, scale(skin, 0.07));
+            }
+            for k in 0..7 {
+                for (d, r) in [(0.205, 0.081), (0.265, 0.084)] {
+                    let c = add(at(d), round(k, 7, r));
+                    m.ellipsoid_in(c, UPRIGHT, [0.013; 3], 4, 5, glow);
+                }
+            }
+        }
+        // A ball of green glass in its net.
+        2 => {
+            m.mat = MAT_LAMP;
+            let glass = [0.55 * glow[0], 0.95 * glow[1], 0.55 * glow[2] + 0.10];
+            m.ellipsoid_in(at(0.235), UPRIGHT, [0.088; 3], 9, 12, scale(glass, 0.06));
+            m.mat = MAT_MATT;
+            let rope = [0.46, 0.34, 0.18];
+            m.tube(at(0.09), at(0.15), 0.008, 0.012, 5, rope);
+            for k in 0..4 {
+                let a = k as f32 / 4.0 * PI;
+                m.torus(
+                    at(0.235),
+                    [a.cos(), 0.0, a.sin()],
+                    0.091,
+                    0.0055,
+                    16,
+                    4,
+                    rope,
+                );
+            }
+            for (d, r) in [(0.19, 0.081), (0.235, 0.092), (0.28, 0.081)] {
+                m.torus(at(d), up, r, 0.0055, 14, 4, rope);
+            }
+            m.tube(at(0.32), at(0.40), 0.014, 0.004, 5, rope);
+        }
+        // Larch boards, and a roof.
+        3 => {
+            flame(m, [0.040, 0.066, 0.040]);
+            m.mat = MAT_BOARDS;
+            let corner = |d: f32, x: f32, z: f32| add(at(d), [x, 0.0, z]);
+            for (x, z) in [(-1.0f32, -1.0f32), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
+                let (x, z) = (x * 0.066, z * 0.066);
+                m.tube(
+                    corner(0.145, x, z),
+                    corner(0.335, x, z),
+                    0.012,
+                    0.012,
+                    4,
+                    body,
+                );
+            }
+            let slab = |m: &mut Mesh, d: f32, r: f32, h: f32| {
+                let c = at(d);
+                m.cuboid(
+                    [c[0] - r, c[1] - h, c[2] - r],
+                    [c[0] + r, c[1] + h, c[2] + r],
+                    body,
+                );
+            };
+            slab(m, 0.335, 0.086, 0.010);
+            slab(m, 0.150, 0.078, 0.007);
+            // Both sides of the roof, over the front and the back.
+            let dark = scale(body, 0.6);
+            for s in [-1.0f32, 1.0] {
+                let ridge = [corner(0.088, 0.0, -0.105), corner(0.088, 0.0, 0.105)];
+                let eave = [
+                    corner(0.160, s * 0.108, -0.105),
+                    corner(0.160, s * 0.108, 0.105),
+                ];
+                m.quad(ridge[0], eave[0], eave[1], ridge[1], dark);
+                m.quad(ridge[1], eave[1], eave[0], ridge[0], dark);
+            }
+        }
+        // Rings of thick glass between brass caps.
+        4 => {
+            m.mat = MAT_LAMP;
+            for k in 0..5 {
+                let off = (k as f32 - 2.0) * 0.027;
+                let r = 0.070 - 7.0 * off * off;
+                m.torus(at(0.235 + off), up, r, 0.014, 14, 6, scale(glow, 0.3));
+            }
+            m.mat = MAT_GLOSS;
+            m.tube(at(0.085), at(0.125), 0.022, 0.050, 10, body);
+            m.tube(at(0.125), at(0.160), 0.090, 0.082, 12, body);
+            m.disc(at(0.125), 0.090, up, 12, body);
+            m.tube(at(0.310), at(0.345), 0.082, 0.092, 12, body);
+            for k in 0..3 {
+                let o = round(k, 3, 0.092);
+                m.tube(add(at(0.150), o), add(at(0.330), o), 0.006, 0.006, 4, body);
+            }
+        }
+        // Paper on hoops, a tassel under it.
+        5 => {
+            m.mat = MAT_LAMP;
+            let paper = [glow[0], glow[1] * 0.92 + 0.04, glow[2] * 0.85 + 0.08];
+            m.ellipsoid_in(
+                at(0.24),
+                UPRIGHT,
+                [0.090, 0.118, 0.090],
+                8,
+                12,
+                scale(paper, 0.16),
+            );
+            m.mat = MAT_MATT;
+            for k in 0..5 {
+                let off = (k as f32 - 2.0) * 0.040;
+                let r = 0.091 * (1.0 - (off / 0.118).powi(2)).sqrt();
+                m.torus(at(0.24 + off), up, r, 0.0028, 14, 3, scale(body, 0.45));
+            }
+            m.tube(at(0.115), at(0.140), 0.044, 0.050, 10, iron);
+            m.tube(at(0.340), at(0.365), 0.050, 0.044, 10, iron);
+            m.tube(at(0.365), at(0.470), 0.007, 0.016, 6, [0.45, 0.05, 0.04]);
+        }
+        // Panes of horn in iron, two tines over them.
+        6 => {
+            m.mat = MAT_LAMP;
+            let horn = [glow[0] * 0.95, glow[1] * 0.80, glow[2] * 0.70];
+            m.tube(at(0.155), at(0.325), 0.058, 0.076, 8, scale(horn, 0.16));
+            m.mat = MAT_GLOSS;
+            m.tube(at(0.095), at(0.158), 0.016, 0.070, 8, iron);
+            m.tube(at(0.322), at(0.342), 0.084, 0.078, 8, iron);
+            for k in 0..4 {
+                let (a, b) = (round(k, 4, 0.062), round(k, 4, 0.080));
+                m.tube(add(at(0.155), a), add(at(0.325), b), 0.006, 0.006, 4, iron);
+            }
+            m.mat = MAT_MATT;
+            for s in [-1.0f32, 1.0] {
+                let p = |x: f32, d: f32| add(at(d), [s * x, 0.0, 0.0]);
+                m.tube(p(0.030, 0.125), p(0.100, 0.095), 0.011, 0.009, 5, body);
+                m.tube(p(0.100, 0.095), p(0.125, 0.020), 0.009, 0.003, 5, body);
+                m.tube(p(0.080, 0.103), p(0.075, 0.045), 0.007, 0.002, 5, body);
+            }
+        }
+        // The brass one: a cage about a flame.
+        _ => {
+            m.tube(at(0.1), at(0.15), 0.02, 0.085, 8, body);
+            m.tube(at(0.31), at(0.335), 0.08, 0.075, 8, body);
+            m.disc(at(0.335), 0.075, [0.0, -1.0, 0.0], 8, body);
+            for k in 0..4 {
+                let o = round(k, 4, 0.068);
+                m.tube(add(at(0.15), o), add(at(0.31), o), 0.006, 0.006, 4, body);
+            }
+            flame(m, [0.042, 0.07, 0.042]);
+        }
+    }
+    m.mat = MAT_MATT;
+}
 
 /// What a bettered lantern has besides: a hood of glass, a crown, and last
 /// a ring of sparks that go round it. `at` is a place down from its hook.

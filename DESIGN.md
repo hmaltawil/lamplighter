@@ -64,6 +64,11 @@ to 4), one to look for (5 to 9) and one that is a find (14 to 26). A trader
 asks three times what they give. A work never needs something from a land its
 rank does not open (tested).
 
+Every trader has an order (`orders.rs`): the first two of their land's things,
+for twice what the counter gives, and always another after it. The first three
+in a land give 8 renown each and bring out a lantern of that land's own
+(`orders` in `wants.rs`). Buying for an order loses glims (tested).
+
 ## The look and the words
 
 New things must look and sound as if they had always been there.
@@ -88,8 +93,14 @@ New things must look and sound as if they had always been there.
 - **Words**: short, dry, kind. "Stones on the roof keep the roof on the
   chalet." Say what happens, not how exciting it is; no exclamation marks, no
   "epic", no "XP". Things are *made better*, not "upgraded to level 2".
-- **Sounds**: made in `sound.js` from soft bells, breath and wood, in the
-  land's own key.
+- **Sounds**: made in `sound.js` from harp, glass, voices and wood, in the
+  land's own key (`note(k)` goes up it, so any two sounds agree). Small things
+  are plucked, good ones sung as well; only a beacon is given the whole band.
+  Nothing recorded, and nothing that beeps.
+- **Music**: every land's tunes grow from the same four notes, the fifth
+  below, then one, two, three. By night one plays alone, with long rests; at
+  dusk others join; by day the tune goes from hand to hand. The beacons' own
+  tune gains a note with each, and the sixth ends it.
 
 ## Adding a part
 
@@ -168,7 +179,7 @@ on, with the figure as `Here::show` sets it.
 part, for players change them. Write a key as it is to begin with, "[E] Trade",
 and `lettered`, `say`, `tip` and prompts put in what the player has in hand (a
 key, a gamepad's button, or nothing by touch). A leaf's `key` and `button` open
-and shut it. Every button, slider and list in a leaf is reached by the arrow
+and shut it; a key for anything else goes in the `ACTS` table there. Every button, slider and list in a leaf is reached by the arrow
 keys and the gamepad without more work, if it is a real `button`, `input` or
 `select`. `game.hands.of(e.code)` says what a key does, for the few that must.
 
@@ -176,7 +187,8 @@ keys and the gamepad without more work, if it is a real `button`, `input` or
 tips wait for each other, and one goes when `done(told)` is true. In CSS,
 `--mid` is where things in the middle begin under the compass, and `--low`
 where they end above the thumbs: use them, not figures of your own, and phones
-work. `.tabs` is the row for pages within a leaf. `node tools/play/hands.js`
+work. What is always counted goes in `game.side`, under the purse, one below the
+other. `.tabs` is the row for pages within a leaf. `node tools/play/hands.js`
 plays with keys, touch and gamepad and finds what lies over what.
 
 ## Dares and the dark
@@ -213,6 +225,18 @@ plays with keys, touch and gamepad and finds what lies over what.
   with what is made better, `ONLY=trials` for a part of it, `MEEK=1` for one
   who never throws light).
 
+## Weather
+
+Each land has two or three kinds of its own, listed in `src/game/skies.rs`:
+clear for two and a half minutes, then a minute and a half of one of them. It
+is for looking at and listening to: nothing waits for it, and nothing is taken
+by it. It clears for trials, great ones, talk and a carried flame. A part can
+ask `here.weather()` and `here.blows()`, and hears `weather:<kind>` when one
+comes. How each looks is in `look` in `src/gfx/mod.rs`.
+
+`node tools/play/skies.js 0 3` runs a quarter of an hour of it in lands 0 and 3
+and says what came; `stage.play.weather("storm")` holds one, for pictures.
+
 ## Whose files
 
 One owner each, so branches merge cleanly. Others may add a line or two where
@@ -222,10 +246,10 @@ a list asks for it (a `Stat`, an item, a method in `here.rs`).
 |---|---|
 | Core: moving on foot, gliding, boats, saves, pace and balance, merging, the link | `src/game.rs`, `src/game/here.rs`, `ways.rs`, `src/parts/mod.rs`, `rules/src/pack.rs`, `page/parts.js`, `page/worker.js`, loading, saving and the frame loop in `page/game.js`, `tools/play/`, `DESIGN.md` |
 | Screens and controls | `page/index.html`, `page/style.css`, and in `page/game.js` the hands (keys, mouse, touch, gamepad), what is over the view, the map, bag, notebook, travel page and settings. A part's own leaves stay its thread's: tell them, or change a line or two |
-| Sound, music, atmosphere | `page/sound.js`, `src/sound.rs`, `src/sound/`, weather and small moving life that has no owner yet |
-| Horse and clothes | `src/game/ride.rs`, `src/horse.rs`, `src/outfit.rs`, `src/gfx/figure.rs`, `src/gfx/roam/character.rs` (`Dress`), the riding parts of `step`, `pose`, `figures` and `heard` in `game.rs` |
+| Sound, music, atmosphere | `page/sound.js`, `src/sound/`, `tools/listen/`, `tools/play/hear.js`, embers, glows and drifting dust |
+| Horse and clothes | `src/parts/horse.rs`, `page/parts/horse.*`, `src/game/ride.rs`, `src/horse.rs`, `src/outfit.rs`, `src/gfx/figure.rs`, `src/gfx/roam/character.rs` (`Dress`), the riding parts of `step`, `pose`, `figures` and `heard` in `game.rs` |
 | Roads and villages | `src/game/ground.rs`, `src/gfx/roam/survey.rs`, `src/lands.rs`, `src/gfx/terrain*`, the road's shaders |
-| Midwinter, and what makes each land its own | its entries in `src/lands.rs` and `src/scenery.rs`, its route in `src/route.rs`, its own model and shader files in `src/gfx/`, its colour in `TINT` in `game.js`, its three things in `COMMON` (tell finds) |
+| Midwinter, and what makes each land its own | the weather and how it is drawn (`src/game/skies.rs`, `look` in `src/gfx/mod.rs`, the sky's shaders), its entries in `src/lands.rs` and `src/scenery.rs`, its route in `src/route.rs`, its own model and shader files in `src/gfx/`, its colour in `TINT` in `game.js`, its three things in `COMMON` (tell finds) |
 | Shops and upgrades | `src/parts/shops/`, `page/parts/shops.*`, `rules/src/works.rs`, `SHOPS` in `goods.rs` |
 | Quests and characters | `src/parts/quests/`, `page/parts/quests.*`, `QUESTS` in `goods.rs` |
 | Finds and crafting | `src/parts/finds/`, `page/parts/finds.*`, `src/gfx/roam/finds.rs`, `hoard.rs`, `COMMON` and `FINDS` in `goods.rs` |
