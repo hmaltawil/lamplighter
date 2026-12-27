@@ -46,6 +46,12 @@ pub struct Bearing {
     /// goes up in sparks.
     pub there: f32,
     pub seed: f32,
+    /// How much of the light it took shows through it already (0 to 1).
+    pub worn: f32,
+    /// Its eyes flash: it strikes now (0 to 1).
+    pub glint: f32,
+    /// It stands open to the light (0 to 1).
+    pub caught: f32,
 }
 
 /// Cloth over rings of corners: `at(k, a)` is ring `k` of `rings` at `a` of a
@@ -296,6 +302,36 @@ pub fn shade(m: &mut Mesh, p: V3, size: f32, thin: f32, b: &Bearing, t: f32) {
         0.7 + 0.8 * b.rear,
     );
     eyes(m, head, b.heading, hs, 0.13 + 0.12 * b.rear, glow);
+    if b.glint > 0.05 {
+        // A star in its eye: now.
+        star(
+            m,
+            add(head, scale(f, hs * 1.3)),
+            r,
+            0.62 * size.sqrt() * b.glint,
+        );
+    }
+    let breast = add(
+        up(add(p, scale(lean, tall * 0.4)), tall * 0.56),
+        scale(f, wide * 0.50),
+    );
+    if b.worn > 0.03 || b.caught > 0.0 {
+        // The light it drank, showing through.
+        m.mat = MAT_LAMP;
+        let beat = 1.0 + 0.15 * (t * 8.0 + b.seed).sin();
+        let k = (0.05 + 0.13 * b.worn + 0.10 * b.caught) * size * beat;
+        m.ellipsoid_in(breast, UPRIGHT, [k; 3], 5, 8, lerp(EMBER, WISP, b.worn));
+        m.mat = MAT_MATT;
+    }
+    if b.caught > 0.0 {
+        for k in 0..3 {
+            let a = t * 5.0 + k as f32 * TAU / 3.0;
+            let q = [a.cos() * 0.42 * size, 0.0, a.sin() * 0.42 * size];
+            m.mat = MAT_LAMP;
+            speck(m, add(up(head, hs * 1.9), q), 0.07 * size.sqrt(), WISP);
+            m.mat = MAT_MATT;
+        }
+    }
     motes(m, p, tall * 0.8, wide, 5, t, b.seed, scale(COLD, 0.35));
     if b.burnt > 0.05 {
         motes(
@@ -1071,6 +1107,46 @@ pub fn released(m: &mut Mesh, p: V3, size: f32, age: f32) {
             (0.075 * (1.0 - age)).max(0.004) * size.sqrt(),
             if k % 3 == 0 { EMBER } else { WISP },
         );
+    }
+    m.mat = MAT_MATT;
+}
+
+/// The light it gives back, on its way to the lantern at `to`.
+pub fn returned(m: &mut Mesh, p: V3, to: V3, size: f32, age: f32) {
+    m.mat = MAT_LAMP;
+    for k in 0..7 {
+        let kf = k as f32;
+        let u = (age * 1.35 - 0.05 * kf).clamp(0.0, 1.0);
+        if u <= 0.0 || u >= 1.0 {
+            continue;
+        }
+        let a = kf * 0.9 + 1.0;
+        let from = add(p, [0.4 * size * a.cos(), 1.1 * size, 0.4 * size * a.sin()]);
+        // Up and round, and then straight home.
+        let arc = 4.0 * u * (1.0 - u);
+        let on = |u: f32| {
+            let q = lerp(from, to, u * u);
+            add(q, [0.7 * arc * a.cos(), 0.9 * arc, 0.7 * arc * a.sin()])
+        };
+        let (head, tail) = (on(u), on((u - 0.07).max(0.0)));
+        m.tube(tail, head, 0.004, 0.035, 4, scale(EMBER, 0.8));
+        speck(m, head, 0.07, WISP);
+    }
+    m.mat = MAT_MATT;
+}
+
+/// A four-pointed star of cold light, facing along `r` and up.
+fn star(m: &mut Mesh, p: V3, r: V3, size: f32) {
+    m.mat = MAT_LAMP;
+    let c = [0.85, 0.95, 1.0];
+    let tips = [scale(r, size), [0.0, size * 1.25, 0.0]];
+    let thin = [[0.0, size * 0.07, 0.0], scale(r, size * 0.07)];
+    for (tip, w) in tips.into_iter().zip(thin) {
+        for s in [-1.0f32, 1.0] {
+            let end = add(p, scale(tip, s));
+            m.tri(add(p, w), end, sub(p, w), c);
+            m.tri(sub(p, w), end, add(p, w), c);
+        }
     }
     m.mat = MAT_MATT;
 }

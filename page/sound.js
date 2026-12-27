@@ -77,10 +77,7 @@ const Sound = (() => {
       tone(hz(root - 24), t, 2.6, 0.32, { rise: 0.1 });
     },
     note: t => { hush(t, 0.22, 0.13, 3200, 4600, 1.2, 0.05); bell(hz(note(9)), t + 0.12, 0.08); },
-    // Things found: what is common, what is not, and what seldom is.
-    pick0: t => { hush(t, 0.12, 0.12, 2200, 3600, 0.8, 0.03); bell(hz(note(9)), t + 0.05, 0.05); },
-    pick1: t => { hush(t, 0.12, 0.12, 2200, 3600, 0.8, 0.03); bell(hz(note(9)), t + 0.05, 0.06); bell(hz(note(11)), t + 0.14, 0.06); },
-    pick2: t => [7, 9, 11, 14].forEach((k, i) => bell(hz(note(k)), t + i * 0.08, 0.08)),
+    // Things found.
     chest: t => { tone(150, t, 0.5, 0.1, { type: "triangle", slide: 270, rise: 0.12 }); hush(t, 0.12, 0.3, 420, 260); hush(t + 0.45, 0.16, 0.25, 500, 240); [2, 4, 7, 9].forEach((k, i) => bell(hz(note(k + 3)), t + 0.5 + i * 0.1, 0.11)); },
     dig: t => { [0, 0.24, 0.5].forEach(d => { hush(t + d, 0.2, 0.3, 900, 280, 0.7, 0.03); tone(85, t + d + 0.03, 0.1, 0.2, { slide: 50 }); }); kinds.chest(t + 0.55); },
     treasure: t => { tone(hz(note(2) - 12), t, 2.8, 0.16, { rise: 0.3 }); [4, 6, 8, 9, 11, 14].forEach((k, i) => bell(hz(note(k)), t + i * 0.15, 0.13)); },
@@ -89,6 +86,8 @@ const Sound = (() => {
     // The dark, and the trials (src/dares).
     beam: t => { hush(t, 0.5, 0.16, 500, 2600, 0.8, 0.08); tone(hz(note(5)), t, 0.9, 0.06, { rise: 0.1 }); },
     flare: t => { hush(t, 0.6, 0.5, 300, 3200, 0.6, 0.02); [5, 7, 9].forEach((k, i) => bell(hz(note(k)), t + i * 0.03, 0.07)); tone(110, t, 0.4, 0.3, { slide: 55 }); },
+    glint: t => { tone(2350, t, 0.22, 0.07, { type: "triangle", slide: 3150 }); bell(3140, t, 0.05); },
+    caught: t => { hush(t, 0.22, 0.5, 2600, 500, 0.8, 0.01); tone(150, t, 0.3, 0.4, { slide: 50 }); [9, 11, 14].forEach((k, i) => bell(hz(note(k)), t + 0.03 + i * 0.05, 0.13)); },
     dull: t => tone(140, t, 0.16, 0.14, { type: "triangle", slide: 95 }),
     hurt: t => { hush(t, 0.35, 0.34, 900, 180); tone(hz(root - 12), t, 0.5, 0.2, { type: "triangle", slide: hz(root - 19) }); },
     hiss: t => hush(t, 0.85, 0.16, 5200, 2400, 1.6, 0.5),
@@ -144,6 +143,15 @@ const Sound = (() => {
     if (!ctx || ctx.state !== "running") return;
     const t = ctx.currentTime + 0.01, m = /^(ring|wisp)(\d+)$/.exec(name);
     if (m) bell(hz(note(+m[2] + (m[1] === "ring" ? 4 : 2))), t, 0.16);
+    else if (/^pick\d-\d$/.test(name)) {
+      // Gathered: what is common, what is not, and what seldom is; higher
+      // with each that follows soon after another, and a turn on the sixth.
+      const [, what, run] = name.match(/(\d)-(\d)/), up = 7 + +run;
+      hush(t, 0.12, 0.12, 2200, 3600, 0.8, 0.03);
+      if (what === "2") [0, 2, 4, 7].forEach((k, i) => bell(hz(note(up + k)), t + i * 0.08, 0.08));
+      else { bell(hz(note(up)), t + 0.05, 0.05); if (what === "1") bell(hz(note(up + 2)), t + 0.14, 0.06); }
+      if (run === "6") [4, 7].forEach((k, i) => bell(hz(note(up + k)), t + 0.2 + i * 0.09, 0.06));
+    }
     else if (/^hum\d$/.test(name)) {
       // Something hidden, a long way off (0) or close by (4).
       const n = +name[3];
