@@ -629,7 +629,7 @@ impl Finds {
             Ran::Caught => {
                 let (at, of) = (s.at, s.of);
                 self.spark = None;
-                here.sound("caught");
+                here.sound("snatched");
                 here.dim(-25.0);
                 if let Some((k, _)) = of {
                     self.freed[k] = true;

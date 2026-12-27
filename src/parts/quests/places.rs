@@ -16,6 +16,9 @@ pub fn far(a: Place, b: Place) -> f64 {
 /// How near someone is spoken to from (m).
 pub const NEAR: f64 = 3.4;
 
+/// A note, whose one of its things, and where that is.
+type Meant = (usize, Who, (Place, f64));
+
 /// A land as the quests know it, from when it is first there to look at.
 pub struct Lay {
     plan: Rc<Plan>,
@@ -27,7 +30,7 @@ pub struct Lay {
     pub first: Option<Place>,
     /// The one of a note's things that someone means, once it was settled:
     /// others may come nearer as the land is drawn further on.
-    meant: RefCell<Vec<(usize, Who, (Place, f64))>>,
+    meant: RefCell<Vec<Meant>>,
 }
 
 impl Lay {

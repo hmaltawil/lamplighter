@@ -485,7 +485,8 @@ impl Quests {
             Task::Follow { from, .. } => s.puts = vec![Put::at(lay.find(here, from)?.0)],
             Task::Walk { to, .. } => {
                 let (at, reach) = lay.find(here, to)?;
-                s.reach = reach.clamp(4.0, 14.0);
+                // (Either side of a house will do.)
+                s.reach = reach.clamp(9.0, 14.0);
                 s.puts = vec![Put::at(at)];
             }
             Task::Signal { at, .. } => {
