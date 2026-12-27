@@ -52,7 +52,7 @@ impl Quests {
     }
 
     fn paint_people(&self, here: &Here, set: &mut Set) {
-        let speaker = self.talk.as_ref().map(|t| t.who);
+        let speaker = self.talk.as_ref().and_then(|t| t.who);
         for (k, f) in self.folk.iter().enumerate() {
             let away = set.away(f.at);
             if away > 140.0 || !f.placed || !self.is_here(f.who) {
@@ -62,8 +62,11 @@ impl Quests {
             let own = set.t + k as f32 * 13.7;
             let speaks = speaker == Some(f.who);
             let wave = 0.32 + 0.28 * (own * 1.7).sin() * (own * 0.63).cos();
+            let (speed, gait) = (f.coming.as_ref()).map_or((0.0, 0.0), |c| (c.speed, c.gait));
             let mut j = joints(&Moves {
                 heading: wrap(f.heading) as f32,
+                speed: speed as f32,
+                stride: gait.rem_euclid(1.0) as f32,
                 time: own,
                 reach: f.talk * wave,
                 lean: 0.012 * (own * 0.5).sin(),
@@ -77,8 +80,28 @@ impl Quests {
             let hr = norm(cross(hf, hu));
             j.head_axes = [hf, cross(hr, hf), hr];
             let mut worn = Mesh::default();
-            people::dress(&mut worn, &j, &p.dress, held(f.who), own, away > 28.0);
+            people::dress(
+                &mut worn,
+                &j,
+                &p.dress,
+                if f.coming.is_some() {
+                    Held::Lantern
+                } else {
+                    held(f.who)
+                },
+                own,
+                away > 28.0,
+            );
             set.model(&worn, f.at, 0.0, 1.0);
+            // (A string of lights, from far off.)
+            if f.coming.is_some() && away > 9.0 {
+                let j = joints(&Moves {
+                    heading: wrap(f.heading) as f32,
+                    ..Moves::default()
+                });
+                let at = add(set.rel(f.at), add(j.grip[0], [0.0, -0.45, 0.0]));
+                people::glint(&mut set.mesh, at, away as f32 * 0.6, own);
+            }
             if let (Some(main), false) = (self.news(here, f.who), speaks) {
                 let hat = match p.dress.hat {
                     Hat::Brim(h) => 0.4 * h,

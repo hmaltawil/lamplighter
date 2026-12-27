@@ -4,6 +4,11 @@ use super::*;
 
 impl Game {
     pub(super) fn walk(&mut self, wish: &Wish, jump: bool, ride: bool, dt: f64) {
+        let stop = jump || ride;
+        let go = wish.go[0].abs() + wish.go[1].abs() > 0.3;
+        if self.approaches(stop, dt) || self.fusses(stop || go, dt) {
+            return;
+        }
         let [gx, gy] = wish.go;
         let push = gx.hypot(gy).min(1.0);
         let top = self
@@ -60,6 +65,20 @@ impl Game {
             }
         }
         self.fall(dt);
+        self.stride(p, dt);
+        if ride && self.you.grounded && deep < 0.6 {
+            self.mount();
+            if self.riding() {
+                return;
+            }
+        }
+        if self.water().is_some_and(|w| w - self.you.at[1] > 0.95) {
+            self.board();
+        }
+    }
+
+    /// Their feet go on, and are heard, they having come from `p`.
+    pub(super) fn stride(&mut self, p: [f64; 3], dt: f64) {
         let y = &mut self.you;
         let moved = (y.at[0] - p[0]).hypot(y.at[2] - p[2]) / dt.max(1e-3);
         y.speed = ease(y.speed, moved, 12.0, dt);
@@ -71,18 +90,10 @@ impl Game {
         }
         let steps = (y.stride * 2.0).floor() != (old * 2.0).floor();
         if steps && y.grounded && y.speed > 1.0 {
-            let on = if deep > 0.05 { "water" } else { self.surface() };
+            let wet = self.water().is_some_and(|w| w - p[1] > 0.05);
+            let on = if wet { "water" } else { self.surface() };
             let loud = (2.0 + self.you.speed * 0.9).min(9.0).round();
             self.say(format!("sound:step-{on}-{loud}"));
-        }
-        if ride && self.you.grounded && deep < 0.6 {
-            self.mount();
-            if self.riding() {
-                return;
-            }
-        }
-        if self.water().is_some_and(|w| w - self.you.at[1] > 0.95) {
-            self.board();
         }
     }
 

@@ -145,6 +145,24 @@ pub struct Steed {
     pub dry: [f64; 3],
     /// Seconds to its next snort.
     pub snort: f64,
+    /// Left to itself: what it is about and for how long yet, where it was
+    /// left, and whether it keeps near whoever whistled for it.
+    pub does: Does,
+    pub until: f64,
+    pub post: [f64; 3],
+    pub with_you: bool,
+    /// Whether it is on its way after them.
+    pub follow: bool,
+    /// How far it trusts the lamplighter, 0 to 4: a steadier horse, with
+    /// more to give.
+    pub trust: u8,
+    /// Whether they have been away long enough to be greeted.
+    pub missed: bool,
+    /// Seconds more of standing up on its hind legs, and how hard it is
+    /// being pulled up, 0 to 1.
+    pub rearing: f64,
+    pub reined: f32,
+    pub dice: u32,
     // Eased for its pose.
     pub air: f32,
     pub climb: f32,
@@ -153,14 +171,63 @@ pub struct Steed {
     pub lean: f32,
     pub graze: f32,
     pub alarm: f32,
+    pub gaze: f32,
+    pub dip: f32,
+    pub shake: f32,
+    pub paw: f32,
+    pub rest: f32,
+    pub rear: f32,
+    pub brace: f32,
+}
+
+/// What a horse does with nobody on it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Does {
+    #[default]
+    Stand,
+    Graze,
+    /// A few steps to somewhere better.
+    Amble([f64; 2]),
+    /// Something over there (radians, right positive).
+    Look(f32),
+    Shake,
+    Paw,
+    Rest,
 }
 
 impl Steed {
+    /// The share of frights it lets go by.
+    pub fn bold(&self) -> f64 {
+        [0.0, 0.2, 0.5, 0.75, 1.0][usize::from(self.trust.min(4))]
+    }
+
+    /// How much longer its breath lasts, and how much faster it gallops.
+    pub fn gives(&self) -> (f64, f64) {
+        let k = f64::from(self.trust.min(4));
+        (1.0 + 0.12 * k, if k > 3.0 { 1.07 } else { 1.0 })
+    }
+
+    /// Whether it keeps near when they get down.
+    pub fn stays(&self) -> bool {
+        self.trust > 0
+    }
+
+    /// A share from 0 to 1, another each time.
+    pub fn roll(&mut self) -> f64 {
+        self.dice = self
+            .dice
+            .wrapping_mul(1_664_525)
+            .wrapping_add(1_013_904_223);
+        f64::from(self.dice >> 8) / f64::from(1u32 << 24)
+    }
+
     pub fn new(at: [f64; 3], heading: f64) -> Steed {
         Steed {
             at,
             heading,
             dry: at,
+            post: at,
+            dice: (at[0] * 31.0 + at[2] * 17.0) as i64 as u32,
             grounded: true,
             wind: 1.0,
             snort: 6.0,
@@ -179,6 +246,13 @@ impl Steed {
             crouch: self.crouch,
             graze: self.graze,
             alarm: self.alarm,
+            gaze: self.gaze,
+            dip: self.dip,
+            shake: self.shake,
+            paw: self.paw,
+            rest: self.rest,
+            rear: self.rear,
+            brace: self.brace,
             time,
         }
     }

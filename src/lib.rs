@@ -282,6 +282,11 @@ impl Play {
         self.game.error()
     }
 
+    /// Frighten the horse under them (for looking at it).
+    pub fn startle(&mut self) {
+        self.game.startle();
+    }
+
     /// No flashes of lightning, for whoever asks for less motion.
     pub fn gentle(&mut self, on: bool) {
         self.game.skies.gentle = on;

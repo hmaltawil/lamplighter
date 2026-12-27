@@ -67,7 +67,6 @@
     at(0.65); await breathe();
     if (query.has("land")) land = query.get("land") | 0;
     play = new wasm_bindgen.Play(gl, land, JSON.stringify(kept.lands[land] || {}), JSON.stringify(kept.pack ?? null), JSON.stringify(kept.lands));
-    play.gentle(still);
     CAT = JSON.parse(wasm_bindgen.catalogue());
     LANDS = JSON.parse(wasm_bindgen.lands());
     for (const k of [0, 1]) { wasm_bindgen.unpack(k); at(0.72 + 0.06 * k); await breathe(); }
@@ -120,6 +119,7 @@
       page.style.setProperty("--size", set.size / 100);
       body.classList.toggle("plain", set.plain); body.classList.toggle("calm", set.calm); body.classList.toggle("lefty", set.lefty);
       if (key === "quality") { step = 1; sized(); once = true; }
+      if (!key || key === "calm") play.gentle(still());
       if (!key || key === "fps") show_fps();
       if (!key || key === "far" || key === "follow") G.sight();
       if (!key || key === "sound" || key === "music") Sound.volume({ sound: (set.sound / 100) ** 1.5, music: (set.music / 100) ** 1.5 });
@@ -256,7 +256,7 @@
     el, icon, glims, many, lettered, banner, got, tip, ask, pack, open: sheet.open, shut: sheet.shut, tabs: sheet.tabs, again, playing, glance: () => { once = true; },
     say: (text, ms) => say(text, ms), touching: () => hands.hand === "touch", told: () => told, land: () => land,
     items: CAT.items, works: CAT.works, ranks: CAT.ranks, opens: CAT.opens, lands: LANDS,
-    lacks: id => play.lacks(id), asks: id => play.asks(id), set, hud: $("hud"), sound: Sound,
+    lacks: id => play.lacks(id), asks: id => play.asks(id), set, hud: $("hud"), side: $("right"), sound: Sound,
   });
   for (const part of Parts.all()) {
     Object.assign(ICON, part.icons);
@@ -314,8 +314,11 @@
   begin.addEventListener("click", () => {
     if (!there) return;
     Sound.start(); view = "play"; last = 0; body.classList.remove("title"); play.behind(); canvas.focus();
-    welcome();
+    // (Once her letter is read.)
+    when_quiet(welcome, 0);
   });
+  // Said once nobody is speaking and nothing is being read.
+  const when_quiet = (then, ms) => setTimeout(() => body.classList.contains("quests-talking") ? when_quiet(then, 700) : then(), ms);
   document.addEventListener("visibilitychange", () => { last = 0; if (document.hidden) { Sound.hush(); if (view !== "title") save(); } else Sound.wake(); });
   addEventListener("pagehide", () => { if (view !== "title") save(); });
 

@@ -142,10 +142,17 @@ const Sound = (() => {
     snort: t => { for (let i = 0; i < 9; i++) hush(t + i * 0.042, 0.05, 0.2 * Math.sin((i + 1) / 10 * Math.PI), r(520, 700), 320, 0.9); },
     whistle: t => { tone(1500, t, 0.2, 0.07, { slide: 2250, rise: 0.03 }); tone(2250, t + 0.24, 0.42, 0.07, { slide: 1480, rise: 0.03 }); hush(t, 0.6, 0.015, 2400, 2000, 3, 0.05); },
     whinny,
+    pat: t => { hush(t, 0.16, 0.1, 700, 420, 0.7, 0.04); hush(t + 0.3, 0.2, 0.06, 900, 500, 0.6, 0.06); },
+    munch: t => { hush(t, 0.07, 0.16, r(700, 900), 380, 1.1); hush(t + 0.12, 0.06, 0.1, r(1100, 1400), 600, 1.2); },
+    // Low and pleased, through its nose.
+    nicker: t => { for (let i = 0; i < 11; i++) { const k = Math.sin((i + 1) / 12 * Math.PI); tone(r(150, 165) + 55 * k, t + i * 0.055, 0.06, 0.13 * k, { type: "sawtooth", slide: 120, rise: 0.012 }); hush(t + i * 0.055, 0.05, 0.05 * k, 420, 300, 1.2); } },
     // A small flame: the lantern filled, a brazier's fire taken up.
     light: t => { catches(t, 0.3); run(harp, [2, 4, 7], t + 0.12, 0.11, 0.12); glass(hz(note(12)), t + 0.45, 0.06); },
     note: t => { paper(t, 0.09); for (let i = 0; i < 4; i++) hush(t + 0.16 + i * 0.07, 0.05, 0.05, r(3000, 4200), 2600, 2, 0.015); bell(hz(note(9)), t + 0.36, 0.11); bell(hz(note(7)), t + 0.48, 0.08); },
     // Things found.
+    dart: t => { tone(hz(note(9)), t, 0.16, 0.05, { slide: hz(note(13)), rise: 0.02 }); hush(t, 0.2, 0.05, 1800, 4200, 0.8, 0.03); },
+    snatched: t => { [9, 11, 13, 16].forEach((k, i) => bell(hz(note(k)), t + i * 0.06, 0.1)); hush(t, 0.25, 0.1, 3000, 1200); },
+    unlocked: t => { [0, 0.09, 0.2].forEach(d => { tone(1900, t + d, 0.03, 0.07, { type: "triangle" }); hush(t + d, 0.03, 0.12, 2400, 1500); }); [4, 9].forEach((k, i) => bell(hz(note(k + 2)), t + 0.32 + i * 0.12, 0.11)); },
     chest: t => { creak(t, 0.08); tone(150, t, 0.5, 0.08, { type: "triangle", slide: 270, rise: 0.12 }); hush(t, 0.12, 0.3, 420, 260); hush(t + 0.45, 0.16, 0.25, 500, 240); run(harp, [2, 4, 5, 7, 9], t + 0.52, 0.075, 0.14); run(glass, [10, 12, 14], t + 0.86, 0.09, 0.05); sing(hz(note(5)), t + 0.5, 1.8, 0.06); },
     dig: t => { [0, 0.24, 0.5].forEach(d => { hush(t + d, 0.2, 0.3, 900, 280, 0.7, 0.03); tone(85, t + d + 0.03, 0.1, 0.2, { slide: 50 }); }); kinds.chest(t + 0.55); },
     treasure: t => { bowl(hz(note(0)), t, 0.2); [0, 2, 4].forEach((k, i) => sing(hz(note(k)), t + 0.1, 3.4, 0.09, { pan: i * 0.4 - 0.4 })); run(harp, [0, 2, 4, 5, 7, 9, 10, 12], t + 0.1, 0.1, 0.14); run(glass, [14, 12, 15, 17], t + 1, 0.16, 0.07); },
@@ -156,6 +163,15 @@ const Sound = (() => {
     flare: t => { catches(t, 0.28); hush(t, 0.6, 0.4, 300, 3200, 0.6, 0.02); run(bell, [5, 7, 9], t, 0.03, 0.08); drum(t, 0.4); },
     glint: t => { glass(hz(note(15)), t, 0.12); tone(2350, t, 0.22, 0.04, { type: "triangle", slide: 3150 }); },
     caught: t => { hush(t, 0.22, 0.45, 2600, 500, 0.8, 0.01); drum(t, 0.6); run(harp, [7, 9, 11, 14], t + 0.02, 0.045, 0.18); glass(hz(note(16)), t + 0.2, 0.09); },
+    creak: t => { creak(t, 0.06); creak(t + 0.13, 0.04); hush(t + 0.16, 0.08, 0.12, 900, 300); },
+    well: t => { [0, 0.13, 0.24, 0.4].forEach((d, i) => tone(190 + i * 45, t + d, 0.11, 0.13, { slide: 420 + i * 70 })); hush(t, 0.9, 0.2, 260, 800, 0.8, 0.4); },
+    paw: t => { [0, 0.26, 0.5].forEach(d => { hush(t + d, 0.13, 0.26, 700, 260); tone(80, t + d, 0.1, 0.2, { slide: 48 }); }); hush(t + 0.7, 0.35, 0.14, 700, 320, 0.9, 0.05); },
+    caw: t => [0, 0.17].forEach(d => { tone(r(620, 700), t + d, 0.13, 0.10, { type: "sawtooth", slide: 430 }); hush(t + d, 0.13, 0.12, 1500, 900, 2.5); }),
+    crows: t => { [0, 0.2, 0.55, 0.7, 1.0].forEach(d => { tone(r(560, 760), t + d, 0.12, 0.06, { type: "sawtooth", slide: 440 }); hush(t + d, 0.12, 0.08, 1500, 900, 2.5); }); for (let i = 0; i < 9; i++) hush(t + i * 0.1, 0.07, 0.10, 900, 400); },
+    flock: t => { [0, 0.3, 0.42, 0.8].forEach((d, i) => bell(r(900, 1300), t + d, 0.05)); for (let i = 0; i < 16; i++) { tone(r(70, 95), t + 0.3 + i * 0.07, 0.07, 0.14, { slide: 50 }); } hush(t + 0.2, 1.3, 0.18, 300, 700, 0.7, 0.5); },
+    horn: t => { tone(hz(root() - 24), t, 1.5, 0.28, { type: "sawtooth", rise: 0.25 }); tone(hz(root() - 23.8), t, 1.5, 0.16, { type: "sawtooth", rise: 0.3 }); hush(t, 1.4, 0.10, 300, 600, 1, 0.4); },
+    flutter: t => { for (let i = 0; i < 8; i++) hush(t + i * 0.13, 0.12, 0.26 - i * 0.015, 520, 240, 0.8, 0.03); },
+    dusk: t => { hush(t, 2.6, 0.42, 2400, 110, 0.6, 0.9); tone(hz(root() - 29), t, 2.8, 0.3, { type: "triangle", rise: 0.9 }); bell(hz(note(-1)), t + 0.1, 0.12); },
     dull: t => tone(140, t, 0.16, 0.14, { type: "triangle", slide: 95 }),
     hurt: t => { hush(t, 0.35, 0.34, 900, 180); tone(hz(root() - 12), t, 0.5, 0.2, { type: "triangle", slide: hz(root() - 19) }); },
     hiss: t => hush(t, 0.85, 0.16, 5200, 2400, 1.6, 0.5),
@@ -282,7 +298,7 @@ const Sound = (() => {
     hour = now[1];
     if (page) now[0] = 0;
     if (wants) { p.due = true; worker.postMessage({ job: "hear", now, blocks: 20, visit }); }
-    if (sings) { m.due = true; worker.postMessage({ job: "tune", mood: [lit, hour, now[4], page ? 0 : dread, +hurry, now[9], now[10]], blocks: 25, land }); }
+    if (sings) { m.due = true; worker.postMessage({ job: "tune", mood: [lit, hour, now[4], page ? 0 : dread, +hurry, now[7], now[8]], blocks: 25, land }); }
   }
   function join(data, k) {
     const line = streams[k], n = data.length / 2, b = ctx.createBuffer(2, n, 48000), [l, rt] = [b.getChannelData(0), b.getChannelData(1)];

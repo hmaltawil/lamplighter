@@ -96,7 +96,9 @@ impl Aim {
             // (A horse or a hat: clothes and dyes come after.)
             let last = |w: &Want| !matches!(w.slot, Slot::Coat | Slot::Hat);
             let all = wants::WANTS.iter().map(Aim::Want);
-            let all = all.filter(|a| far(a).is_some());
+            // (What is kept back is for the trader to mention.)
+            let kept = |a: &Aim| matches!(a, Aim::Want(w) if w.orders > 0);
+            let all = all.filter(|a| far(a).is_some() && !kept(a));
             all.min_by_key(|a| match a {
                 Aim::Want(w) => (last(w), w.glims),
                 Aim::Work(_) => (true, 0),
@@ -162,7 +164,8 @@ mod tests {
             assert!(had < 200);
         }
         let steps: usize = WORKS.iter().map(|w| w.steps.len()).sum();
-        assert_eq!(had, steps + wants::WANTS.len());
+        let open = wants::WANTS.iter().filter(|w| w.orders == 0);
+        assert_eq!(had, steps + open.count());
     }
 
     #[test]

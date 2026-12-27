@@ -33,7 +33,7 @@ if(!last&&only.includes('keepers'))for(const k of [1,2,3,5]){if(k===2&&await P.e
    await step(w);if(S.told.prompt?.startsWith('Too dark'))said=S.told.prompt;low=Math.min(low,S.told.light);if(evs.some(e=>e.startsWith('snuffed'))){out=true;evs.splice(0);break}}
   if(!out)break}
  await step();return `beacon ${k}, ${tries} tries, ${t.toFixed(0)} s, light at lowest ${low.toFixed(0)}: prompt ${S.told.prompt}; was told "${said}", "${hint}"`},[k,!!process.env.MEEK]))}
-if(last)out.push('great: '+await P.evaluate(async()=>{const S=stage,A=S.plan.dares.arena;await go(A[0],A[2]);evs.splice(0);await press(6);let t=0,low=1e9;const hurts=()=>evs.filter(e=>e==='dares:hurt').length;
+if(last)out.push('great: '+await P.evaluate(async()=>{const S=stage,A=S.plan.dares.arena;await go(A[0],A[2]);evs.splice(0);for(let i=0;i<200&&!S.told.prompt?.includes('all out');i++)await step();await press(6);let t=0,low=1e9;const hurts=()=>evs.filter(e=>e==='dares:hurt').length;
  for(;t<300;t+=1/30){const g=S.told.parts.dares?.great;if(!g)break;const w=N();
   if(g.torn){const a=[g.at[0],0,g.at[1]];w[2]=wrap(dir(a)-S.told.view)*.4;w[8]=1;if(dist(a)>9){w[1]=1}}
   else{const m=S.told.marks.find(m=>m.goal);if(m){w[0]=Math.sin(m.bearing);w[1]=Math.cos(m.bearing);w[5]=1;if(S.told.prompt?.includes('lamp'))w[6]=Math.round(t*30)%4===0?1:0}

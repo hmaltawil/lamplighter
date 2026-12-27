@@ -48,11 +48,10 @@ impl Ears {
 
     /// What there is to hear: the speed, the hour (0 day to 2 night), how
     /// near the water is (-1 lake to 1 sea, 0 none) and on which side, how
-    /// far into a village, and how near a fire is and on which side,
-    /// how hard it rains and how hard it blows (metres a second). (More may
-    /// follow, for the music.)
+    /// far into a village, and how near a fire is and on which side; then
+    /// two for the music, how hard it rains (0 to 1) and how hard it blows.
     pub fn hear(&mut self, now: &[f32]) {
-        let &[speed, hour, water, side, village, fire, fire_side, rain, blow, ..] = now else {
+        let &[speed, hour, water, side, village, fire, fire_side, _, _, rain, blow] = now else {
             return;
         };
         let h = &mut self.heard;

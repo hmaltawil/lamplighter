@@ -64,6 +64,11 @@ to 4), one to look for (5 to 9) and one that is a find (14 to 26). A trader
 asks three times what they give. A work never needs something from a land its
 rank does not open (tested).
 
+Every trader has an order (`orders.rs`): the first two of their land's things,
+for twice what the counter gives, and always another after it. The first three
+in a land give 8 renown each and bring out a lantern of that land's own
+(`orders` in `wants.rs`). Buying for an order loses glims (tested).
+
 ## The look and the words
 
 New things must look and sound as if they had always been there.
@@ -174,7 +179,7 @@ on, with the figure as `Here::show` sets it.
 part, for players change them. Write a key as it is to begin with, "[E] Trade",
 and `lettered`, `say`, `tip` and prompts put in what the player has in hand (a
 key, a gamepad's button, or nothing by touch). A leaf's `key` and `button` open
-and shut it. Every button, slider and list in a leaf is reached by the arrow
+and shut it; a key for anything else goes in the `ACTS` table there. Every button, slider and list in a leaf is reached by the arrow
 keys and the gamepad without more work, if it is a real `button`, `input` or
 `select`. `game.hands.of(e.code)` says what a key does, for the few that must.
 
@@ -182,7 +187,8 @@ keys and the gamepad without more work, if it is a real `button`, `input` or
 tips wait for each other, and one goes when `done(told)` is true. In CSS,
 `--mid` is where things in the middle begin under the compass, and `--low`
 where they end above the thumbs: use them, not figures of your own, and phones
-work. `.tabs` is the row for pages within a leaf. `node tools/play/hands.js`
+work. What is always counted goes in `game.side`, under the purse, one below the
+other. `.tabs` is the row for pages within a leaf. `node tools/play/hands.js`
 plays with keys, touch and gamepad and finds what lies over what.
 
 ## Dares and the dark
@@ -195,13 +201,23 @@ plays with keys, touch and gamepad and finds what lies over what.
   None come within 75 m of a village's middle or 55 m of a lit beacon. Those let
   go stay gone, and each time they put the light out near a beacon one more of
   its keepers does not come back: nobody is shut out for good.
+- Each land has **one shade of its own** (`Kind::of`, drawn in `haunts.rs`):
+  the Vale's scarecrow only walks unseen, Stillwater's drowned one goes along
+  under the ground, High Pass's ram charges and runs itself giddy, the Coast's
+  false light throws the dark from afar, Sakura Lake's paper lantern comes
+  apart in moths, and near Midwinter's cold one your light runs low.
+- **Caught**: a burst of light in the moment a shade's eyes flash stuns it,
+  costs nothing, and light tells twice on it for a while.
 - **[Q]**: a tap bursts the light round you, holding it throws a beam. Both
   spend light. What the lantern is made better with (`Stat::Light`, `Shine`)
   makes both stronger.
 - **The great ones**: once six beacons burn, one stands on its own ground
   (`Dares::arena`). It never puts the light out for good: near nothing, it lets
-  you be. The first three can be seen off with nothing bought; the later ones
-  want a better lantern.
+  you be. Each has one way of fighting that no other has (`Attack` in
+  `night.rs`): crows, a dive under the ground, a dark flock, a light swung
+  round low, a flight overhead, the dark closing in. Each is explained the
+  first time. With the lantern a player can afford by then each takes about a
+  minute; with nothing bought the last one wins.
 - `Here` has for this: `using`, `keep_dark`, `throw_light`, `benight`,
   `stand_back`, `press`, `set_off`, `havens`.
 - `node tools/play/dares.js 0 3` runs the trials, drives off shades and meets
@@ -231,7 +247,7 @@ a list asks for it (a `Stat`, an item, a method in `here.rs`).
 | Core: moving on foot, gliding, boats, saves, pace and balance, merging, the link | `src/game.rs`, `src/game/here.rs`, `ways.rs`, `src/parts/mod.rs`, `rules/src/pack.rs`, `page/parts.js`, `page/worker.js`, loading, saving and the frame loop in `page/game.js`, `tools/play/`, `DESIGN.md` |
 | Screens and controls | `page/index.html`, `page/style.css`, and in `page/game.js` the hands (keys, mouse, touch, gamepad), what is over the view, the map, bag, notebook, travel page and settings. A part's own leaves stay its thread's: tell them, or change a line or two |
 | Sound, music, atmosphere | `page/sound.js`, `src/sound/`, `tools/listen/`, `tools/play/hear.js`, embers, glows and drifting dust |
-| Horse and clothes | `src/game/ride.rs`, `src/horse.rs`, `src/outfit.rs`, `src/gfx/figure.rs`, `src/gfx/roam/character.rs` (`Dress`), the riding parts of `step`, `pose`, `figures` and `heard` in `game.rs` |
+| Horse and clothes | `src/parts/horse.rs`, `page/parts/horse.*`, `src/game/ride.rs`, `src/horse.rs`, `src/outfit.rs`, `src/gfx/figure.rs`, `src/gfx/roam/character.rs` (`Dress`), the riding parts of `step`, `pose`, `figures` and `heard` in `game.rs` |
 | Roads and villages | `src/game/ground.rs`, `src/gfx/roam/survey.rs`, `src/lands.rs`, `src/gfx/terrain*`, the road's shaders |
 | Midwinter, and what makes each land its own | the weather and how it is drawn (`src/game/skies.rs`, `look` in `src/gfx/mod.rs`, the sky's shaders), its entries in `src/lands.rs` and `src/scenery.rs`, its route in `src/route.rs`, its own model and shader files in `src/gfx/`, its colour in `TINT` in `game.js`, its three things in `COMMON` (tell finds) |
 | Shops and upgrades | `src/parts/shops/`, `page/parts/shops.*`, `rules/src/works.rs`, `SHOPS` in `goods.rs` |
