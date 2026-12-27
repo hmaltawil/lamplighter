@@ -253,7 +253,8 @@ pub(super) fn hoard(geo: &RouteGeo, route: &Route, from: f64, plan: &Plan) -> Ho
             on_land(s, 50.0).then_some(-2.0 * s.over - s.crest)
         })
     });
-    // Hung over the biggest drop there is, for a glider.
+    // Hung over the biggest drop there is, for a glider: no higher than one
+    // with nothing made better can climb from below.
     let air = pick(140.0, &|s| {
         (s.r > 260.0 && s.r < 1000.0 && s.road > 40.0).then_some(-s.crest - 0.01 * s.r)
     })
@@ -262,7 +263,7 @@ pub(super) fn hoard(geo: &RouteGeo, route: &Route, from: f64, plan: &Plan) -> Ho
         let over = q[1].max(level.unwrap_or(f64::MIN)) + 24.0;
         [
             q[0],
-            over.max((top - 0.16 * far(q, plan.beacons[1])).min(over + 14.0)),
+            over.max((top - 0.16 * far(q, plan.beacons[1])).min(over + 2.0)),
             q[2],
         ]
     });
