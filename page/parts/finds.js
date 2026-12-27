@@ -93,6 +93,7 @@ Parts.add("finds", game => {
     const scraps = count(l.scraps), dug = count(l.dug), lines = [`${count(l.chests)} of ${l.chests.length} chests opened.`];
     if (count(l.chests) < l.chests.length) lines.push("Small lights lead from the road to the hidden ones.");
     lines.push(scraps ? `${scraps} of 3 scraps of map found, ${dug} followed to the end.${scraps > dug ? " Your map has the cross." : ""}` : "Plain chests by the road hold scraps of map.");
+    if (told.sparks) lines.push(`${told.sparks} stray ${told.sparks === 1 ? "spark" : "sparks"} caught.`);
     out.push(el("p", lines.join(" "), "finds-chests"));
     if (scraps > dug && k === game.land()) { const b = el("button", "Look at the map", "do"); b.addEventListener("click", () => game.open("map")); out.push(b); }
     return out;
@@ -219,6 +220,7 @@ Parts.add("finds", game => {
       chest: "M3 11a5 5 0 0 1 5-6h8a5 5 0 0 1 5 6h-7v-1h-4v1zM3 13h7v3h4v-3h7v7H3z",
       treasure: "M12 1.5 21 9.5 12 22.5 3 9.5zM12 6 8 9.8 12 15.6 16 9.8z",
       dig: "M5 2 12 9 19 2 22 5 15 12 22 19 19 22 12 15 5 22 2 19 9 12 2 5z",
+      spark: "M12 2 14 10 22 12 14 14 12 22 10 14 2 12 10 10z",
       gather: "M12 22V10M12 14C6 14 4 10 4 6c5 0 8 3 8 8zM12 11c0-5 3-8 8-8 0 5-3 8-8 8z",
       needle: "M12 1 17 12 12 23 7 12zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z",
     },
@@ -256,7 +258,9 @@ Parts.add("finds", game => {
       } else if (kind === "ready") {
         const w = game.works.find(w => "work:" + w.id === rest.slice(6));
         game.say(w ? `That is all it takes. A trader can see to it: ${w.name.toLowerCase()}.` : game.touching() ? "That is all it takes. Finds, then Making." : "That is all it takes: [C], then Making.", 8000);
-      } else if (kind === "run") game.tip("finds-run", "Six gathered, each soon after the last: the sixth comes double.");
+      } else if (kind === "stray") game.tip("finds-stray", "Something bright skips over the grass. A stray spark: chase it, and catch it when it stops for breath.");
+      else if (kind === "keyspark") game.tip("finds-keyspark", "The spark that keeps this lock has run for it. It will not go far from the chest.");
+      else if (kind === "run") game.tip("finds-run", "Six gathered, each soon after the last: the sixth comes double.");
       else if (kind === "great") game.tip("finds-great-" + game.land(), "A great chest, a long way from anyone. It opens once three beacons burn.");
       else if (kind === "chest") game.tip("finds-make", game.touching() ? "What you gather can be made into things, under Finds." : "What you gather can be made into things: [C], then Making.");
     },

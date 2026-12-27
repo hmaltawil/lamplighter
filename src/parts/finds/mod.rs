@@ -13,12 +13,14 @@ use crate::gfx::roam::{props, Mesh, MAT_LAMP, MAT_MATT};
 use crate::rules::goods::item;
 use crate::rules::making::{self, CAKE, GUST, KEEPSAKES, MATERIAL, NEEDLE, TREASURE};
 use crate::rules::{Reward, Stat};
+use keepers::{keeper, Keeper, Lock, Ran, Spark};
 use lying::{chance, lay_out, Lying};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::Arc;
 use wasm_bindgen::prelude::wasm_bindgen;
 
+mod keepers;
 mod lying;
 
 /// What is kept of one land.
@@ -51,6 +53,8 @@ struct Kept {
     /// Seconds left of a needle, and of a cake.
     needle: f64,
     cake: f64,
+    /// Stray sparks caught.
+    sparks: u32,
 }
 
 /// Seconds until a material is there again.
@@ -107,6 +111,7 @@ const CHEST: [Reward; CHESTS] = {
         },
     ]
 };
+const STRAY: Reward = glims(6, 0);
 const BURIAL: Reward = glims(10, 3);
 const FOUND: Reward = glims(0, 3);
 const WHOLE: Reward = glims(38, 16);
@@ -141,6 +146,12 @@ pub struct Finds {
     short: bool,
     /// How many were gathered one soon after another, and when the last was.
     run: (u32, f64),
+    /// Locks that have been gone near, and the chests that they let open.
+    locks: Vec<Lock>,
+    freed: [bool; CHESTS],
+    spark: Option<Spark>,
+    /// Seconds until another stray comes by.
+    stray: f64,
 }
 
 fn far(a: Place, b: Place) -> f64 {
@@ -191,6 +202,8 @@ impl Part for Finds {
         self.lying.clear();
         self.close.clear();
         self.flying.clear();
+        self.locks.clear();
+        (self.freed, self.spark, self.stray) = ([false; CHESTS], None, 75.0);
         let f = &self.kept.lands[self.land];
         for (l, on) in self.lids.iter_mut().zip(f.chests.iter().chain(&f.dug)) {
             *l = if *on { 1.0 } else { 0.0 };
@@ -247,9 +260,11 @@ impl Part for Finds {
         if here.way() != Way::Glide {
             self.gather(here, now);
             self.follow(here, &plan);
+            self.keep(here, &plan);
             self.open(here, &plan);
             self.dig(here, &plan);
         }
+        self.sparks(here);
         self.pick_treasures(here, &plan);
         self.sense(here, &plan);
         self.use_hand(here);
@@ -288,7 +303,9 @@ impl Part for Finds {
         }
         if what["book"].as_bool() == Some(true) {
             let lands: Vec<_> = self.kept.lands.iter().map(told).collect();
-            return Ok(json!({ "lands": lands, "hand": self.kept.hand, "aim": self.kept.aim }));
+            return Ok(
+                json!({ "lands": lands, "hand": self.kept.hand, "aim": self.kept.aim, "sparks": self.kept.sparks }),
+            );
         }
         Err("Nothing to do".into())
     }
@@ -338,6 +355,15 @@ impl Part for Finds {
         self.draw_buried(m, &v, &plan.hoard);
         self.draw_treasures(m, &v, &plan.hoard);
         self.draw_flying(m, &v);
+        for l in &self.locks {
+            let c = plan.hoard.chests[l.chest].at;
+            if far(v.you, c) < 120.0 {
+                l.draw(m, v.t, &stand, stand(c));
+            }
+        }
+        if let Some(s) = &self.spark {
+            s.draw(m, v.t, &stand);
+        }
         m.mat = MAT_MATT;
     }
 
@@ -349,6 +375,11 @@ impl Part for Finds {
             kind: "gather",
             at: l.at,
             name: item(MATERIAL[self.land][l.which]).map(|i| i.name.into()),
+        });
+        let spark = self.spark.as_ref().map(|s| Sign {
+            kind: "spark",
+            at: s.at,
+            name: None,
         });
         hidden(f, &plan.hoard)
             .filter_map(|(what, at)| {
@@ -368,6 +399,7 @@ impl Part for Finds {
                 })
             })
             .chain(wanted)
+            .chain(spark)
             .collect()
     }
 
@@ -529,6 +561,98 @@ impl Finds {
         }
     }
 
+    /// The locks of the chests they are near.
+    fn keep(&mut self, here: &mut Here, plan: &Plan) {
+        for (k, c) in plan.hoard.chests.iter().enumerate().take(CHESTS) {
+            if keeper(k).is_none() || c.afloat || self.found().chests[k] || here.away(c.at) > 45.0 {
+                continue;
+            }
+            let at = here.grounded(c.at);
+            let Some(lock) = self.locks.iter_mut().find(|l| l.chest == k) else {
+                if here.drawn() {
+                    if let Some(l) = Lock::new(here, k, at) {
+                        for q in &l.candles {
+                            here.solid(q.at, 0.28, 1.0);
+                        }
+                        self.locks.push(l);
+                    }
+                }
+                continue;
+            };
+            if lock.step(here, at) {
+                here.sound("unlocked");
+                here.event("finds:unlocked");
+            }
+            self.freed[k] |= lock.open;
+            if keeper(k) == Some(Keeper::Spark)
+                && !self.freed[k]
+                && here.away(at) < 13.0
+                && self.spark.as_ref().is_none_or(|s| s.of.is_none())
+            {
+                // Out of the keyhole, and off.
+                let (you, away) = (here.at(), here.away(at).max(0.1));
+                let past = |k: usize| at[k] + 5.0 * (at[k] - you[k]) / away;
+                let out = here.grounded([past(0), at[1], past(2)]);
+                here.sound("dart");
+                self.spark = Some(Spark::new(out, Some((k, at))));
+                here.event("finds:keyspark");
+            }
+        }
+    }
+
+    /// Sparks on the loose, and whether one was caught.
+    fn sparks(&mut self, here: &mut Here) {
+        let Some(s) = &mut self.spark else {
+            let about = matches!(here.way(), Way::Foot | Way::Horse) && !here.carrying();
+            let village = here.havens().iter().any(|v| here.away(*v) < 70.0);
+            if about && here.drawn() {
+                self.stray -= here.dt;
+            }
+            if self.stray <= 0.0 && about && !village {
+                let seed = (here.clock() * 10.0) as u32;
+                self.spark = Spark::stray(here, seed);
+                self.stray = 8.0;
+                if self.spark.is_some() {
+                    self.stray = 150.0 + 100.0 * chance(seed as i32, 1, 2);
+                    here.sound("dart");
+                    here.event("finds:stray");
+                }
+            }
+            return;
+        };
+        if s.of.is_some_and(|(_, home)| here.away(home) > 95.0) {
+            // Back to its lock, to be tried again.
+            self.spark = None;
+            return;
+        }
+        match s.step(here) {
+            Ran::On => {}
+            Ran::Gone => self.spark = None,
+            Ran::Caught => {
+                let (at, of) = (s.at, s.of);
+                self.spark = None;
+                here.sound("caught");
+                here.dim(-25.0);
+                if let Some((k, _)) = of {
+                    self.freed[k] = true;
+                    self.locks
+                        .iter_mut()
+                        .filter(|l| l.chest == k)
+                        .for_each(|l| l.open = true);
+                    here.event("finds:unlocked");
+                    return;
+                }
+                self.kept.sparks += 1;
+                let n = self.kept.sparks;
+                here.give(&STRAY, "A stray spark");
+                // (Every fifth had something with it.)
+                self.spill(here, at, [2, 1, u32::from(n.is_multiple_of(5))]);
+                here.event(format!("finds:spark:{n}"));
+                here.save();
+            }
+        }
+    }
+
     fn open(&mut self, here: &mut Here, plan: &Plan) {
         let chests = &plan.hoard.chests;
         let Some(k) = (0..chests.len().min(CHESTS)).find(|&k| {
@@ -544,6 +668,10 @@ impl Finds {
             here.offer(format!(
                 "Cold light holds it shut until {FOR_GREAT} beacons burn"
             ));
+            return;
+        }
+        if let Some(l) = self.locks.iter().find(|l| l.chest == k && !l.open) {
+            here.offer(l.says());
             return;
         }
         if !here.offer("[E] Open the chest") {
@@ -779,7 +907,12 @@ impl Finds {
                 continue;
             }
             let cold = c.grand == 2 && v.lit < FOR_GREAT;
-            let colour = if cold { [0.12, 0.50, 0.75] } else { GLINTS[3] };
+            let locked = keeper(k).is_some() && !c.afloat && !self.freed[k];
+            let colour = if cold || locked {
+                [0.12, 0.50, 0.75]
+            } else {
+                GLINTS[3]
+            };
             finds::glint(m, add(p, [0.0, 1.05, 0.0]), 0.45, v.t, colour);
             if c.grand == 2 {
                 finds::glint(m, add(p, [0.0, 1.5, 0.0]), 0.8, -0.7 * v.t, colour);
