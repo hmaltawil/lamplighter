@@ -91,14 +91,9 @@ impl Game {
         let steps = (y.stride * 2.0).floor() != (old * 2.0).floor();
         if steps && y.grounded && y.speed > 1.0 {
             let wet = self.water().is_some_and(|w| w - p[1] > 0.05);
-            let paved = self.surface() != "grass";
-            self.say(if wet {
-                "sound:splash"
-            } else if paved {
-                "sound:step"
-            } else {
-                "sound:grass"
-            });
+            let on = if wet { "water" } else { self.surface() };
+            let loud = (2.0 + self.you.speed * 0.9).min(9.0).round();
+            self.say(format!("sound:step-{on}-{loud}"));
         }
     }
 

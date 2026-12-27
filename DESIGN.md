@@ -93,8 +93,14 @@ New things must look and sound as if they had always been there.
 - **Words**: short, dry, kind. "Stones on the roof keep the roof on the
   chalet." Say what happens, not how exciting it is; no exclamation marks, no
   "epic", no "XP". Things are *made better*, not "upgraded to level 2".
-- **Sounds**: made in `sound.js` from soft bells, breath and wood, in the
-  land's own key.
+- **Sounds**: made in `sound.js` from harp, glass, voices and wood, in the
+  land's own key (`note(k)` goes up it, so any two sounds agree). Small things
+  are plucked, good ones sung as well; only a beacon is given the whole band.
+  Nothing recorded, and nothing that beeps.
+- **Music**: every land's tunes grow from the same four notes, the fifth
+  below, then one, two, three. By night one plays alone, with long rests; at
+  dusk others join; by day the tune goes from hand to hand. The beacons' own
+  tune gains a note with each, and the sixth ends it.
 
 ## Adding a part
 
@@ -228,7 +234,7 @@ a list asks for it (a `Stat`, an item, a method in `here.rs`).
 |---|---|
 | Core: moving on foot, gliding, boats, saves, pace and balance, merging, the link | `src/game.rs`, `src/game/here.rs`, `ways.rs`, `src/parts/mod.rs`, `rules/src/pack.rs`, `page/parts.js`, `page/worker.js`, loading, saving and the frame loop in `page/game.js`, `tools/play/`, `DESIGN.md` |
 | Screens and controls | `page/index.html`, `page/style.css`, and in `page/game.js` the hands (keys, mouse, touch, gamepad), what is over the view, the map, bag, notebook, travel page and settings. A part's own leaves stay its thread's: tell them, or change a line or two |
-| Sound, music, atmosphere | `page/sound.js`, `src/sound.rs`, `src/sound/`, weather and small moving life that has no owner yet |
+| Sound, music, atmosphere | `page/sound.js`, `src/sound/`, `tools/listen/`, `tools/play/hear.js`, embers, glows and drifting dust |
 | Horse and clothes | `src/parts/horse.rs`, `page/parts/horse.*`, `src/game/ride.rs`, `src/horse.rs`, `src/outfit.rs`, `src/gfx/figure.rs`, `src/gfx/roam/character.rs` (`Dress`), the riding parts of `step`, `pose`, `figures` and `heard` in `game.rs` |
 | Roads and villages | `src/game/ground.rs`, `src/gfx/roam/survey.rs`, `src/lands.rs`, `src/gfx/terrain*`, the road's shaders |
 | Midwinter, and what makes each land its own | its entries in `src/lands.rs` and `src/scenery.rs`, its route in `src/route.rs`, its own model and shader files in `src/gfx/`, its colour in `TINT` in `game.js`, its three things in `COMMON` (tell finds) |

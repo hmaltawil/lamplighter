@@ -2,7 +2,7 @@
 // that belong to no part: bag, notebook, travel and settings. The map is in
 // map.js.
 const makeSheet = game => {
-  const { set, keep, kept, el, CAT, LANDS, hands, over } = game;
+  const { set, keep, kept, el, CAT, LANDS, hands, over, Sound } = game;
   const { glims, count, ICON } = over, { lettered } = hands;
   const $ = id => document.getElementById(id), body = document.body;
   const node = (tag, cls, ...what) => { const e = el(tag, null, cls); e.append(...what.filter(w => w != null)); return e; };
@@ -38,6 +38,7 @@ const makeSheet = game => {
   function open(leaf) {
     if (!$(leaf) || game.view() === "title" && leaf !== "menu") return;
     if (game.view() !== "sheet") front = game.view() === "title";
+    Sound.play(game.view() === "sheet" ? "tick" : "open");
     const main = over_it(leaf), set_of = TOGETHER[main];
     turned[main] = leaf;
     game.look("sheet"); hands.clear(); hands.release();
@@ -56,7 +57,7 @@ const makeSheet = game => {
   }
   function shut() {
     if (game.view() !== "sheet") return;
-    hands.stop(); $("sheet").hidden = true; body.classList.remove("leafing", "fronted"); $("hud").inert = false;
+    Sound.play("shut"); hands.stop(); $("sheet").hidden = true; body.classList.remove("leafing", "fronted"); $("hud").inert = false;
     game.look(front ? "title" : "play"); front ? $("begin").focus() : game.canvas.focus();
   }
   for (const b of document.querySelectorAll("[data-open]")) b.addEventListener("click", () => open(b.dataset.open));
