@@ -1436,31 +1436,59 @@ impl Quests {
             return None;
         }
         let name = land_name(land);
-        let (title, hint) = if here.pack().is_open(land) {
-            (
-                format!("Travel to {name}"),
-                match story::quest(&on.id) {
-                    Some(q) if QUESTS[q].main => {
-                        "The story goes on there. Open the travel page (T).".into()
-                    }
-                    _ => "What you follow is there. Open the travel page (T).".into(),
-                },
-            )
-        } else {
-            let rank = OPENS[land];
-            (
-                "Raise your standing".to_string(),
-                format!(
-                    "{name} opens at rank {rank}, {}. Beacons, errands, finds and dares all count.",
-                    RANKS[rank as usize - 1].1
-                ),
-            )
-        };
+        if here.pack().is_open(land) {
+            let hint = match story::quest(&on.id) {
+                Some(q) if QUESTS[q].main => "The story goes on there. Open the travel page (T).",
+                _ => "What you follow is there. Open the travel page (T).",
+            };
+            return Some(Goal {
+                title: format!("Travel to {name}"),
+                hint: hint.into(),
+                at: None,
+            });
+        }
+        let (need, rank) = RANKS[OPENS[land] as usize - 1];
+        let more = need.saturating_sub(here.pack().renown);
+        let (how, at) = self.standing(here);
         Some(Goal {
-            title,
-            hint,
-            at: None,
+            title: "Raise your standing".into(),
+            hint: format!("{more} renown more makes you {rank}, and opens {name}. {how}"),
+            at,
         })
+    }
+
+    /// What is nearest to hand that people would think the better of them
+    /// for.
+    fn standing(&self, here: &Here) -> (String, Option<(&'static str, Place)>) {
+        let errand = self.log.on.iter().filter(|o| o.id != JOB);
+        for o in errand.filter(|o| self.land_of(o) == here.land()) {
+            if let Some(g) = self.now(o).and_then(|now| self.aim(here, o, &now)) {
+                return (format!("{}.", g.title), g.at);
+            }
+        }
+        let asks = (self.folk.iter())
+            .filter(|f| self.is_here(f.who) && self.offers(here, f.who).is_some())
+            .min_by(|a, b| here.away(a.at).total_cmp(&here.away(b.at)));
+        if let Some(f) = asks {
+            let [x, y, z] = f.at;
+            let name = person(f.who).name;
+            let hint = format!("{name} has something to ask of you.");
+            return (hint, Some(("person", [x, y + 2.0, z])));
+        }
+        let left = QUESTS.iter().find(|q| {
+            !q.main
+                && here.pack().is_open(q.land)
+                && !self.log.is_done(q.id)
+                && (q.needs.is_empty() || self.log.is_done(q.needs))
+        });
+        let hint = match left {
+            Some(q) => format!(
+                "Somebody in {} still wants a hand with something.",
+                land_name(q.land)
+            ),
+            None => "Beacons, finds and dares all count.".into(),
+        };
+        (hint, None)
     }
 
     fn name(&self, on: &On) -> &'static str {
