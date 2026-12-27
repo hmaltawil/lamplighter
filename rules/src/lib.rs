@@ -5,6 +5,7 @@
 pub mod aims;
 pub mod goods;
 pub mod making;
+pub mod orders;
 pub mod pack;
 pub mod wants;
 pub mod works;

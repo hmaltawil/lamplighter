@@ -148,7 +148,6 @@ const f = h / every, d = Math.abs(f - Math.round(f)) / Math.max(Math.hypot(H[e] 
       const li = el("li", null, m.kind === "lit" ? "lit" : ""); li.dataset.at = String(m.at);
       const b = sheet.button("", () => choose(m.at), "where"); b.append(over.icon(m.kind), sheet.node("span", "", el("b", text), el("small", small))); li.append(b);
       if (m.kind === "pin") li.append(sheet.button("Take it away", () => pin(null)));
-      // From light to light: any beacon that burns can be gone to.
       else if (m.kind === "lit" && m.away > 40) li.append(sheet.button("Go there", b => { const no = game.by_fire(i); if (no) b.replaceWith(el("small", no)); }));
       else if (!m.goal && m.kind !== "lit") li.append(sheet.button("Mark it", () => pin(m.at)));
       return li;

@@ -31,7 +31,7 @@ pub const RICHER: [f64; LANDS] = [1.0, 1.15, 1.3, 1.45, 1.6, 1.8];
 
 /// What something gives. Glims are as in the Vale: [`Pack::give`] makes them
 /// worth more in the further lands.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Reward {
     pub glims: u32,
     pub renown: u32,

@@ -642,7 +642,12 @@ pub const QUESTS: &[Quest] = &[
         after: "Marta kept the brass frame in a flour bin for a year. It still smells of bread.",
         pays: chapter_pays(&[("brassframe", 1)]),
         steps: &[
-            step(Light(0), "Light the first beacon", "Follow the blue light, just up the road.", &[]),
+            step(
+                Light(0),
+                "Light the first beacon",
+                "Follow the blue light, just up the road.",
+                &["Hello? Is that a light? Stay there. No, come here. I am by the well."],
+            ),
             step(
                 Talk(Marta),
                 "Speak to the miller",
@@ -659,7 +664,7 @@ pub const QUESTS: &[Quest] = &[
             step(
                 Light(1),
                 "Light the hilltop beacon",
-                "Climb on foot. From the top, jump and jump again to open the glider.",
+                "Your horse will take you up. From the top, jump and jump again to open the glider.",
                 &["I saw it from the yard. Now, the mill. The jackdaws have had three cogs out of it. They like the shine."],
             ),
             step(
@@ -781,8 +786,7 @@ pub const QUESTS: &[Quest] = &[
                 "Collect the hot bronze",
                 "Brannoch has it glowing. Glide down, it is quickest.",
                 &[
-                    "It is poured, but it must cool in snow-melt, and the trough is up by the chalet.",
-                    "Carry it there while it still glows. Not on the glider, if you like your glider.",
+                    "Feel that draught? The furnace is singing. It has not sung in a year.",
                 ],
             ),
             step(
@@ -954,19 +958,19 @@ pub const QUESTS: &[Quest] = &[
                 Do(Sight(1, 0), "Read the chalk on the rune stone"),
                 "Read the rune stone",
                 "Somebody has written under the old letters, in chalk.",
-                &["\u{201c}The First Lamp was not blown out. I have looked at it from every side. It simply stopped.\u{201d}"],
+                &[],
             ),
             step(
                 Do(Sight(3, 0), "Read the chalk on the turf house"),
                 "Read the wall of the turf-roofed house",
                 "Low down, out of the wind, where somebody sat for a while.",
-                &["\u{201c}There is dust on the step. Nobody had been to see it in three hundred years. We all lit our own from it, and never once came to say so.\u{201d}"],
+                &[],
             ),
             step(
                 Do(Sight(0, 0), "Read the chalk on the church door"),
                 "Read the door of the stave church",
                 "It stands in Stavholm. The letters are smaller here. Her hands were cold.",
-                &["\u{201c}One ember left. If I put it down it will go out. So I shall hold it. It is only until somebody comes.\u{201d}"],
+                &["You have read it, then. I can see that you have. Light the beacons, all of them. She has waited long enough in the dark."],
             ),
             step(
                 Lit(6),
@@ -978,7 +982,7 @@ pub const QUESTS: &[Quest] = &[
                 Do(First, "Put the Great Lantern together"),
                 "Bring the Great Lantern to the First Lamp",
                 "Frame, glass, cap, lens and wick. She has the rest.",
-                &["Frame. Glass. That dreadful quiet bell. You found them all. Hold it steady, here comes the ember. Oh. Catch them, would you?"],
+                &["Frame. Glass. That dreadful quiet bell. You found them all. Hold it steady, here comes the ember. There. That is every beacon out, everywhere, till this is lit. Oh. And there go the sparks. Catch them, would you?"],
             ),
             step(
                 Find {
@@ -997,7 +1001,7 @@ pub const QUESTS: &[Quest] = &[
                 Do(First, "Light the First Lamp"),
                 "Light the First Lamp",
                 "It is yours to do.",
-                &[],
+                &["Now, who is that? There are lanterns on the hill. A whole string of them. They are coming up."],
             ),
             step(
                 Talk(Wren),
@@ -1007,7 +1011,7 @@ pub const QUESTS: &[Quest] = &[
                     "There. Let me look at it. Let me look at you.",
                     "A year I stood here with a spark in my hands, thinking: somebody will come. Then thinking: why would they? Nobody ever had.",
                     "That was all that was wrong with it, you know. It was never the dark. It was only that nobody visited.",
-                    "Marta sent word about the sandwiches? A year old? Then I am well out of it.",
+                    "And now look. I count more of them than I can count.",
                     "I am stopping here a while. My feet have earned it. So the road is yours.",
                     "Master of the lamplighters. It sounds grand. Mostly it is walking.",
                     "There is one more thing, when you have your breath back. Ask me.",
@@ -1645,7 +1649,7 @@ pub const QUESTS: &[Quest] = &[
 pub fn voice(quest: usize, step: usize) -> Who {
     match QUESTS[quest].id {
         // (The chalk is hers too.)
-        "main.north" if !matches!(step, 0 | 4) => Wren,
+        "main.north" if !matches!(step, 0 | 3 | 4) => Wren,
         _ => QUESTS[quest].giver,
     }
 }

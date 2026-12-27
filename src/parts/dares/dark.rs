@@ -110,6 +110,8 @@ pub struct Out {
     /// Flame lost to blows, and the way they push (m/s).
     pub hurt: f64,
     pub knock: [f64; 2],
+    /// Flame the cold of one near by has drawn off: it never takes the last.
+    pub chill: f64,
     /// Flame given.
     pub mend: f64,
     /// Shades let go: which kind.
@@ -280,6 +282,7 @@ impl Lantern {
     /// Take the blows of this step: whether the flame went out.
     pub fn suffer(&mut self, here: &Now, out: &mut Out) -> bool {
         self.flame = (self.flame + out.mend).min(here.power.flame);
+        self.flame = (self.flame - out.chill).max(self.flame.min(KEPT));
         if out.hurt <= 0.0 {
             return false;
         }
@@ -358,6 +361,45 @@ pub enum Hazard {
         hurt: f64,
         spent: bool,
     },
+    /// A crow that goes round over `round` until `wait`, and then stoops: step
+    /// aside, or turn any light on it.
+    Crow {
+        at: Place,
+        v: Place,
+        round: Place,
+        age: f64,
+        wait: f64,
+        hurt: f64,
+    },
+    /// One of a dark flock, running: jump it, or stand in a gap.
+    Runner {
+        at: Place,
+        way: f64,
+        speed: f64,
+        far: f64,
+        hurt: f64,
+        spent: bool,
+    },
+    /// A false light that goes round low over the ground: jump it.
+    Ray {
+        at: Place,
+        way: f64,
+        turn: f64,
+        left: f64,
+        far: f64,
+        hurt: f64,
+        spent: bool,
+    },
+    /// The dark closing in from all round: only the light of a burning lamp
+    /// keeps it off.
+    Dusk {
+        at: Place,
+        r: f64,
+        speed: f64,
+        safe: Vec<Place>,
+        hurt: f64,
+        spent: bool,
+    },
     /// Thrown dark: step aside, or burst it with a flare.
     Bolt {
         at: Place,
@@ -366,6 +408,9 @@ pub enum Hazard {
         hurt: f64,
     },
 }
+
+/// How far a burning lamp keeps the dark off (m).
+pub const SHELTER: f64 = 6.0;
 
 #[derive(Default, Clone, Debug)]
 pub struct Hazards(pub Vec<Hazard>);
@@ -421,6 +466,116 @@ impl Hazards {
                     out.blow(*hurt, *at, you, 5.0);
                 }
                 *age < *due + 0.9
+            }
+            Hazard::Crow {
+                at,
+                v,
+                round,
+                age,
+                wait,
+                hurt,
+            } => {
+                let was = *age;
+                *age += dt;
+                let (to, pace, turn) = if *age < *wait {
+                    let a = toward(*round, *at) + 0.5;
+                    let to = [
+                        round[0] + 5.5 * a.sin(),
+                        round[1] + 6.0,
+                        round[2] + 5.5 * a.cos(),
+                    ];
+                    (to, 9.0, 4.0)
+                } else {
+                    if was < *wait {
+                        out.say("sound:caw");
+                    }
+                    // (It cannot turn sharply once it stoops.)
+                    let turn = if *age < *wait + 1.3 { 2.6 } else { 0.0 };
+                    ([you[0], you[1] + 1.0, you[2]], 13.0, turn)
+                };
+                let d = far(*at, to).max(0.3);
+                for k in 0..3 {
+                    v[k] = ease(v[k], (to[k] - at[k]) / d * pace, turn, dt);
+                    at[k] += v[k] * dt;
+                }
+                if lantern.burns(here, *at, 0.5, dt) > 0.0 {
+                    out.say("sound:burst");
+                    return false;
+                }
+                if far([you[0], you[1] + 1.0, you[2]], *at) < 0.95 {
+                    out.blow(*hurt, [at[0] - v[0], 0.0, at[2] - v[2]], you, 4.0);
+                    return false;
+                }
+                *age < *wait + 3.5 && at[1] > (here.ground)(at[0], at[2]) - 0.2
+            }
+            Hazard::Runner {
+                at,
+                way,
+                speed,
+                far,
+                hurt,
+                spent,
+            } => {
+                at[0] += way.sin() * *speed * dt;
+                at[2] += way.cos() * *speed * dt;
+                at[1] = (here.ground)(at[0], at[2]);
+                *far -= *speed * dt;
+                if !*spent && up < 0.75 && flat(*at, you) < 1.15 {
+                    *spent = true;
+                    out.blow(*hurt, *at, you, 7.0);
+                }
+                *far > 0.0
+            }
+            Hazard::Ray {
+                at,
+                way,
+                turn,
+                left,
+                far,
+                hurt,
+                spent,
+            } => {
+                let (was, bearing, d) = (*way, toward(*at, you), flat(*at, you));
+                *way += *turn * dt;
+                *left -= dt;
+                // Whether it went over them in this step, or stands on them.
+                let gone = wrap(bearing - was) * turn.signum();
+                let over = gone > -0.45 / d.max(1.0) && gone < turn.abs() * dt + 0.45 / d.max(1.0);
+                if !*spent && over && up < 0.6 && d > 2.0 && d < *far {
+                    *spent = true;
+                    out.blow(*hurt, *at, you, 6.0);
+                }
+                // (Once for each time round.)
+                if *spent && gone.abs() > 1.0 {
+                    *spent = false;
+                }
+                *left > 0.0
+            }
+            Hazard::Dusk {
+                at,
+                r,
+                speed,
+                safe,
+                hurt,
+                spent,
+            } => {
+                *r -= *speed * dt;
+                let kept = safe.iter().any(|p| flat(*p, you) < SHELTER);
+                if !*spent && flat(*at, you) > *r {
+                    *spent = true;
+                    if kept {
+                        out.say("sound:burst");
+                        out.say("sheltered");
+                    } else {
+                        out.blow(
+                            *hurt,
+                            [2.0 * you[0] - at[0], 0.0, 2.0 * you[2] - at[2]],
+                            you,
+                            3.0,
+                        );
+                    }
+                }
+                *r > 0.5
             }
             Hazard::Bolt { at, v, age, hurt } => {
                 *age += dt;
@@ -487,6 +642,52 @@ pub(super) mod tests {
             l.step(true, 0, &h, true, &mut out, 0.05);
         }
         assert!(l.flame >= KEPT);
+    }
+
+    #[test]
+    fn a_ray_and_a_flock_can_be_jumped_and_a_lamp_keeps_the_dark_off() {
+        let once = |h: Hazard, you: Place| {
+            let h1 = here(you);
+            let mut all = Hazards(vec![h]);
+            let mut out = Out::default();
+            for _ in 0..800 {
+                all.step(&h1, &Lantern::default(), &mut out, 0.01);
+            }
+            assert!(all.0.is_empty());
+            out.hurt
+        };
+        let ray = || Hazard::Ray {
+            at: [0.0; 3],
+            way: 0.0,
+            turn: 1.2,
+            left: 4.0,
+            far: 30.0,
+            hurt: 10.0,
+            spent: false,
+        };
+        assert_eq!(once(ray(), [9.0, 0.0, 0.0]), 10.0);
+        assert_eq!(once(ray(), [9.0, 1.0, 0.0]), 0.0);
+        let runner = || Hazard::Runner {
+            at: [0.0; 3],
+            way: 0.0,
+            speed: 9.0,
+            far: 30.0,
+            hurt: 10.0,
+            spent: false,
+        };
+        assert_eq!(once(runner(), [0.4, 0.0, 9.0]), 10.0);
+        assert_eq!(once(runner(), [0.4, 1.0, 9.0]), 0.0);
+        assert_eq!(once(runner(), [1.5, 0.0, 9.0]), 0.0);
+        let dusk = |safe| Hazard::Dusk {
+            at: [0.0; 3],
+            r: 40.0,
+            speed: 12.0,
+            safe,
+            hurt: 10.0,
+            spent: false,
+        };
+        assert_eq!(once(dusk(vec![]), [3.0, 1.0, 9.0]), 10.0);
+        assert_eq!(once(dusk(vec![[0.0, 0.0, 9.0]]), [3.0, 0.0, 9.0]), 0.0);
     }
 
     #[test]

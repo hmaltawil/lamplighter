@@ -275,6 +275,7 @@ uniform vec3 u_cam;
 uniform vec3 u_right;
 uniform float u_petals;  // how thick they fall here, 0 to 1
 uniform float u_dark;    // 1: fireflies
+uniform vec3 u_gone;     // how far a high wind has taken them
 uniform float u_foot;    // how high the road is
 out vec2 v_q;
 out vec3 v_at;
@@ -289,7 +290,7 @@ void main() {
         drift = vec3(sin(t * (0.3 + 0.3 * r) + r * 60.0), 0.35 * sin(t * (0.5 + r) + r * 31.0),
                      cos(t * (0.26 + 0.3 * r) + r * 17.0)) * 1.6;
     } else {
-        drift = vec3(1.3 + 0.5 * r, -(0.55 + 0.5 * fract(r * 5.3)), 0.5 - 0.4 * r) * t;
+        drift = u_gone + vec3(1.3 + 0.5 * r, -(0.55 + 0.5 * fract(r * 5.3)), 0.5 - 0.4 * r) * t;
         drift += vec3(sin(t * (0.9 + r) + r * 60.0), 0.25 * sin(t * (1.7 + r) + r * 31.0),
                       cos(t * (0.8 + r) + r * 17.0)) * 0.45;
     }
@@ -329,6 +330,7 @@ void main() {
 
 pub const PETAL_FS: &str = r#"
 uniform float u_dark;
+uniform vec3 u_mote;  // the colour of what drifts, where it is not petals
 in vec2 v_q;
 in vec3 v_at;
 in float v_fade;
@@ -340,7 +342,7 @@ void main() {
     float a;
     if (u_dark > 0.5) {
         a = max(exp(-d * 4.0) - 0.02, 0.0) * v_fade;
-        c = mix(vec3(0.5, 1.0, 0.12), vec3(0.95, 1.0, 0.25), v_kind) * 1.7;
+        c = mix(vec3(0.3, 0.85, 0.04), vec3(0.8, 0.8, 0.07), v_kind) * 0.62;
     } else {
         a = smoothstep(1.0, 0.7, d) * v_fade;
         vec3 view = normalize(u_cam - v_at);
@@ -348,8 +350,9 @@ void main() {
 #ifdef LAKESIDE
         vec3 col = mix(vec3(0.62, 0.36, 0.04), vec3(0.6, 0.2, 0.03), v_kind * v_kind);
 #else
-        vec3 col = mix(vec3(0.88, 0.46, 0.6), vec3(0.92, 0.7, 0.78), v_kind);
+        vec3 col = mix(vec3(0.72, 0.25, 0.4), vec3(0.78, 0.44, 0.55), v_kind);
 #endif
+        if (u_mote.r > 0.0) col = u_mote * (0.75 + 0.5 * v_kind);
         c = col * (u_sun_col * (0.7 + 0.6 * back) + ambient(vec3(0.0, 1.0, 0.0)));
         c += col * vec3(1.0, 0.6, 0.38) * u_night * 0.1;
     }

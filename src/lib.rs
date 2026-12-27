@@ -283,7 +283,29 @@ impl Play {
         self.game.error()
     }
 
-    /// For looking at the game while building it: be at (x, z).
+    /// Frighten the horse under them (for looking at it).
+    pub fn startle(&mut self) {
+        self.game.startle();
+    }
+
+    /// No flashes of lightning, for whoever asks for less motion.
+    pub fn gentle(&mut self, on: bool) {
+        self.game.skies.gentle = on;
+    }
+
+    /// For looking at the game while building it: this weather, and no
+    /// other, until told again ("" lets it come and go).
+    pub fn weather(&mut self, name: &str) {
+        use world::Weather::*;
+        let all = [
+            Clear, Cloudy, Fog, Rain, Mist, Shower, Storm, Gale, Blossom, Snow, Glitter,
+        ];
+        self.game.skies.held = all
+            .into_iter()
+            .find(|w| format!("{w:?}").eq_ignore_ascii_case(name));
+    }
+
+    /// The same: be at (x, z).
     pub fn put(&mut self, x: f64, z: f64) {
         self.game.put(x, z);
     }
@@ -342,6 +364,7 @@ impl Builder {
 #[wasm_bindgen]
 pub struct Listener {
     ears: sound::Ears,
+    band: sound::Band,
 }
 
 #[wasm_bindgen]
@@ -349,7 +372,8 @@ impl Listener {
     #[wasm_bindgen(constructor)]
     pub fn new(land: usize) -> Listener {
         Listener {
-            ears: sound::Ears::new(lands::route(land).scenery),
+            ears: sound::Ears::new(land, &lands::route(land).scenery.spec().sounds),
+            band: sound::Band::new(land, sound::Mood::default()),
         }
     }
 
@@ -361,5 +385,43 @@ impl Listener {
     /// turns).
     pub fn mix(&mut self, blocks: usize) -> Vec<f32> {
         self.ears.mix(blocks)
+    }
+
+    /// The same of the music: `mood` is how many beacons burn, the hour,
+    /// how far into a village, how near the dark is (0 to 2), whether there
+    /// is a hurry, how high they fly and whether at a gallop.
+    pub fn play(&mut self, mood: &[f32], blocks: usize) -> Vec<f32> {
+        if let &[lit, hour, village, dread, hurry, soar, gallop] = mood {
+            self.band.feel(sound::Mood {
+                lit: lit as usize,
+                hour: hour as usize,
+                village,
+                dread: dread as usize,
+                hurry: hurry > 0.0,
+                soar,
+                gallop,
+            });
+        }
+        sound::fill(blocks, |out| self.band.block(out))
+    }
+
+    /// What is heard when the `nth` beacon is lit, all of it.
+    pub fn beacon(&mut self, nth: usize) -> Vec<f32> {
+        self.band.beacon(nth)
+    }
+
+    /// One note of an instrument (24,000 samples a second), for the page's
+    /// own chimes: 0 celesta, 1 glass, 2 harp, 3 choir, 4 bowl, 5 drum.
+    pub fn note(which: usize, pitch: i32) -> Vec<f32> {
+        use sound::Voice;
+        let all = [
+            Voice::Celesta,
+            Voice::Glass,
+            Voice::Harp,
+            Voice::Choir,
+            Voice::Bowl,
+            Voice::Taiko,
+        ];
+        all[which.min(5)].make(pitch).wave
     }
 }

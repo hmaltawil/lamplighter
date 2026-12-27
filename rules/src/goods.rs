@@ -248,6 +248,13 @@ pub const QUESTS: &[Item] = &[
         "Keeps the rain off better than wisdom does.",
     ),
 ];
+/// For the horse.
+pub const HORSE: &[Item] = &[supply(
+    "apple",
+    "Russet apple",
+    "Too sharp for you. The horse has no such opinion.",
+    2,
+)];
 pub const FINDS: &[Item] = &[
     supply(
         "gust",
@@ -619,6 +626,7 @@ pub fn all() -> impl Iterator<Item = &'static Item> {
         .iter()
         .chain(SHOPS)
         .chain(QUESTS)
+        .chain(HORSE)
         .chain(FINDS)
         .chain(DARES)
 }

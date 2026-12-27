@@ -200,7 +200,7 @@ Parts.add("finds", game => {
   const rim = el("div"); rim.id = "finds-glass"; rim.hidden = true; document.getElementById("hud").before(rim);
 
   // What is gathered for, under the purse: how much there is of what it takes.
-  const aim = el("div"); aim.id = "finds-aim"; aim.hidden = true; game.hud.append(aim);
+  const aim = el("div"); aim.id = "finds-aim"; aim.hidden = true; game.side.append(aim);
   let aimed = "", also = "[]", saving = null;
 
   // Say, the first time, when there is enough of what something takes.
