@@ -71,6 +71,10 @@ const Sound = (() => {
     snort: t => { for (let i = 0; i < 9; i++) hush(t + i * 0.042, 0.05, 0.11 * Math.sin((i + 1) / 10 * Math.PI), r(520, 700), 320, 0.9); },
     whistle: t => { tone(1500, t, 0.2, 0.07, { slide: 2250, rise: 0.03 }); tone(2250, t + 0.24, 0.42, 0.07, { slide: 1480, rise: 0.03 }); hush(t, 0.6, 0.015, 2400, 2000, 3, 0.05); },
     whinny,
+    pat: t => { hush(t, 0.16, 0.1, 700, 420, 0.7, 0.04); hush(t + 0.3, 0.2, 0.06, 900, 500, 0.6, 0.06); },
+    munch: t => { hush(t, 0.07, 0.16, r(700, 900), 380, 1.1); hush(t + 0.12, 0.06, 0.1, r(1100, 1400), 600, 1.2); },
+    // Low and pleased, through its nose.
+    nicker: t => { for (let i = 0; i < 11; i++) { const k = Math.sin((i + 1) / 12 * Math.PI); tone(r(150, 165) + 55 * k, t + i * 0.055, 0.06, 0.13 * k, { type: "sawtooth", slide: 120, rise: 0.012 }); hush(t + i * 0.055, 0.05, 0.05 * k, 420, 300, 1.2); } },
     light: t => {
       hush(t, 1.4, 0.5, 200, 900, 0.6, 0.12);
       [0, 2, 4, 5, 7].forEach((k, i) => bell(hz(note(k + 3)), t + 0.18 + i * 0.13, 0.15));

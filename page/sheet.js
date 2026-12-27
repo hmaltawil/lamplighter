@@ -9,7 +9,7 @@ const makeSheet = game => {
   const button = (text, does, cls = "do") => { const b = el("button", text, cls); b.type = "button"; b.addEventListener("click", () => does(b)); return b; };
 
   // Pages that lie together under one name along the top.
-  const TOGETHER = { map: [["map", "This land"], ["travel", "All the lands"]], bag: [["bag", "Carried"], ["wardrobe", "Worn and ridden"]] };
+  const TOGETHER = { map: [["map", "This land"], ["travel", "All the lands"]], bag: [["bag", "Carried"], ["wardrobe", "Worn and ridden"], ["horse", "The horse"]] };
   const over_it = id => Object.keys(TOGETHER).find(k => TOGETHER[k].some(([l]) => l === id)) || id;
   // In the order they are along the top, with a small picture for each.
   const ALONG = [
