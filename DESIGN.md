@@ -189,13 +189,23 @@ plays with keys, touch and gamepad and finds what lies over what.
   None come within 75 m of a village's middle or 55 m of a lit beacon. Those let
   go stay gone, and each time they put the light out near a beacon one more of
   its keepers does not come back: nobody is shut out for good.
+- Each land has **one shade of its own** (`Kind::of`, drawn in `haunts.rs`):
+  the Vale's scarecrow only walks unseen, Stillwater's drowned one goes along
+  under the ground, High Pass's ram charges and runs itself giddy, the Coast's
+  false light throws the dark from afar, Sakura Lake's paper lantern comes
+  apart in moths, and near Midwinter's cold one your light runs low.
+- **Caught**: a burst of light in the moment a shade's eyes flash stuns it,
+  costs nothing, and light tells twice on it for a while.
 - **[Q]**: a tap bursts the light round you, holding it throws a beam. Both
   spend light. What the lantern is made better with (`Stat::Light`, `Shine`)
   makes both stronger.
 - **The great ones**: once six beacons burn, one stands on its own ground
   (`Dares::arena`). It never puts the light out for good: near nothing, it lets
-  you be. The first three can be seen off with nothing bought; the later ones
-  want a better lantern.
+  you be. Each has one way of fighting that no other has (`Attack` in
+  `night.rs`): crows, a dive under the ground, a dark flock, a light swung
+  round low, a flight overhead, the dark closing in. Each is explained the
+  first time. With the lantern a player can afford by then each takes about a
+  minute; with nothing bought the last one wins.
 - `Here` has for this: `using`, `keep_dark`, `throw_light`, `benight`,
   `stand_back`, `press`, `set_off`, `havens`.
 - `node tools/play/dares.js 0 3` runs the trials, drives off shades and meets

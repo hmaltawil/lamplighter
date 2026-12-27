@@ -15,6 +15,18 @@ pub enum Kind {
     Walker,
     /// After your money, not your light.
     Thief,
+    /// The Vale's: a scarecrow that walks while you are not looking.
+    Straw,
+    /// Stillwater's: goes along under the ground, and comes up by you.
+    Drowned,
+    /// High Pass's: charges, and runs itself giddy when it misses.
+    Ram,
+    /// The Coast's: shows a false light, and throws the dark from afar.
+    Lure,
+    /// Sakura Lake's: a paper lantern that comes apart in moths.
+    Paper,
+    /// Midwinter's: your light burns low near it, and it sends ice.
+    Rime,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -47,6 +59,10 @@ pub struct Shade {
     pub stride: f64,
     /// Money taken.
     pub loot: i64,
+    /// Under the ground, where no light gets to it (0 to 1).
+    pub sunk: f64,
+    /// Came apart of itself.
+    burst: bool,
     hp: f64,
     full: f64,
     mood: Mood,
@@ -73,6 +89,12 @@ impl Kind {
             Kind::Shade => "shade",
             Kind::Walker => "walker",
             Kind::Thief => "thief",
+            Kind::Straw => "straw",
+            Kind::Drowned => "drowned",
+            Kind::Ram => "ram",
+            Kind::Lure => "lure",
+            Kind::Paper => "paper",
+            Kind::Rime => "rime",
         }
     }
     pub fn size(self) -> f64 {
@@ -81,6 +103,10 @@ impl Kind {
             Kind::Shade => 1.0,
             Kind::Walker => 2.0,
             Kind::Thief => 0.7,
+            Kind::Straw | Kind::Drowned | Kind::Lure => 1.0,
+            Kind::Ram => 1.4,
+            Kind::Paper => 0.9,
+            Kind::Rime => 1.6,
         }
     }
     fn hp(self) -> f64 {
@@ -89,16 +115,55 @@ impl Kind {
             Kind::Shade => 34.0,
             Kind::Walker => 95.0,
             Kind::Thief => 22.0,
+            Kind::Straw => 34.0,
+            Kind::Drowned => 36.0,
+            Kind::Ram => 44.0,
+            Kind::Lure => 28.0,
+            Kind::Paper => 20.0,
+            Kind::Rime => 52.0,
+        }
+    }
+    /// The one found in no land but this.
+    pub fn of(land: usize) -> Kind {
+        use Kind::*;
+        [Straw, Drowned, Ram, Lure, Paper, Rime][land.min(5)]
+    }
+    /// How long it gathers itself before it strikes (s).
+    fn winds(self) -> f64 {
+        match self {
+            Kind::Moth => 0.4,
+            Kind::Walker | Kind::Ram => 1.15,
+            Kind::Straw => 0.9,
+            Kind::Drowned | Kind::Lure | Kind::Paper => 1.0,
+            Kind::Rime => 1.2,
+            _ => 0.8,
+        }
+    }
+    fn call(self) -> &'static str {
+        match self {
+            Kind::Walker | Kind::Rime => "sound:groan",
+            Kind::Moth => "sound:flit",
+            Kind::Straw => "sound:creak",
+            Kind::Drowned => "sound:well",
+            Kind::Ram => "sound:paw",
+            _ => "sound:hiss",
         }
     }
 }
 
 impl Shade {
+    fn striking(&self) -> bool {
+        matches!(self.mood, Mood::Wind(_) | Mood::Dash(..))
+    }
+
     /// How much of the light it took is loose in it already (0 to 1).
     pub fn worn(&self) -> f64 {
         (1.0 - self.hp / self.full).clamp(0.0, 1.0)
     }
 }
+
+/// How near the cold one your light burns low (m).
+pub const CHILL: f64 = 8.0;
 
 /// How long before the blow a burst of light still catches it (s).
 const CATCH: f64 = 0.55;
@@ -125,12 +190,16 @@ fn keepers(land: usize, k: usize) -> Vec<Kind> {
     let mut all = match k {
         // The first of all is met alone.
         1 if land == 0 => vec![Shade],
-        1 => vec![Shade; 1 + land.div_ceil(2)],
-        2 => vec![Shade; 2 + land / 3],
+        1 => vec![Shade; land.div_ceil(2)],
+        2 => vec![Shade; 1 + land / 3],
         3 => vec![Shade, Moth, Moth],
-        5 => vec![Moth; 3 + land],
+        5 => vec![Moth; 2 + land],
         _ => Vec::new(),
     };
+    // The land's own, with others about it.
+    if k == 1 && land > 0 || k == 2 || k == 5 {
+        all.push(Kind::of(land));
+    }
     if land >= 2 && k == 1 || land >= 1 && k == 3 {
         all.push(Walker);
     }
@@ -216,6 +285,8 @@ impl Shades {
             caught: 0.0,
             stride: 0.0,
             loot: 0,
+            sunk: 0.0,
+            burst: false,
             hp: kind.hp() * (1.0 + 0.26 * land as f64),
             full: kind.hp() * (1.0 + 0.26 * land as f64),
             mood: Mood::Drift,
@@ -267,7 +338,8 @@ impl Shades {
         let worth = |s: &Shade| {
             let off = wrap(toward(here.at, s.at) - here.view).abs();
             let d = flat(s.at, here.at);
-            let seen = off < 0.62 && d < here.power.throw + 1.5 && s.there > 0.3 && !s.leaving;
+            let up = s.there > 0.3 && s.sunk < 0.5 && !s.leaving;
+            let seen = off < 0.62 && d < here.power.throw + 1.5 && up;
             // (One that makes off with your money comes first.)
             let first = if s.loot > 0 { 0.4 } else { 0.0 };
             seen.then_some(off + 0.03 * d - first)
@@ -276,9 +348,16 @@ impl Shades {
         all.min_by(|a, b| a.0.total_cmp(&b.0)).map(|m| m.1)
     }
 
-    /// Where the nearest to `p` is.
+    /// The land's own one, if it is near `p`.
+    pub fn own(&self, p: Place, land: usize) -> Option<&'static str> {
+        let kind = Kind::of(land);
+        let near = |s: &&Shade| s.kind == kind && s.there > 0.6 && flat(s.at, p) < 22.0;
+        self.all.iter().find(near).map(|s| s.kind.name())
+    }
+
+    /// Where the nearest to `p` is, of those that are up.
     pub fn nearest(&self, p: Place) -> Option<Place> {
-        let away = |s: &&Shade| flat(s.at, p);
+        let away = |s: &&Shade| flat(s.at, p) + 40.0 * s.sunk;
         let all = self.all.iter();
         all.min_by(|a, b| away(a).total_cmp(&away(b))).map(|s| s.at)
     }
@@ -303,11 +382,14 @@ impl Shades {
         use Kind::*;
         let pick = self.dice.roll();
         let mut who = match here.land {
-            0 if pick < 0.6 => vec![Moth, Moth],
-            0 => vec![Shade],
-            _ if pick < 0.3 => vec![Moth; 3 + here.land / 2],
-            _ if pick < 0.5 => vec![Thief],
-            _ if pick < 0.8 || here.land < 2 => vec![Shade; 1 + here.land / 2],
+            0 if pick < 0.45 => vec![Moth, Moth],
+            0 if pick < 0.75 => vec![Shade],
+            4 if (0.38..0.68).contains(&pick) => vec![Paper, Paper],
+            0 => vec![Straw],
+            _ if pick < 0.22 => vec![Moth; 3 + here.land / 2],
+            _ if pick < 0.38 => vec![Thief],
+            _ if pick < 0.68 => vec![Kind::of(here.land)],
+            _ if pick < 0.88 || here.land < 2 => vec![Shade; 1 + here.land / 2],
             _ => vec![Walker, Moth, Moth],
         };
         who.truncate(most - loose);
@@ -346,11 +428,7 @@ impl Shades {
         }
         let holds = lantern.holds(&here.power);
         let quick = 1.0 + 0.055 * here.land as f64;
-        let mut striking = self
-            .all
-            .iter()
-            .filter(|s| matches!(s.mood, Mood::Wind(_) | Mood::Dash(..)))
-            .count();
+        let mut striking = self.all.iter().filter(|s| s.striking()).count();
         let most = 1 + here.land / 2;
         let airborne = here.up() > 7.0;
         let n = self.all.len();
@@ -379,7 +457,12 @@ impl Shades {
             let d = flat(s.at, you);
             let size = s.kind.size();
             // The light, first.
+            let deep = s.kind == Kind::Drowned && !matches!(s.mood, Mood::Wind(_) | Mood::Reel(_));
+            s.sunk = ease(s.sunk, f64::from(u8::from(deep)), 4.0, dt);
             let mut took = lantern.burns(here, s.at, 0.5 * size, dt);
+            if s.sunk > 0.5 {
+                took = 0.0;
+            }
             s.caught = (s.caught - dt).max(0.0);
             if took > 0.0 {
                 let striking = match s.mood {
@@ -398,13 +481,21 @@ impl Shades {
                     }
                     out.say(format!("caught:{}", s.kind.name()));
                     out.say("sound:caught");
+                    if s.kind == Kind::Drowned {
+                        // (Its hands go back down.)
+                        let at = s.at;
+                        self.hazards.0.retain(
+                            |h| !matches!(h, Hazard::Grasp { at: g, .. } if flat(*g, at) < 0.5),
+                        );
+                    }
                 }
                 if s.caught > 0.0 {
                     took *= 2.0;
                 }
                 s.hp -= took;
                 s.burnt = (s.burnt + 9.0 * dt + if lantern.burst { 1.0 } else { 0.0 }).min(1.0);
-                if lantern.burst && s.kind != Kind::Walker && s.caught <= 0.0 {
+                let heavy = matches!(s.kind, Kind::Walker | Kind::Ram | Kind::Rime);
+                if lantern.burst && !heavy && s.caught <= 0.0 {
                     s.mood = match s.mood {
                         Mood::Flee(t) => Mood::Flee(t),
                         _ => Mood::Reel(1.3),
@@ -423,12 +514,26 @@ impl Shades {
             if s.hp <= 0.0 {
                 continue;
             }
+            // The cold of the cold one.
+            if s.kind == Kind::Rime && d < CHILL && !airborne {
+                out.chill += (1.5 + 4.0 * (1.0 - d / CHILL)) * s.there * dt;
+            }
             let slowed = 1.0 - 0.6 * s.burnt;
             let bearing = toward(s.at, you);
             let mut go = (0.0, 0.0);
             let mut face = bearing;
             let head = |a: f64, v: f64| (a.sin() * v, a.cos() * v);
-            let ready = d < holds + 3.5 && !airborne && striking < most;
+            let watched = d < 34.0 && wrap(toward(you, s.at) - here.view).abs() < 0.72;
+            let within = match s.kind {
+                Kind::Straw => 2.6,
+                Kind::Drowned => 2.4,
+                Kind::Ram => 17.0,
+                Kind::Lure => 20.0,
+                Kind::Paper => 2.8,
+                Kind::Rime => 12.0,
+                _ => holds + 3.5,
+            };
+            let ready = d < within && !airborne && striking < most;
             s.wait -= dt;
             let mut rear = 0.0;
             match s.mood {
@@ -439,6 +544,12 @@ impl Shades {
                             Kind::Shade => 3.7,
                             Kind::Walker => 2.5,
                             Kind::Thief => 6.8,
+                            Kind::Straw => 6.2,
+                            Kind::Drowned => 4.6,
+                            Kind::Ram => 4.0,
+                            Kind::Lure => 3.6,
+                            Kind::Paper => 3.1,
+                            Kind::Rime => 2.3,
                         };
                     // Its keep, unless you are by it.
                     let kept = s.den.and_then(|k| beacons.get(k)).map(|b| b.0);
@@ -460,8 +571,17 @@ impl Shades {
                             out.say(format!("stolen:{}", s.loot));
                             out.say("sound:thief");
                         }
+                    } else if s.kind == Kind::Straw && watched {
+                        // Only a scarecrow.
+                        face = s.heading;
                     } else {
                         let stand = match s.kind {
+                            // (The light holds none of these off.)
+                            Kind::Straw | Kind::Paper => 1.6,
+                            Kind::Drowned => 0.3,
+                            Kind::Ram => 12.0,
+                            Kind::Lure => 13.0,
+                            Kind::Rime => 4.0,
                             Kind::Walker => holds.max(6.0) + 0.5,
                             Kind::Moth => holds + 0.8,
                             _ => holds + 0.4,
@@ -470,21 +590,35 @@ impl Shades {
                         let (x, z) = head(bearing, (off * 1.6).clamp(-pace, pace));
                         // Round you as it waits.
                         let side = if s.seed % 2.0 < 1.0 { 1.0 } else { -1.0 };
-                        let round = if off < 4.0 { 0.42 * pace } else { 0.0 };
+                        let straight = matches!(s.kind, Kind::Straw | Kind::Drowned | Kind::Paper);
+                        let round = if off < 4.0 && !straight {
+                            0.42 * pace
+                        } else {
+                            0.0
+                        };
                         let (sx, sz) = head(bearing + side * PI / 2.0, round);
                         go = (x + sx, z + sz);
                         if s.wait < 0.0 && ready && s.there > 0.9 {
                             striking += 1;
-                            s.mood = Mood::Wind(match s.kind {
-                                Kind::Moth => 0.4,
-                                Kind::Walker => 1.15,
-                                _ => 0.8,
-                            });
-                            out.say(match s.kind {
-                                Kind::Walker => "sound:groan",
-                                Kind::Moth => "sound:flit",
-                                _ => "sound:hiss",
-                            });
+                            s.mood = Mood::Wind(s.kind.winds());
+                            out.say(s.kind.call());
+                            if s.kind == Kind::Drowned {
+                                self.hazards.0.push(Hazard::Grasp {
+                                    at: s.at,
+                                    r: 2.3,
+                                    age: 0.0,
+                                    due: s.kind.winds(),
+                                    hurt: 14.0 + 1.5 * here.land as f64,
+                                    spent: false,
+                                });
+                            }
+                        }
+                        // (It is only heard, coming up behind.)
+                        if s.kind == Kind::Straw && d < 22.0 {
+                            let step = s.stride.rem_euclid(3.0);
+                            if step + pace * dt * 0.8 >= 3.0 {
+                                out.say("sound:creak");
+                            }
                         }
                     }
                 }
@@ -500,45 +634,115 @@ impl Shades {
                     }
                     s.mood = Mood::Wind(t);
                     if t <= 0.0 {
-                        if s.kind == Kind::Walker {
-                            self.hazards.0.push(Hazard::Wave {
-                                at: s.at,
-                                r: 0.6,
-                                speed: 9.5,
-                                reach: 14.0,
-                                hurt: 20.0,
-                                spent: false,
-                                wait: 0.0,
-                            });
-                            out.say("sound:toll");
-                            s.mood = Mood::Reel(2.0);
-                        } else {
-                            // Where you will be.
-                            let lead = 0.35;
-                            let to = [you[0] + here.v[0] * lead, 0.0, you[2] + here.v[2] * lead];
-                            let t = if s.kind == Kind::Moth { 0.7 } else { 0.6 };
-                            s.mood = Mood::Dash(t, toward(s.at, to), false);
-                        }
+                        let hurt = 1.5 * here.land as f64;
+                        // Where you will be.
+                        let to = |lead: f64| {
+                            [you[0] + here.v[0] * lead, you[1], you[2] + here.v[2] * lead]
+                        };
+                        let rush = |secs: f64| Mood::Dash(secs, toward(s.at, to(0.35)), false);
+                        s.mood = match s.kind {
+                            Kind::Walker => {
+                                self.hazards.0.push(Hazard::Wave {
+                                    at: s.at,
+                                    r: 0.6,
+                                    speed: 9.5,
+                                    reach: 14.0,
+                                    hurt: 20.0,
+                                    spent: false,
+                                    wait: 0.0,
+                                });
+                                out.say("sound:toll");
+                                Mood::Reel(2.0)
+                            }
+                            // (Its hands do it.)
+                            Kind::Drowned => Mood::Reel(3.0),
+                            Kind::Straw => {
+                                if d < 3.0 && here.up() < 2.6 {
+                                    out.blow(16.0 + hurt, s.at, you, 7.0);
+                                }
+                                Mood::Reel(1.4)
+                            }
+                            Kind::Paper => {
+                                if d < 3.8 && (you[1] - s.at[1]).abs() < 4.0 {
+                                    out.blow(10.0 + hurt, s.at, you, 5.0);
+                                }
+                                s.burst = true;
+                                s.hp = 0.0;
+                                out.say("sound:burst");
+                                Mood::Drift
+                            }
+                            Kind::Lure => {
+                                let from = [s.at[0], s.at[1] + 2.4, s.at[2]];
+                                let to = to(0.8 * d / 13.0);
+                                let to = [to[0], to[1] + 1.0, to[2]];
+                                let far = far(from, to).max(1.0);
+                                let v = [0, 1, 2].map(|k| (to[k] - from[k]) / far * 13.0);
+                                self.hazards.0.push(Hazard::Bolt {
+                                    at: from,
+                                    v,
+                                    age: 0.0,
+                                    hurt: 11.0 + hurt,
+                                });
+                                out.say("sound:throw");
+                                Mood::Reel(0.8)
+                            }
+                            Kind::Rime => {
+                                let way = toward(s.at, to(0.5)).sin_cos();
+                                for k in 0..5 {
+                                    let r = 2.6 + 2.5 * f64::from(k);
+                                    self.hazards.0.push(Hazard::Grasp {
+                                        at: here.on(s.at[0] + r * way.0, s.at[2] + r * way.1),
+                                        r: 1.5,
+                                        age: 0.0,
+                                        due: 0.45 + 0.17 * f64::from(k),
+                                        hurt: 10.0 + hurt,
+                                        spent: false,
+                                    });
+                                }
+                                Mood::Reel(1.6)
+                            }
+                            Kind::Ram => rush(1.5),
+                            Kind::Moth => rush(0.7),
+                            _ => rush(0.6),
+                        };
                     }
                 }
                 Mood::Dash(t, way, hit) => {
                     rear = 0.6;
                     face = way;
-                    go = head(way, 12.0 * quick * slowed);
+                    let ram = s.kind == Kind::Ram;
+                    // (Nothing slows it once it has begun.)
+                    go = head(way, if ram { 15.5 } else { 12.0 * quick * slowed });
                     let mut hit = hit;
-                    if !hit && d < 1.15 && here.up() < 2.0 + size {
+                    let wide = if ram { 1.5 } else { 1.15 };
+                    if !hit && d < wide && here.up() < 1.0 + size {
                         hit = true;
-                        let hurt = if s.kind == Kind::Moth { 7.0 } else { 15.0 };
-                        out.blow(hurt + 1.5 * here.land as f64, s.at, you, 6.0);
+                        let hurt = match s.kind {
+                            Kind::Moth => 7.0,
+                            Kind::Ram => 18.0,
+                            _ => 15.0,
+                        };
+                        let push = if ram { 11.0 } else { 6.0 };
+                        out.blow(hurt + 1.5 * here.land as f64, s.at, you, push);
                     }
                     s.mood = if t > dt {
                         Mood::Dash(t - dt, way, hit)
+                    } else if ram && !hit {
+                        // It has run itself giddy.
+                        s.caught = 2.6;
+                        out.say("giddy");
+                        Mood::Reel(2.6)
                     } else {
                         Mood::Reel(if s.kind == Kind::Moth { 0.5 } else { 1.2 })
                     };
                 }
                 Mood::Reel(t) => {
-                    if lantern.flared < 0.4 && s.caught <= 0.0 {
+                    let back = match s.kind {
+                        Kind::Drowned => false,
+                        Kind::Straw => t < 1.3,
+                        _ => lantern.flared < 0.4,
+                    };
+                    if back && s.caught <= 0.0 {
                         go = head(bearing + PI, 7.0);
                     }
                     s.mood = if t > dt {
@@ -577,6 +781,9 @@ impl Shades {
                 let t = here.clock * 2.1 + s.seed;
                 let want = (you[1] + 1.35 + 0.55 * t.sin()).clamp(floor + 0.7, floor + 9.0);
                 s.at[1] = ease(s.at[1], want, 5.0, dt);
+            } else if s.kind == Kind::Paper {
+                let bob = 0.18 * (here.clock * 1.6 + s.seed).sin();
+                s.at[1] = ease(s.at[1], floor + 1.5 + bob, 5.0, dt);
             } else {
                 s.at[1] = ease(s.at[1], floor, 12.0, dt);
             }
@@ -587,10 +794,15 @@ impl Shades {
         }
         // Those that have none left let go of what they held.
         let (gone, done) = (&mut self.gone, &mut self.done);
+        let mut torn = Vec::new();
         self.all.retain(|s| {
             if s.hp <= 0.0 {
                 if let Some(k) = s.den {
                     done[k].push(s.kind);
+                }
+                if s.burst {
+                    torn.push((s.at, s.den));
+                    return false;
                 }
                 gone.push(Gone {
                     at: s.at,
@@ -610,6 +822,13 @@ impl Shades {
             }
             !(s.leaving && s.there < 0.04)
         });
+        for (at, den) in torn {
+            for k in 0..3 {
+                let a = f64::from(k) * TAU / 3.0;
+                let at = [at[0] + 1.6 * a.sin(), at[1] + 0.6, at[2] + 1.6 * a.cos()];
+                self.add(Kind::Moth, at, den, here.land);
+            }
+        }
         for g in &mut self.gone {
             g.age += dt / 1.6;
         }
@@ -710,6 +929,40 @@ mod tests {
         let out = run(&mut s, &mut l, &mut h, true, 6.0);
         assert_eq!(out.released, [Kind::Shade]);
         assert!(s.all.is_empty());
+    }
+
+    #[test]
+    fn each_land_has_one_of_its_own_that_hurts_who_does_nothing_and_can_be_let_go() {
+        for land in 0..6 {
+            let kind = Kind::of(land);
+            let mut h = here([0.0; 3]);
+            h.land = land;
+            // (Turned away: a scarecrow only walks unseen.)
+            h.view = PI;
+            let mut s = Shades::default();
+            s.call(kind, [0.0, 0.0, 14.0], land);
+            let mut l = Lantern::default();
+            let out = run(&mut s, &mut l, &mut h, false, 25.0);
+            assert!(out.hurt > 0.0, "{kind:?} does nothing");
+            let mut s = Shades::default();
+            s.call(kind, [0.0, 0.0, 9.0], land);
+            h.power = Power::of(200.0, 1.4);
+            let mut l = Lantern::default();
+            l.flame = 200.0;
+            let out = run(&mut s, &mut l, &mut h, true, 20.0);
+            let last = out.released.last() == Some(&kind);
+            assert!(last && s.all.is_empty(), "{kind:?} stays");
+        }
+    }
+
+    #[test]
+    fn a_scarecrow_stands_while_it_is_looked_at() {
+        let mut h = here([0.0; 3]);
+        let mut s = Shades::default();
+        s.call(Kind::Straw, [0.0, 0.0, 14.0], 0);
+        let mut l = Lantern::default();
+        let out = run(&mut s, &mut l, &mut h, false, 12.0);
+        assert!(out.hurt <= 0.0 && flat(s.all[0].at, h.at) > 13.5);
     }
 
     #[test]
