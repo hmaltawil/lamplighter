@@ -1524,6 +1524,8 @@ impl Game {
         }
         let seat = if mounted { seat } else { y.seat };
         let moves = Moves {
+            doing: Default::default(),
+            much: 0.0,
             heading,
             speed: if y.way == Way::Foot {
                 y.speed as f32

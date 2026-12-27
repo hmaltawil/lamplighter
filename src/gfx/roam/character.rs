@@ -149,9 +149,34 @@ pub struct Moves {
     pub touch: f32,
     pub touches: V3,
     pub open: bool,
+    /// What their hands are about, and how far into it they are, 0 to 1.
+    pub doing: Doing,
+    pub much: f32,
     /// Where they are drawn from where they stand (getting on and off).
     pub hop: V3,
     pub time: f32,
+}
+
+/// What someone on foot is doing with their hands.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub enum Doing {
+    /// The lamplighter's own way of standing: a lantern held in the right.
+    #[default]
+    Lantern,
+    /// Both hang by their sides.
+    Nothing,
+    /// A broom in both hands, back and forth.
+    Sweep,
+    /// Hand over hand, up out of a well.
+    Haul,
+    /// A pail in the right hand, or a basket in both.
+    Pail,
+    Basket,
+    /// Talking with the left hand, listening with both behind the back.
+    Talk,
+    Listen,
+    Wave,
+    Cheer,
 }
 
 /// What a rider sits on, in the horse's own terms (its feet's place, facing
@@ -466,6 +491,145 @@ fn mounted(m: &Moves) -> Pose {
     p
 }
 
+/// Someone about their day, as they would stand or walk without.
+fn busy(m: &Moves, plain: &Pose) -> Pose {
+    let mut p = *plain;
+    let t = m.time;
+    let from = |p: &Pose, side: f32| shoulder(p.hips, p.bend, side);
+    let put = |p: &mut Pose, k: usize, (w, h, s): (V3, V3, V3)| {
+        (p.wrist[k], p.hand[k], p.side[k]) = (w, h, s);
+    };
+    let go = smoothstep(0.15, 1.6, m.speed);
+    let swing = go * (TAU * m.stride).cos();
+    let down = |p: &Pose, k: usize, more: f32| {
+        let side = [1.0, -1.0][k];
+        let swing = [-1.0, 1.0][k] * swing;
+        arm(
+            from(p, side),
+            side,
+            0.40 * swing + more,
+            0.18 + 0.14 * go,
+            0.16,
+        )
+    };
+    let hold = |w: V3, h: V3, s: V3| (w, norm(h), s);
+    match m.doing {
+        Doing::Lantern => {}
+        Doing::Nothing => {
+            let a = down(&p, 0, 0.02);
+            put(&mut p, 0, a);
+        }
+        Doing::Sweep => {
+            let s = (t * 2.7).sin();
+            p.bend = 0.20 + 0.03 * s;
+            p.twist = 0.26 * s;
+            p.nod = 0.42;
+            p.hips[2] += 0.02 * s;
+            put(
+                &mut p,
+                0,
+                hold(
+                    [0.31, 0.90, 0.02 + 0.13 * s],
+                    [0.75, -0.35, -0.35],
+                    [-0.3, -0.9, 0.0],
+                ),
+            );
+            put(
+                &mut p,
+                1,
+                hold(
+                    [0.24, 1.17, -0.17 + 0.04 * s],
+                    [0.75, 0.0, 0.55],
+                    [-0.2, -0.9, 0.0],
+                ),
+            );
+        }
+        Doing::Haul => {
+            let s = (t * 2.3).sin();
+            p.bend = 0.24 - 0.09 * s.abs();
+            p.nod = 0.35;
+            for k in 0..2 {
+                let (side, s) = ([1.0, -1.0][k], [s, -s][k]);
+                let at = [0.34 - 0.05 * s, 1.12 + 0.17 * s, side * 0.05];
+                put(
+                    &mut p,
+                    k,
+                    hold(at, [0.8, 0.25, -0.2 * side], [0.3, -0.9, 0.0]),
+                );
+            }
+        }
+        Doing::Pail => {
+            let a = arm(from(&p, 1.0), 1.0, 0.03 * swing, 0.05, 0.20);
+            put(&mut p, 0, a);
+            // (Leaning against the weight, the other arm out.)
+            p.hips[2] -= 0.025;
+            let b = arm(from(&p, -1.0), -1.0, 0.25 * swing, 0.2, 0.42);
+            put(&mut p, 1, b);
+        }
+        Doing::Basket => {
+            p.bend -= 0.05;
+            for k in 0..2 {
+                let side = [1.0, -1.0][k];
+                let at = [0.27, p.hips[1] + 0.10, side * 0.19];
+                put(
+                    &mut p,
+                    k,
+                    hold(at, [0.95, 0.0, -0.3 * side], [0.0, -0.5, 0.85 * side]),
+                );
+            }
+        }
+        Doing::Talk => {
+            let a = down(&p, 0, 0.02);
+            put(&mut p, 0, a);
+            let (s, c) = ((t * 2.9).sin(), (t * 1.7).sin());
+            let up = 0.5 + 0.5 * (t * 0.8).sin();
+            let at = [
+                0.25 + 0.05 * c,
+                0.98 + 0.10 * up + 0.05 * s * up,
+                -0.25 + 0.05 * s,
+            ];
+            put(&mut p, 1, hold(at, [0.75, 0.45, -0.1], [0.25, -0.35, 0.9]));
+        }
+        Doing::Listen => {
+            for k in 0..2 {
+                let side = [1.0, -1.0][k];
+                let at = [-0.17, p.hips[1] + 0.02 - 0.03 * k as f32, side * 0.10];
+                put(
+                    &mut p,
+                    k,
+                    hold(at, [-0.2, -0.5, -0.8 * side], [0.0, -1.0, 0.0]),
+                );
+            }
+        }
+        Doing::Wave => {
+            let a = down(&p, 0, 0.02);
+            put(&mut p, 0, a);
+            let s = (t * 8.5).sin();
+            let at = [0.17, 1.62, -0.40 - 0.05 * s];
+            put(
+                &mut p,
+                1,
+                hold(at, [0.05, 1.0, -0.32 * s], [0.0, -0.2, -1.0]),
+            );
+        }
+        Doing::Cheer => {
+            let s = (t * 7.0).sin();
+            p.hips[1] += 0.035 * s.abs();
+            p.nod = -0.18;
+            for k in 0..2 {
+                let side = [1.0, -1.0][k];
+                let at = [0.12, 1.70 + 0.06 * s, side * (0.32 + 0.04 * s)];
+                put(
+                    &mut p,
+                    k,
+                    hold(at, [0.0, 1.0, 0.15 * side], [0.0, 0.0, side]),
+                );
+            }
+        }
+    }
+    p
+}
+
 /// Something to eat, on the palm of the left hand.
 pub fn morsel(m: &mut Mesh, j: &Joints, col: V3) {
     m.mat = MAT_MATT;
@@ -682,6 +846,9 @@ fn bent(a: V3, c: V3, l1: f32, l2: f32, hint: V3) -> (V3, V3) {
 
 pub fn joints(m: &Moves) -> Joints {
     let mut p = on_foot(m);
+    if m.much > 0.0 {
+        p = mix(&p, &busy(m, &p), m.much.min(1.0));
+    }
     p = mix(&p, &in_air(m), m.air.clamp(0.0, 1.0));
     p = mix(&p, &hanging(m), m.glide.clamp(0.0, 1.0));
     p = mix(&p, &sitting(m), m.sit.clamp(0.0, 1.0));

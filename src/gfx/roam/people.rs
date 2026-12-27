@@ -14,6 +14,8 @@ const UPRIGHT: [V3; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 const WOOD: V3 = [0.20, 0.10, 0.045];
 const BRASS: V3 = [0.46, 0.27, 0.07];
 const GOLD: V3 = [1.0, 0.62, 0.20];
+const IRON: V3 = [0.07, 0.07, 0.08];
+const UP: V3 = [0.0, 1.0, 0.0];
 const PALE: V3 = [0.45, 0.62, 0.72];
 
 /// Something held in the right hand.
@@ -25,6 +27,9 @@ pub enum Held {
     Crook,
     Hammer,
     Brush,
+    Pail,
+    /// In both hands: what is in it, by its colour.
+    Basket(V3),
 }
 
 /// The figure under someone's clothes, standing at `at` (east, up, north).
@@ -140,18 +145,58 @@ pub fn dress(m: &mut Mesh, j: &Joints, d: &Dress, own: &Own, held: Held, time: f
     };
     let n = round;
     const ROWS: usize = 5;
+    // Someone sitting: over their thighs, and down from the knees.
+    let knees = lerp(j.knee[0], j.knee[1], 0.5);
+    let ankles = lerp(j.ankle[0], j.ankle[1], 0.5);
+    // (And out over whichever knee is forward, as they walk.)
+    let stride = (0..2)
+        .map(|k| dot(sub(j.knee[k], j.hips), fwd))
+        .fold(0.0, f32::max)
+        .min(0.3);
+    let kick = |v: f32, c: f32| {
+        0.75 * stride * smoothstep(0.0, 0.45, v * (0.13 + drop)) * c.max(0.0).sqrt()
+    };
+    let sits = smoothstep(0.35, 0.7, dot(norm(sub(knees, j.hips)), fwd));
     let skirt = |i: usize, k: usize| -> V3 {
         let v = k as f32 / ROWS as f32;
         let a = i as f32 / n as f32 * TAU;
         let (s, c) = a.sin_cos();
         let fold = 1.0 + 0.055 * v * (a * 7.0 + 0.4 * (time * 0.9 + v).sin()).sin();
         let sway = 0.012 * v * d.long * (time * 1.1 + a).sin();
-        let wide = (0.172 * girth + (0.07 + 0.085 * d.long) * v.powf(0.8)) * fold;
-        let deep = (0.142 * girth + (0.06 + 0.10 * d.long) * v.powf(0.8)) * fold;
-        add(
+        let wide = (0.172 * girth + (0.075 + 0.08 * d.long) * v.powf(0.6)) * fold;
+        let deep = (0.142 * girth + (0.07 + 0.09 * d.long) * v.powf(0.6)) * fold;
+        let stands = add(
             add(j.hips, [0.0, 0.13 - (0.13 + drop) * v, 0.0]),
-            add(scale(right, s * wide + sway), scale(fwd, 0.012 + c * deep)),
-        )
+            add(
+                scale(right, s * wide + sway),
+                scale(fwd, 0.012 + c * deep + kick(v, c)),
+            ),
+        );
+        if sits <= 0.0 || k == 0 {
+            return stands;
+        }
+        // Along the legs, as far as it is long.
+        let thigh = sub(knees, j.hips);
+        let far = (drop * v) / len(thigh);
+        let (at, along) = if far < 1.0 {
+            (add(j.hips, scale(thigh, far)), thigh)
+        } else {
+            let shin = sub(ankles, knees);
+            let on = (far - 1.0) * len(thigh) / len(shin);
+            (add(knees, scale(shin, on)), lerp(thigh, shin, 0.85))
+        };
+        let out = norm(cross(right, norm(along)));
+        let out = if dot(out, add(fwd, UP)) < 0.0 {
+            scale(out, -1.0)
+        } else {
+            out
+        };
+        let (wide, deep) = (0.185 + 0.03 * v, 0.095);
+        let lies = add(
+            at,
+            add(scale(right, s * wide), scale(out, 0.015 + c * deep)),
+        );
+        lerp(stands, lies, sits)
     };
     skin(m, (n, ROWS), true, skirt, |k| {
         if k == ROWS {
@@ -180,13 +225,14 @@ pub fn dress(m: &mut Mesh, j: &Joints, d: &Dress, own: &Own, held: Held, time: f
             let (wide, deep, y) = if v < 0.0 {
                 (0.174 * girth, 0.150 * girth - 0.125 * v, 0.13 - v * 0.75)
             } else {
-                let g = v.powf(0.8);
-                let wide = 0.172 * girth + (0.07 + 0.085 * d.long) * g;
-                let deep = 0.142 * girth + (0.06 + 0.10 * d.long) * g;
+                let g = v.powf(0.6);
+                let wide = 0.172 * girth + (0.075 + 0.08 * d.long) * g;
+                let deep = 0.142 * girth + (0.07 + 0.09 * d.long) * g;
                 (wide * 1.05, deep * 1.05, 0.13 - (0.13 + drop) * v)
             };
             let s = (x * half / wide).clamp(-1.0, 1.0);
-            let out = 0.012 + deep * (1.0 - s * s).sqrt() * 1.03 + 0.014;
+            let c = (1.0 - s * s).sqrt();
+            let out = 0.026 + deep * c * 1.03 + kick(v, c);
             let up = if v < 0.0 {
                 scale(spine, y)
             } else {
@@ -495,7 +541,17 @@ fn hold(m: &mut Mesh, j: &Joints, held: Held, time: f32) {
             character::lantern(m, g, sway, 0.8, &character::Dress::default());
         }
         Held::Broom => {
-            let (foot, _) = stick(m, g[1] - 0.28, 0.55, 0.014);
+            // (In both hands, along the line between them.)
+            let to = sub(g, j.grip[1]);
+            let both = to[1] < -0.12 && len(to) < 0.6;
+            let foot = if both {
+                let far = (g[1] - 0.26) / -to[1];
+                let foot = add(g, scale(to, far));
+                m.tube(foot, sub(j.grip[1], scale(to, 0.7)), 0.014, 0.013, 7, WOOD);
+                foot
+            } else {
+                stick(m, g[1] - 0.28, 0.55, 0.014).0
+            };
             let twig = [0.33, 0.21, 0.08];
             for k in 0..12 {
                 let a = k as f32 / 12.0 * TAU;
@@ -547,6 +603,67 @@ fn hold(m: &mut Mesh, j: &Joints, held: Held, time: f32) {
             );
             for (at, n) in [(sub(top, half), -1.0), (add(top, half), 1.0)] {
                 m.disc(at, 0.03, scale(j.body.right, n), 8, [0.12, 0.12, 0.13]);
+            }
+        }
+        Held::Pail => {
+            let f = j.body.fwd;
+            let top = add(g, [0.0, -0.20, 0.0]);
+            let low = add(top, [0.0, -0.24, 0.0]);
+            m.tube(low, top, 0.105, 0.135, 12, scale(WOOD, 1.5));
+            m.disc(
+                add(low, [0.0, 0.012, 0.0]),
+                0.104,
+                [0.0, -1.0, 0.0],
+                12,
+                WOOD,
+            );
+            m.disc(
+                add(top, [0.0, -0.03, 0.0]),
+                0.128,
+                UP,
+                12,
+                [0.10, 0.19, 0.24],
+            );
+            m.mat = MAT_GLOSS;
+            for y in [0.05, 0.19] {
+                let k = 0.105 + 0.03 * y / 0.24;
+                let at = |y: f32| add(low, [0.0, y, 0.0]);
+                m.tube(at(y - 0.010), at(y + 0.010), k + 0.003, k + 0.005, 12, IRON);
+            }
+            // Its handle, from side to side through the hand.
+            let p = |i: usize| {
+                let (s, c) = (PI * i as f32 / 8.0).sin_cos();
+                add(add(top, scale(f, 0.135 * c)), [0.0, 0.20 * s, 0.0])
+            };
+            for i in 0..8 {
+                m.tube(p(i), p(i + 1), 0.006, 0.006, 5, IRON);
+            }
+        }
+        Held::Basket(full) => {
+            let mid = scale(add(g, j.grip[1]), 0.5);
+            let at = |y: f32| add(add(mid, scale(j.body.fwd, 0.04)), [0.0, y, 0.0]);
+            let straw = [0.36, 0.23, 0.095];
+            let rings = [
+                (-0.13, 0.115),
+                (-0.08, 0.145),
+                (-0.02, 0.165),
+                (0.04, 0.175),
+            ];
+            for (k, w) in rings.windows(2).enumerate() {
+                let c = scale(straw, 0.8 + 0.12 * k as f32);
+                m.tube(at(w[0].0), at(w[1].0), w[0].1, w[1].1, 12, c);
+            }
+            m.disc(at(-0.13), 0.115, [0.0, -1.0, 0.0], 12, scale(straw, 0.6));
+            m.tube(at(0.035), at(0.055), 0.182, 0.182, 12, scale(straw, 1.2));
+            for k in 0..9 {
+                let a = k as f32 * 2.4;
+                let r = 0.125 * (k as f32 / 9.0).sqrt();
+                let by = add(
+                    scale(j.body.fwd, r * a.cos()),
+                    scale(j.body.right, r * a.sin()),
+                );
+                let c = scale(full, 0.8 + 0.4 * ((k * 7 % 5) as f32 / 4.0));
+                m.ellipsoid_in(add(at(0.045), by), UPRIGHT, [0.05, 0.042, 0.05], 4, 7, c);
             }
         }
         Held::Brush => {
