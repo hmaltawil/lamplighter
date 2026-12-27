@@ -332,6 +332,7 @@ uniform mat4 u_vp;
 uniform vec3 u_cam;
 uniform vec3 u_right;
 uniform float u_snowfall;
+uniform vec3 u_fallen;  // how far the wind has taken them so far
 out vec2 v_q;
 out vec3 v_at;
 out float v_fade;
@@ -339,7 +340,7 @@ void main() {
     vec3 box = vec3(44.0, 22.0, 44.0);
     float r = i_seed.w;
     float t = u_time;
-    vec3 drift = vec3(0.7 + 1.3 * u_snowfall, -(0.55 + 0.6 * r + 0.7 * u_snowfall), 0.35 - 0.5 * r) * t;
+    vec3 drift = u_fallen + vec3(0.0, -(0.55 + 0.6 * r), 0.35 - 0.5 * r) * t;
     drift += vec3(sin(t * (0.6 + r) + r * 60.0), 0.0, cos(t * (0.5 + r) + r * 17.0)) * 0.45;
     // Pinned to the world, so that you walk through them.
     vec3 here = vec3(u_cam.x + mod(u_origin.x, box.x), u_cam.y, u_cam.z - mod(u_origin.y, box.z));
@@ -347,6 +348,7 @@ void main() {
     vec3 p = u_cam + rel;
     float dist = length(rel);
     float size = (0.011 + 0.016 * fract(r * 7.3)) * (1.0 + dist * 0.03);
+    size *= 1.0 + 0.4 * max(u_snowfall - 0.8, 0.0);
     p += (u_right * a_corner.x + vec3(0.0, 1.0, 0.0) * (a_corner.y * 2.0 - 1.0)) * size;
     v_q = vec2(a_corner.x, a_corner.y * 2.0 - 1.0);
     v_at = p;

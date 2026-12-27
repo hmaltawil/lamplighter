@@ -53,6 +53,14 @@ impl<'a> Here<'a> {
     pub fn hour(&self) -> TimeOfDay {
         self.game.hour_now()
     }
+    /// What the sky is doing, and how much of it there is (0 to 1).
+    pub fn weather(&self) -> (crate::world::Weather, f64) {
+        (self.game.skies.weather, self.game.skies.much)
+    }
+    /// How hard it blows, metres a second.
+    pub fn blows(&self) -> f64 {
+        self.game.skies.blows()
+    }
     pub fn lit(&self) -> [bool; 6] {
         self.game.saved.lit
     }

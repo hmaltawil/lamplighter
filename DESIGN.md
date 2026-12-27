@@ -225,6 +225,18 @@ plays with keys, touch and gamepad and finds what lies over what.
   with what is made better, `ONLY=trials` for a part of it, `MEEK=1` for one
   who never throws light).
 
+## Weather
+
+Each land has two or three kinds of its own, listed in `src/game/skies.rs`:
+clear for two and a half minutes, then a minute and a half of one of them. It
+is for looking at and listening to: nothing waits for it, and nothing is taken
+by it. It clears for trials, great ones, talk and a carried flame. A part can
+ask `here.weather()` and `here.blows()`, and hears `weather:<kind>` when one
+comes. How each looks is in `look` in `src/gfx/mod.rs`.
+
+`node tools/play/skies.js 0 3` runs a quarter of an hour of it in lands 0 and 3
+and says what came; `stage.play.weather("storm")` holds one, for pictures.
+
 ## Whose files
 
 One owner each, so branches merge cleanly. Others may add a line or two where
@@ -237,7 +249,7 @@ a list asks for it (a `Stat`, an item, a method in `here.rs`).
 | Sound, music, atmosphere | `page/sound.js`, `src/sound/`, `tools/listen/`, `tools/play/hear.js`, embers, glows and drifting dust |
 | Horse and clothes | `src/parts/horse.rs`, `page/parts/horse.*`, `src/game/ride.rs`, `src/horse.rs`, `src/outfit.rs`, `src/gfx/figure.rs`, `src/gfx/roam/character.rs` (`Dress`), the riding parts of `step`, `pose`, `figures` and `heard` in `game.rs` |
 | Roads and villages | `src/game/ground.rs`, `src/gfx/roam/survey.rs`, `src/lands.rs`, `src/gfx/terrain*`, the road's shaders |
-| Midwinter, and what makes each land its own | its entries in `src/lands.rs` and `src/scenery.rs`, its route in `src/route.rs`, its own model and shader files in `src/gfx/`, its colour in `TINT` in `game.js`, its three things in `COMMON` (tell finds) |
+| Midwinter, and what makes each land its own | the weather and how it is drawn (`src/game/skies.rs`, `look` in `src/gfx/mod.rs`, the sky's shaders), its entries in `src/lands.rs` and `src/scenery.rs`, its route in `src/route.rs`, its own model and shader files in `src/gfx/`, its colour in `TINT` in `game.js`, its three things in `COMMON` (tell finds) |
 | Shops and upgrades | `src/parts/shops/`, `page/parts/shops.*`, `rules/src/works.rs`, `SHOPS` in `goods.rs` |
 | Quests and characters | `src/parts/quests/`, `page/parts/quests.*`, `QUESTS` in `goods.rs` |
 | Finds and crafting | `src/parts/finds/`, `page/parts/finds.*`, `src/gfx/roam/finds.rs`, `hoard.rs`, `COMMON` and `FINDS` in `goods.rs` |

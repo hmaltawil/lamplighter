@@ -190,6 +190,7 @@ const Sound = (() => {
     quest: t => { paper(t, 0.09); run(harp, [5, 7, 9, 12], t + 0.12, 0.14, 0.14); sing(hz(note(5)), t + 0.3, 2, 0.07); bell(hz(note(14)), t + 0.7, 0.06); },
     sheep: t => { const f = r(300, 380); for (let i = 0; i < 5; i++) tone(f * (i % 2 ? 1.05 : 1), t + i * 0.085, 0.13, 0.085, { type: "triangle", slide: f * 0.93 }); },
     reindeer: t => { for (let i = 0; i < 6; i++) hush(t + i * 0.17 + (i % 2) * 0.05, 0.022, 0.32, r(1500, 2100), 1100, 5); },
+    thunder: t => { const v = r(0.55, 1); for (let i = 0; i < 6; i++) hush(t + i * r(0.16, 0.42), r(1, 2.2), 0.5 * v / (1 + i * 0.4), r(130, 260), 60, 0.6, r(0.03, 0.25)); tone(46, t, 2.4, 0.3 * v, { rise: 0.12, slide: 30 }); },
   };
   // Leather.
   function creak(t, vol) {

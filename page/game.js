@@ -119,6 +119,7 @@
       page.style.setProperty("--size", set.size / 100);
       body.classList.toggle("plain", set.plain); body.classList.toggle("calm", set.calm); body.classList.toggle("lefty", set.lefty);
       if (key === "quality") { step = 1; sized(); once = true; }
+      if (!key || key === "calm") play.gentle(still());
       if (!key || key === "fps") show_fps();
       if (!key || key === "far" || key === "follow") G.sight();
       if (!key || key === "sound" || key === "music") Sound.volume({ sound: (set.sound / 100) ** 1.5, music: (set.music / 100) ** 1.5 });
