@@ -1,4 +1,7 @@
 (async()=>{const {start}=require('./lib');for(const L of process.argv.slice(2)){const g=await start('land='+L,[640,360],{kept:{told:{}}});const P=g.page;
+// (The letter it all begins with is read and put away first.)
+for(let i=0;i<14;i++){await g.run(1,[0,0,0,0,0,0,1,0]);await g.run(6)}
+
 console.log('LAND',L);
 await P.evaluate(()=>{const c=stage.canvas;stage.play.blind(true);
  window.evs=[];const D=0.1;const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
