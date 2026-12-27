@@ -64,6 +64,11 @@ to 4), one to look for (5 to 9) and one that is a find (14 to 26). A trader
 asks three times what they give. A work never needs something from a land its
 rank does not open (tested).
 
+Every trader has an order (`orders.rs`): the first two of their land's things,
+for twice what the counter gives, and always another after it. The first three
+in a land give 8 renown each and bring out a lantern of that land's own
+(`orders` in `wants.rs`). Buying for an order loses glims (tested).
+
 ## The look and the words
 
 New things must look and sound as if they had always been there.

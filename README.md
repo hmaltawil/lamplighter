@@ -21,7 +21,7 @@ compiled to WebAssembly and drawn with WebGL 2.
 | Bring out the next thing | R | in Finds | left shoulder |
 | Horse, on and off | F | the horseshoe | Y |
 | Map, quests, bag, finds | M, J, B, C | top right | the cross |
-| Trials, notebook, wardrobe, travel, settings | L, N, O, T, P or Escape | top right | Menu, then the shoulders |
+| Trials, notebook, what you wear, travel, settings | L, N, O, T, P or Escape | top right | Menu, then the shoulders |
 | Full screen | G | top right | |
 
 All keys and buttons can be changed in Settings, where there are also larger
