@@ -418,7 +418,7 @@ mod tests {
         p.put("straw", 5);
         assert_eq!(p.improve("boots"), Ok(1));
         assert_eq!((p.glims, p.has("straw")), (40, 1));
-        assert!((p.stats().get(Stat::Run) - 11.3).abs() < 1e-9);
+        assert!((p.stats().get(Stat::Run) - 11.7).abs() < 1e-9);
         assert_eq!(p.lacks("boots").unwrap(), "For a Lamplighter, rank 3");
     }
 

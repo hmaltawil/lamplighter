@@ -263,6 +263,12 @@ impl<'a> Here<'a> {
         let by = wrap(heading - self.game.you.heading);
         self.game.you.heading += by * (1.0 - (-8.0 * self.dt).exp());
     }
+    /// The view turns towards `heading`, at `rate`, and they may still turn it.
+    pub fn look_to(&mut self, heading: f64, rate: f64) {
+        let by = wrap(heading - self.game.view[0]);
+        let v = self.game.view[0] + by * (1.0 - (-rate * self.dt).exp());
+        self.game.view[0] = wrap(v);
+    }
     pub fn dress(&mut self) -> &mut Dress {
         &mut self.game.dress
     }

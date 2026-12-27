@@ -75,6 +75,33 @@ pub const BASE: &[(Stat, f64)] = &[
     (Stat::Haggle, 0.0),
 ];
 
+/// What the shops call a number, beside a bar of it.
+pub fn measure(stat: Stat) -> Option<&'static str> {
+    Some(match stat {
+        // (Said by the running.)
+        Stat::Walk | Stat::Glide | Stat::Kite => return None,
+        Stat::Run => "Pace on foot",
+        Stat::Jump => "Jump",
+        Stat::Climb => "Pace uphill",
+        Stat::Gusts => "Gusts held",
+        Stat::GustEvery => "Gusts come back",
+        Stat::Lift => "Climb of a gust",
+        Stat::Sink => "Stays aloft",
+        Stat::Road => "Gallop on roads",
+        Stat::Rough => "Gallop over grass",
+        Stat::Wind => "Horse's breath",
+        Stat::Leap => "Horse's leap",
+        Stat::Sail => "Pace on water",
+        Stat::Light => "Light it holds",
+        Stat::Shine => "How far it shines",
+        Stat::Ember => "Keeps a flame",
+        Stat::Reach => "Gathers from",
+        Stat::Sense => "Feels hidden things from",
+        Stat::Luck => "Two for one",
+        Stat::Haggle => "Off a trader's price",
+    })
+}
+
 /// One step of a work: what it takes, and what it adds to the numbers (all
 /// steps owned are added up).
 #[derive(Clone, Copy, Debug)]
@@ -125,14 +152,14 @@ pub const WORKS: &[Work] = &[
                 60,
                 &[("straw", 4)],
                 1,
-                &[(Stat::Walk, 0.4), (Stat::Run, 0.8)],
+                &[(Stat::Walk, 0.8), (Stat::Run, 1.2)],
                 "Quicker on foot",
             ),
             step(
                 220,
                 &[("reed", 6), ("acorn", 3)],
                 3,
-                &[(Stat::Climb, 0.4), (Stat::Run, 0.6)],
+                &[(Stat::Climb, 0.5), (Stat::Run, 0.6)],
                 "Hills slow you less",
             ),
             step(
@@ -153,14 +180,14 @@ pub const WORKS: &[Work] = &[
                 90,
                 &[("straw", 5), ("feather", 1)],
                 1,
-                &[(Stat::Sink, -0.35), (Stat::Lift, 1.0)],
-                "A wider sail: stays up longer",
+                &[(Stat::Sink, -0.35), (Stat::Lift, 1.5)],
+                "A wider sail: stays up longer, and climbs more on a gust",
             ),
             step(
                 320,
                 &[("blossom", 4), ("feather", 2)],
                 4,
-                &[(Stat::Gusts, 1.0), (Stat::Lift, 1.5)],
+                &[(Stat::Gusts, 1.0), (Stat::Lift, 1.25)],
                 "Swallow-tailed: holds a fourth gust, and climbs harder on each",
             ),
             step(
@@ -171,7 +198,7 @@ pub const WORKS: &[Work] = &[
                     (Stat::Sink, -0.2),
                     (Stat::Gusts, 1.0),
                     (Stat::GustEvery, -1.2),
-                    (Stat::Lift, 1.5),
+                    (Stat::Lift, 1.25),
                 ],
                 "Lights at the tips, a fifth gust, and they come back sooner",
             ),
@@ -186,7 +213,7 @@ pub const WORKS: &[Work] = &[
                 80,
                 &[("acorn", 3)],
                 1,
-                &[(Stat::Rough, 1.5), (Stat::Wind, 4.0)],
+                &[(Stat::Rough, 2.5), (Stat::Wind, 6.0)],
                 "Surer over grass, and longer in the wind",
             ),
             step(
@@ -247,8 +274,8 @@ pub const WORKS: &[Work] = &[
                 100,
                 &[("straw", 4), ("acorn", 2)],
                 2,
-                &[(Stat::Light, 30.0), (Stat::Ember, 15.0)],
-                "Bound in brass: holds more light",
+                &[(Stat::Light, 30.0), (Stat::Shine, 0.2), (Stat::Ember, 15.0)],
+                "Bound in brass: brighter, and holds more light",
             ),
             step(
                 380,
@@ -275,7 +302,7 @@ pub const WORKS: &[Work] = &[
                 70,
                 &[("straw", 6)],
                 1,
-                &[(Stat::Reach, 1.0)],
+                &[(Stat::Reach, 1.6)],
                 "Gathers from further off",
             ),
             step(
