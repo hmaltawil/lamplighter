@@ -329,18 +329,66 @@ fn regatta(land: &Land, raft: Place) -> Option<Course> {
     })
 }
 
+/// How much of the ground about (x, z), `r` round, is built on: in a village,
+/// or in the yard of a house by the road. None at all is 0.
+fn built(land: &Land, x: f64, z: f64, r: f64) -> f64 {
+    let at = [(0.0, 0.0), (r, 0.0), (-r, 0.0), (0.0, r), (0.0, -r)];
+    let yards = at
+        .iter()
+        .filter(|a| land.geo.sample(x + a.0, z + a.1).forest < -0.01)
+        .count();
+    yards as f64 / 5.0 + ((r - land.geo.ways.outside(x, z)) / r).clamp(0.0, 1.0)
+}
+
+/// Open ground to set off from, near `foot` and on the side towards `hill`.
+fn clear_of_houses(land: &Land, foot: Place, hill: Place) -> Place {
+    let mut best = (f64::MAX, foot);
+    for r in (16..=120).step_by(8) {
+        let r = r as f64;
+        for k in 0..24 {
+            let a = k as f64 / 24.0 * TAU;
+            let q = land.on(foot[0] + r * a.sin(), foot[2] + r * a.cos());
+            if !land.dry(q[0], q[2]) {
+                continue;
+            }
+            // (Nor straight into a village from there.)
+            let (s, c) = heading(q, hill).sin_cos();
+            let ahead: f64 = (1..=6)
+                .map(|i| {
+                    built(
+                        land,
+                        q[0] + 11.0 * i as f64 * s,
+                        q[2] + 11.0 * i as f64 * c,
+                        6.0,
+                    )
+                })
+                .sum();
+            let bad = 400.0 * built(land, q[0], q[2], 9.0)
+                + 60.0 * ahead
+                + 30.0 * land.steep(q[0], q[2], 5.0)
+                + 1.5 * r
+                + far(q, hill);
+            if bad < best.0 {
+                best = (bad, q);
+            }
+        }
+    }
+    best.1
+}
+
 /// Up to the hilltop on foot, by the way that is easiest gone.
 fn climb(land: &Land, foot: Place, hill: Place) -> Option<Course> {
+    let foot = clear_of_houses(land, foot, hill);
     let whole = far(foot, hill);
     let a = heading(foot, hill);
     let (s, c) = a.sin_cos();
-    // Room for the post beside the beacon, and an end short of the top one.
-    let (near, end) = (16.0, whole - 11.0);
-    let rows = ((end - near) / 34.0).round().clamp(4.0, 16.0) as usize;
-    const WIDE: i32 = 6;
+    // An end short of the beacon at the top.
+    let end = whole - 11.0;
+    let rows = (end / 34.0).round().clamp(4.0, 16.0) as usize;
+    const WIDE: i32 = 8;
     let at = |row: usize, j: i32| -> Place {
         let u = row as f64 / rows as f64;
-        let along = near + (end - near) * u;
+        let along = end * u;
         let off = j as f64 * 11.0 * (u * PI).sin();
         land.on(foot[0] + along * s + off * c, foot[2] + along * c - off * s)
     };
@@ -358,6 +406,8 @@ fn climb(land: &Land, foot: Place, hill: Place) -> Option<Course> {
             if !land.dry(x, z) {
                 wet += 60.0;
             }
+            // (Round the houses, not into them.)
+            wet += 60.0 * built(land, x, z, 6.0);
         }
         d * (1.0 + 2.5 * most * most) + wet
     };
@@ -388,7 +438,7 @@ fn climb(land: &Land, foot: Place, hill: Place) -> Option<Course> {
     let start = at(0, 0);
     let gates = gates(start, &places, 2.6);
     // Uphill is slower: see `Game::walk`.
-    let mut par = 4.0;
+    let mut par = 6.0;
     let mut last = start;
     for g in &gates {
         let d = far(last, g.at).max(1.0);

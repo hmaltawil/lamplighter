@@ -1403,12 +1403,36 @@ pub fn post(m: &mut Mesh, p: V3, heading: f32, medal: u8, afloat: bool, t: f32) 
     m.mat = MAT_MATT;
 }
 
+/// Lights that go round a trial's post while the day's round is there to be
+/// gone.
+pub fn today(m: &mut Mesh, p: V3, t: f32) {
+    m.mat = MAT_LAMP;
+    for k in 0..6 {
+        let a = t * 0.9 + k as f32 / 6.0 * TAU;
+        let q = [
+            0.85 * a.cos(),
+            3.45 + 0.22 * (a * 2.0).sin(),
+            0.85 * a.sin(),
+        ];
+        speck(m, add(p, q), 0.075, WISP);
+        let b = a - 0.35;
+        let tail = [
+            0.85 * b.cos(),
+            3.45 + 0.22 * (b * 2.0).sin(),
+            0.85 * b.sin(),
+        ];
+        m.tube(add(p, tail), add(p, q), 0.004, 0.03, 4, scale(EMBER, 0.8));
+    }
+    m.mat = MAT_MATT;
+}
+
 /// Bronze, silver and gold (1 to 3), as light.
 pub fn medal_colour(medal: u8) -> V3 {
     match medal {
         1 => [0.62, 0.24, 0.07],
         2 => [0.55, 0.62, 0.70],
         3 => [1.0, 0.62, 0.12],
+        4 => [1.0, 0.36, 0.10],
         _ => COLD,
     }
 }

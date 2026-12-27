@@ -3,7 +3,7 @@
 // the great one's hold on the land. The rules are in src/parts/dares.
 Parts.add("dares", game => {
   const { el, say, banner, tip } = game;
-  const MEDALS = ["", "Bronze", "Silver", "Gold"], METAL = ["", "bronze", "silver", "gold"];
+  const MEDALS = ["", "Bronze", "Silver", "Gold", "The flame"], METAL = ["", "bronze", "silver", "gold", "flame"];
   const BY = { glider: "By glider", horse: "On horseback", boat: "By boat", foot: "On foot" };
   const time = t => { const d = Math.round(t * 10); return `${Math.floor(d / 600)}:${String(Math.floor(d / 10) % 60).padStart(2, "0")}.${d % 10}`; };
   const away = m => m < 950 ? `${Math.round(m / 10) * 10} m away` : `${(m / 1000).toFixed(1)} km away`;
@@ -41,7 +41,17 @@ Parts.add("dares", game => {
     rime: "The cold comes with this one. Inside its ring of frost your light runs low, so stand outside and throw from there. Mind the ice it sends.",
   };
 
+  // Which day it is here, for the round that changes with it.
+  let day = 0, asked = 0;
+  function tomorrow() {
+    if (performance.now() < asked) return;
+    asked = performance.now() + 20000;
+    const now = Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5);
+    if (now !== day) game.ask("dares", { day: day = now });
+  }
+
   function tell(mine, told) {
+    tomorrow();
     const { great: g, run: r, near, own, beam } = mine || NONE;
     const danger = !!(near || g);
     const full = Math.max(0, Math.min(1, told.light / told.holds));
@@ -63,8 +73,12 @@ Parts.add("dares", game => {
     put("clock", time(t), v => { clock.textContent = v; });
     put("gates", `${r.gate} of ${r.gates}` + (r.missed ? `, ${r.missed} missed` : ""), v => { gates.textContent = v; });
     // The best medal still to be had.
-    const m = t <= r.times[2] ? 3 : t <= r.times[1] ? 2 : t <= r.times[0] ? 1 : 0;
-    put("aim", m, v => { aim.className = v ? "dares-" + METAL[v] : ""; aim.textContent = v ? `${MEDALS[v]} until ${time(r.times[v - 1])}` : "Finish it anyway"; });
+    // (The flame is only spoken of once gold is had.)
+    let m = r.round ? 1 : r.best > 2 ? 4 : 3;
+    while (m && t > r.times[m - 1]) m--;
+    put("aim", `${m}${r.round}`, () => { aim.className = m ? "dares-" + METAL[m] : ""; aim.textContent = !m ? "Finish it anyway" : r.round ? `Paid until ${time(r.times[0])}` : `${MEDALS[m]} until ${time(r.times[m - 1])}`; });
+    if (r.ahead) put("ahead", r.gate < r.gates, v => { if (v) say("Pim is through the last gate.", 2200); });
+    else shown.ahead = undefined;
     put("count", r.ready > 0 ? Math.ceil(r.ready) : r.clock < 0.8 ? "Go" : "", v => { count.textContent = v; count.classList.remove("dares-beat"); void count.offsetWidth; count.classList.add("dares-beat"); });
   }
 
@@ -101,13 +115,19 @@ Parts.add("dares", game => {
     beaten() { banner("It lets you be", "Your light was nearly gone. Fill it at a beacon, and call again when you like.", 6500); },
     ended() { say("It gives back all the light it took.", 4500); },
     won() { setTimeout(() => banner("Morning", `${great.firstChild.textContent} has gone to rest.`, 7000), 900); },
-    begun() { tip("dares-begun", "Go through the gates in order. One gone by costs three seconds; the middle of one carries you on."); },
+    begun() {
+      tip("dares-begun", "Go through the gates in order. One gone by costs three seconds; the middle of one carries you on.");
+      setTimeout(() => tip("dares-pim", "The one in red is Pim Ferrow, who carries the night post, and goes at the pace of the next medal. Stay in front and it is yours."), 9000);
+    },
+    round(how) { say(`Today's round: ${how}.`, 4200); },
+    spoilt() { say("Missed one, and that is the end of today's round. You may try it again.", 4200); },
     over() { say("The trial is left for another time.", 3000); },
     missed() { say("Missed one: three seconds more.", 1800); },
     gate(n, of, clean) { if (+clean > 2) say(`${clean} clean in a row`, 1200); },
-    done(k, medal, took, best) {
+    done(k, medal, took, best, missed, round) {
       const m = +medal;
-      banner(m ? MEDALS[m] : "Finished", `${time(+took)}${+best ? ", your best yet" : ""}.${m === 3 ? "" : m ? " There is better to be had." : " A little quicker for bronze."}`, 6000);
+      if (+round) return banner(m ? "Today's round" : "Finished", `${time(+took)}. ${m ? "Done, and there is another tomorrow." : "A little quicker, and it pays."}`, 6000);
+      banner(m ? MEDALS[m] : "Finished", `${time(+took)}${+best ? ", your best yet" : ""}.${m === 4 ? "" : m === 3 ? " There is one finer: the flame." : m ? " There is better to be had." : " A little quicker for bronze."}`, 6000);
     },
   };
   function happened(what, rest) {
@@ -119,6 +139,12 @@ Parts.add("dares", game => {
   }
 
   // --- the leaf ---
+  function round({ round: r, trials }) {
+    if (!r) return "";
+    const p = el("p", null, "dares-round"), t = trials[r.k];
+    p.append(el("b", "Today's round "), r.done ? `is gone: ${t.name}, ${r.how}. There is another tomorrow.` : `${t.name}, ${r.how}, in bronze time or better. ${r.pays} glims and a paper flare. Press ${game.touching() ? "the tool button" : "[Q]"} at its post.`);
+    return p;
+  }
   function draw(node) {
     const { said } = game.ask("dares", { trials: 1 });
     const land = game.lands[game.land()].name;
@@ -127,14 +153,14 @@ Parts.add("dares", game => {
       const li = el("li"), m = el("i", null, "dares-medal" + (t.medal ? ` dares-${METAL[t.medal]}` : ""));
       m.setAttribute("aria-hidden", "true");
       const text = el("div"), aims = el("ul");
-      t.times.forEach((s, i) => { const a = el("li", `${MEDALS[i + 1]} ${time(s)}`, t.medal > i ? "dares-had" : ""); if (t.medal > i) a.append(el("span", ", had", "dares-quiet")); aims.append(a); });
+      t.times.slice(0, t.medal > 2 ? 4 : 3).forEach((s, i) => { const a = el("li", `${MEDALS[i + 1]} ${time(s)}`, t.medal > i ? "dares-had" : ""); if (t.medal > i) a.append(el("span", ", had", "dares-quiet")); aims.append(a); });
       text.append(el("b", t.name), el("p", `${BY[t.by]}, ${away(t.away)}.`), el("p", t.best ? `Best ${time(t.best)}${t.medal ? ", " + MEDALS[t.medal].toLowerCase() : ", no medal yet"}.` : "Not yet run."), aims);
       li.append(m, text); list.append(li);
     }
     const g = said.great, known = g.met || g.lit === 6;
     node.replaceChildren(
       el("h2", `Trials of ${land}`),
-      el("p", "Each starts at a signpost with a lantern on it. Your best run goes with you as a pale light."), list,
+      el("p", "Each starts at a signpost with a lantern on it. Your best run goes with you as a pale light, and Pim Ferrow at the pace of the next medal."), round(said), list,
       el("h2", known ? g.name : "Something in the dark"),
       el("p", g.met ? `${g.line} It has gone to rest, and will come out again if you call.` : known ? `${g.line} It waits on its ground, marked on the map. Bring a full lantern.` : `It will not show itself until all six beacons burn. ${g.lit} of 6 do.`),
       el("h2", "Shades"),

@@ -214,7 +214,12 @@ plays with keys, touch and gamepad and finds what lies over what.
 
 - **Trials** (`courses.rs` lays them out, `trials.rs` times them): in each
   land one by glider, one on horseback along a lane, and one by boat, or on
-  foot where there is no water. Gold is a clean run with nothing made better.
+  foot where there is no water. Gold is meant for a clean run with nothing made
+  better, the **flame** after it for a better horse, boat, glider or boots.
+  Pim Ferrow (`rival.rs`, his way through the gates in `pace.rs`) goes along at
+  the pace of the next medal. **Today's round** ([Q] at the post) is one of the
+  land's trials a day with a `Twist`: the wrong way round, through narrow
+  gates, or with none missed; it pays once a day.
 - **Shades** keep every beacon but the first dark after nightfall until the
   lantern's light lets them go, and find you on the way at dusk and by night.
   None come within 75 m of a village's middle or 55 m of a lit beacon. Those let

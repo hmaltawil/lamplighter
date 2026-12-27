@@ -6,7 +6,7 @@ use crate::gfx::roam::character::{self as body, Dress, Moves};
 use crate::gfx::roam::hair;
 use crate::gfx::roam::math::V3;
 use crate::gfx::roam::survey::Place;
-use crate::gfx::roam::{sparks, Mesh, Someone, Stood};
+use crate::gfx::roam::{sparks, Horse, Mesh, Someone, Stood};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -94,6 +94,8 @@ pub struct Set {
     you: Place,
     people: Vec<Someone>,
     stood: Vec<Stood>,
+    /// Horses besides the player's own.
+    pub horses: Vec<Horse>,
 }
 
 /// Someone to draw.
@@ -114,6 +116,7 @@ impl Set {
             you,
             people: Vec::new(),
             stood: Vec::new(),
+            horses: Vec::new(),
         }
     }
 
