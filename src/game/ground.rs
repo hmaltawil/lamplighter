@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// How deep the hooves go of a horse that gallops over water.
+pub(super) const UNDER_HOOF: f64 = 0.12;
+
 impl Game {
     pub(super) fn find_road(&self, x: f64, z: f64) -> Road {
         let pts = self.route.points();
@@ -101,7 +104,11 @@ impl Game {
     /// What there is to stand on at `p`: the ground, or something on it.
     pub(super) fn floor(&self, p: [f64; 3]) -> f64 {
         let ground = self.ground(p[0], p[2]).unwrap_or(p[1]);
-        self.solids.floor(p).map_or(ground, |s| s.max(ground))
+        let floor = self.solids.floor(p).map_or(ground, |s| s.max(ground));
+        match self.water() {
+            Some(w) if self.steed.splashes && self.riding() => floor.max(w - UNDER_HOOF),
+            _ => floor,
+        }
     }
 
     /// Move level by `by`, sliding along what is in the way: whether

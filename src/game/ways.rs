@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// How long the sail is held right back before it hangs, if it can (s).
+const HANGS: f64 = 1.4;
+
 impl Game {
     pub(super) fn walk(&mut self, wish: &Wish, jump: bool, ride: bool, dt: f64) {
         let stop = jump || ride;
@@ -100,6 +103,7 @@ impl Game {
     pub(super) fn open_glider(&mut self) {
         let y = &mut self.you;
         y.way = Way::Glide;
+        y.reined = 0.0;
         y.speed = y.v[0].hypot(y.v[2]).max(10.0);
         y.lift = 0.0;
         let above = {
@@ -166,8 +170,21 @@ impl Game {
         // Forward dives for speed, back holds it up and slow.
         let (dive, flare) = (gy.max(0.0), (-gy).max(0.0));
         let to = self.stats.get(Stat::Glide) + 11.0 * dive - 5.0 * flare;
+        // The best sail, held back for a while, hangs on the wind all but
+        // still. (Not at once, for that is how anyone takes a bend.)
+        self.you.reined = if !self.hurried && flare > 0.8 {
+            self.you.reined + dt
+        } else {
+            0.0
+        };
+        let hang = if self.you.reined > HANGS {
+            self.stats.get(Stat::Hang)
+        } else {
+            0.0
+        };
+        let to = to * (1.0 - hang) + 1.5 * hang;
         let y = &mut self.you;
-        y.speed = ease(y.speed, to, 0.8, dt);
+        y.speed = ease(y.speed, to, 0.8 + 0.7 * hang, dt);
         // Speed won in a dive is given back as height when it is held up.
         let spare = (y.speed - self.stats.get(Stat::Glide)).max(0.0);
         let swoop = flare * spare * 1.1;
@@ -246,7 +263,7 @@ impl Game {
             y.crouch = 0.7;
             y.v[1] = 0.0;
             self.say("sound:land");
-        } else if jump || (hit && self.you.speed < 6.0) {
+        } else if jump || (hit && self.you.speed < 6.0 && hang == 0.0) {
             let y = &mut self.you;
             y.way = Way::Foot;
             y.aloft = 0.0;
@@ -315,6 +332,7 @@ impl Game {
             // The kite's rig: straight up, and flying.
             let y = &mut self.you;
             y.way = Way::Glide;
+            y.reined = 0.0;
             y.speed = y.speed.max(12.0);
             y.lift = 0.0;
             y.v[1] = 17.0;

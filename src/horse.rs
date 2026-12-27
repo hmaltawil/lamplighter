@@ -133,6 +133,8 @@ pub struct Steed {
     /// run itself out and must get some back first.
     pub wind: f64,
     pub blown: bool,
+    /// Galloping over water, on top of it.
+    pub splashes: bool,
     /// Whistled for, and for how long it has made no way.
     pub called: bool,
     pub stuck: f64,

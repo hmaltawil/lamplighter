@@ -19,6 +19,8 @@ const ASTRIDE: f64 = 2.45;
 /// Water it stands in, and water too deep for it.
 const WADES: f64 = 0.3;
 const DEEP: f64 = 0.8;
+/// How fast it must go to stay on top of water, if it can at all (m/s).
+const SPLASHES: f64 = 8.0;
 /// Left farther behind than this, it comes to a whistle from close by.
 const CALL: f64 = 60.0;
 /// The share of its breath it wants back before it gallops again.
@@ -182,6 +184,8 @@ impl Game {
         };
         let deep = self.water().map_or(-9.0, |w| w - p[1]);
 
+        let on_water = self.steed.splashes && deep > 0.0 && self.you.grounded;
+
         // Its breath: spent at the gallop, back at anything slower.
         let gallop = self
             .stats
@@ -190,10 +194,12 @@ impl Game {
         let canter = 0.62 * gallop;
         let gallop = gallop * faster;
         let holds = self.stats.get(Stat::Wind).max(1.0) * longer;
+        let splash = self.stats.get(Stat::Splash) > 0.0;
         let k = &mut self.steed;
         let fast = wish.fast && !k.blown && gy > 0.05;
-        if fast && self.you.speed > canter + 0.3 {
-            k.wind -= dt / holds;
+        if fast && (on_water || self.you.speed > canter + 0.3) {
+            // (Twice as fast over water.)
+            k.wind -= dt / holds * if on_water { 2.0 } else { 1.0 };
             if k.wind <= 0.0 {
                 k.wind = 0.0;
                 k.blown = true;
@@ -204,6 +210,8 @@ impl Game {
             k.wind = (k.wind + dt / rest).min(1.0);
             k.blown &= k.wind < RESTED;
         }
+        // Shod for it, it goes over water at a gallop, and in when it slows.
+        k.splashes = splash && fast && !k.blown && self.you.speed > SPLASHES;
         k.rearing = (k.rearing - dt).max(0.0);
         let rears = k.rearing > 0.0;
         let afraid = k.fright > 0.0 && !rears;
@@ -344,17 +352,23 @@ impl Game {
         if off && self.you.grounded && deep < 0.6 {
             self.get_off();
         } else if self.water().is_some_and(|w| w - self.you.at[1] > DEEP) {
-            // Too deep for it: it turns back for the shore.
+            // Too deep for it: it turns back for the shore, and from far
+            // out it is there already.
             self.steed.left = 0.0;
+            if far(self.steed.at, self.steed.dry) > 25.0 {
+                self.steed.at = self.steed.dry;
+                self.steed.speed = 0.0;
+            }
             self.board();
         }
     }
 
     /// The horse is wherever its rider is.
     fn lead(&mut self) {
-        let shallow = self
-            .water()
-            .is_none_or(|w| w - self.you.at[1] < 0.2 && self.you.grounded);
+        let shallow = !self.steed.splashes
+            && self
+                .water()
+                .is_none_or(|w| w - self.you.at[1] < 0.2 && self.you.grounded);
         let (y, k) = (&self.you, &mut self.steed);
         k.at = y.at;
         k.heading = y.heading;
@@ -715,6 +729,7 @@ impl Game {
     /// The horse without a rider: it comes when called, leaves deep water,
     /// and otherwise eats.
     pub(super) fn alone(&mut self, dt: f64) {
+        self.steed.splashes = false;
         let you = self.you.at;
         let away = far(you, self.steed.at);
         if away > 300.0 {
