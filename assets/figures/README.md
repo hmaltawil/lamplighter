@@ -8,8 +8,11 @@ What `src/gfx/figure.rs` reads and draws. Made by the scripts in
 - `rider.*` by `tools/figures/lamplighter.py`: MakeHuman's body, face, hands
   and skin (see below) in clothes of our own. The travellers on the roads
   and everyone in the villages are the same figure in other colours.
+- `faces.bin` by `tools/figures/faces.py`: how far the rider's points move
+  to make a woman, an old woman and man, a stout man and a youth of it
+  (MakeHuman's shapes, CC0 as well). `src/folk.rs` says who has which.
 
-Each is five files:
+The first two are five files each:
 
 - `.bin`: the vertices and three index lists (near, middle, far), deflated;
   the format is `export` in `tools/figures/atlas.py` and `read_mesh` in

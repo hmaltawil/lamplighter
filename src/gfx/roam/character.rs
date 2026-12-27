@@ -11,6 +11,7 @@ use super::super::mesh::{
     SHIN, SHOULDER_AT, SHOULDER_HALF, THIGH, TORSO, UPPER_ARM, VERTEX_STRIDE,
 };
 use super::bones;
+pub use super::hair::Hairdo;
 use super::horse::{self, Stance};
 use super::math::*;
 use super::wares::{self, Looks};
@@ -22,6 +23,14 @@ const ANKLE: f32 = 0.088;
 pub const SAFFRON: V3 = [0.80, 0.27, 0.035];
 const TRIM: V3 = [0.86, 0.56, 0.12];
 const STRAW: V3 = [0.56, 0.40, 0.17];
+
+/// The faces and builds there are, in the order of `tools/figures/faces.py`.
+pub const MAN: usize = 0;
+pub const WOMAN: usize = 1;
+pub const GRANDMOTHER: usize = 2;
+pub const GRANDFATHER: usize = 3;
+pub const STOUT: usize = 4;
+pub const YOUTH: usize = 5;
 
 /// The colours someone goes about in.
 #[derive(Debug, Clone, Copy)]
@@ -47,6 +56,10 @@ pub struct Dress {
     pub hair: V3,
     pub skin: V3,
     pub eyes: V3,
+    /// Whose face and build: [`MAN`] and those after it.
+    pub face: usize,
+    /// How their hair is worn.
+    pub worn: Hairdo,
     /// Points of light woven into the cape.
     pub stars: bool,
     /// What they wear and carry besides, and how far it has been bettered.
@@ -72,6 +85,8 @@ impl Default for Dress {
             hair: c([72, 46, 30]),
             skin: c([177, 140, 120]),
             eyes: c([92, 74, 50]),
+            face: MAN,
+            worn: Hairdo::Short,
             stars: false,
             fit: Looks::default(),
         };

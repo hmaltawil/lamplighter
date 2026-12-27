@@ -177,10 +177,7 @@ pub struct Dress {
     /// How far down the coat comes: 0 the hips, 1 the ankles.
     pub long: f32,
     pub apron: Option<[f32; 3]>,
-    pub beard: Option<[f32; 3]>,
     pub shawl: Option<[f32; 3]>,
-    /// Hair worn long, and whether it is put up.
-    pub hair: Option<([f32; 3], bool)>,
 }
 
 pub struct Person {
@@ -207,9 +204,7 @@ const PLAIN: Dress = Dress {
     sleeves: [92, 78, 62],
     long: 0.6,
     apron: None,
-    beard: None,
     shawl: None,
-    hair: None,
 };
 
 /// The post's own colours, the same in every land.
@@ -222,8 +217,6 @@ const POST: Dress = Dress {
     long: 0.42,
     ..PLAIN
 };
-
-const WHITE: [f32; 3] = [0.62, 0.60, 0.56];
 
 pub const PEOPLE: [Person; 19] = [
     // --- The Vale ---
@@ -242,7 +235,6 @@ pub const PEOPLE: [Person; 19] = [
             sleeves: [176, 158, 128],
             long: 0.92,
             apron: Some([0.40, 0.36, 0.28]),
-            hair: Some(([0.30, 0.14, 0.05], true)),
             ..PLAIN
         },
         dark: &[
@@ -268,7 +260,6 @@ pub const PEOPLE: [Person; 19] = [
             trim: [0.36, 0.32, 0.18],
             sleeves: [104, 100, 72],
             long: 0.5,
-            beard: Some([0.24, 0.13, 0.05]),
             tall: 1.05,
             ..PLAIN
         },
@@ -301,7 +292,6 @@ pub const PEOPLE: [Person; 19] = [
             trim: [0.40, 0.36, 0.28],
             sleeves: [58, 84, 92],
             long: 0.45,
-            beard: Some(WHITE),
             ..PLAIN
         },
         dark: &["A lake this still, in a dark this thick. I have rowed into the shore twice today. The same shore."],
@@ -323,7 +313,6 @@ pub const PEOPLE: [Person; 19] = [
             long: 0.85,
             shawl: Some([0.48, 0.34, 0.12]),
             tall: 0.97,
-            hair: Some(([0.05, 0.03, 0.025], true)),
             ..PLAIN
         },
         dark: &["I have nine paintings of the night now. They are all the same painting."],
@@ -357,7 +346,6 @@ pub const PEOPLE: [Person; 19] = [
             sleeves: [96, 70, 54],
             long: 0.55,
             apron: Some([0.11, 0.06, 0.035]),
-            beard: Some([0.30, 0.10, 0.03]),
             ..PLAIN
         },
         dark: &["Keep your voice down. The mountain is trying to remember where it put the snow."],
@@ -390,7 +378,7 @@ pub const PEOPLE: [Person; 19] = [
         land: 2,
         stands: Stand(0, 1),
         post: true,
-        dress: Dress { shawl: Some([0.42, 0.12, 0.06]), hair: Some(([0.34, 0.22, 0.08], false)), ..POST },
+        dress: Dress { shawl: Some([0.42, 0.12, 0.06]), ..POST },
         dark: &["Up here a letter takes three days, or one good slip."],
         lit: &["Clear to the ridge. I could throw the post from here. I have been asked not to."],
     },
@@ -409,7 +397,6 @@ pub const PEOPLE: [Person; 19] = [
             trim: [0.62, 0.58, 0.48],
             sleeves: [52, 62, 84],
             long: 0.62,
-            hair: Some((WHITE, false)),
             ..PLAIN
         },
         dark: &["Forty years I told ships where not to be. Now I couldn't tell you myself."],
@@ -430,7 +417,6 @@ pub const PEOPLE: [Person; 19] = [
             sleeves: [206, 196, 178],
             long: 0.35,
             apron: Some([0.10, 0.28, 0.42]),
-            beard: Some([0.03, 0.025, 0.02]),
             tall: 0.98,
             ..PLAIN
         },
@@ -444,7 +430,7 @@ pub const PEOPLE: [Person; 19] = [
         land: 3,
         stands: Stand(0, 1),
         post: true,
-        dress: Dress { tall: 0.96, hat: Hat::Scarf, hair: Some(([0.02, 0.014, 0.012], false)), ..POST },
+        dress: Dress { tall: 0.96, hat: Hat::Scarf, ..POST },
         dark: &["Messages in bottles count as post. I looked it up. Then I wished I hadn't."],
         lit: &["Tide's in, post's out."],
     },
@@ -465,7 +451,6 @@ pub const PEOPLE: [Person; 19] = [
             sleeves: [166, 104, 116],
             long: 1.0,
             shawl: Some([0.56, 0.46, 0.38]),
-            hair: Some(([0.012, 0.010, 0.012], true)),
             ..PLAIN
         },
         dark: &["The blossom falls whether it is seen or not. Still, it is nicer to be seen."],
@@ -486,7 +471,6 @@ pub const PEOPLE: [Person; 19] = [
             trim: [0.36, 0.34, 0.28],
             sleeves: [112, 112, 108],
             long: 0.9,
-            beard: Some(WHITE),
             ..PLAIN
         },
         dark: &["I sweep the path. The tree covers the path. We have an understanding."],
@@ -499,7 +483,7 @@ pub const PEOPLE: [Person; 19] = [
         land: 4,
         stands: Stand(0, 1),
         post: true,
-        dress: Dress { tall: 0.94, hat: Hat::Cone, hat_colour: [0.03, 0.08, 0.14], hair: Some(([0.012, 0.010, 0.012], false)), ..POST },
+        dress: Dress { tall: 0.94, hat: Hat::Cone, hat_colour: [0.03, 0.08, 0.14], ..POST },
         dark: &["Each envelope is folded from one sheet. Opening it is considered a little rude."],
         lit: &["The whole lake is writing thank-you letters. Please stop being thanked."],
     },
@@ -519,7 +503,6 @@ pub const PEOPLE: [Person; 19] = [
             sleeves: [120, 116, 108],
             long: 1.0,
             shawl: Some([0.40, 0.38, 0.34]),
-            hair: Some((WHITE, true)),
             ..PLAIN
         },
         dark: &["I ring for morning every day, at what I think is morning. It has not come yet. It may be waiting to be asked nicely."],
@@ -536,7 +519,6 @@ pub const PEOPLE: [Person; 19] = [
             tall: 0.86,
             hat: Hat::Bobble,
             hat_colour: [0.02, 0.055, 0.10],
-            beard: Some([0.52, 0.50, 0.46]),
             ..POST
         },
         dark: &["It has been the same night for a year. The post is still only one day late, if you count it that way. I do."],
@@ -558,7 +540,6 @@ pub const PEOPLE: [Person; 19] = [
             sleeves: [110, 92, 70],
             long: 0.55,
             shawl: Some([0.46, 0.40, 0.30]),
-            beard: Some([0.09, 0.05, 0.025]),
             ..PLAIN
         },
         dark: &["A reindeer can see in the dark. It is just that it will not say what."],
@@ -579,7 +560,6 @@ pub const PEOPLE: [Person; 19] = [
             sleeves: [40, 74, 78],
             long: 0.95,
             shawl: Some([0.70, 0.24, 0.035]),
-            hair: Some((WHITE, false)),
             ..PLAIN
         },
         dark: &["Not yet. My hands are full."],

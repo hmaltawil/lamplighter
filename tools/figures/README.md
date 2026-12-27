@@ -8,6 +8,7 @@ this to build.
 python3 -m venv /opt/figures && /opt/figures/bin/pip install -r tools/figures/requirements.txt
 /opt/figures/bin/python tools/figures/horse.py       [--fast] [OUT_DIR]
 /opt/figures/bin/python tools/figures/lamplighter.py [--fast] [OUT_DIR]
+/opt/figures/bin/python tools/figures/faces.py
 /opt/figures/bin/python tools/figures/preview.py DIR OUT-%.png --view three,side --size 1100x740
 ```
 
@@ -31,6 +32,9 @@ poses and colours.
 - `lamplighter.py`: the lamplighter's clothes, head and hair. The skirt of
   the tunic, the belt, the cape and the hat move, so the game makes those
   (`src/gfx/roam/character.rs`).
+- `faces.py`: the other people the same figure can be: a woman, an old
+  woman and man, a stout man and a youth. How far each of its points moves
+  for each, from MakeHuman's own shapes; run it again after `lamplighter.py`.
 
 The colours of clothes and coats are not in the textures: a mask says how
 much of each of four slots shows at a point. `Dress::slots`

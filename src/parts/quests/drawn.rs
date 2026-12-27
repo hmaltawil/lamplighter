@@ -3,6 +3,7 @@
 
 use super::story::{person, Hat, Task, Who};
 use super::{wrap, Quests};
+use crate::folk;
 use crate::game::Here;
 use crate::gfx::roam::character::{joints, Moves};
 use crate::gfx::roam::math::{add, cross, norm, scale};
@@ -77,7 +78,16 @@ impl Quests {
             let hr = norm(cross(hf, hu));
             j.head_axes = [hf, cross(hr, hf), hr];
             let mut worn = Mesh::default();
-            people::dress(&mut worn, &j, &p.dress, held(f.who), own, away > 28.0);
+            let looks = folk::someone(p.name);
+            people::dress(
+                &mut worn,
+                &j,
+                &p.dress,
+                &looks,
+                held(f.who),
+                own,
+                away > 28.0,
+            );
             set.model(&worn, f.at, 0.0, 1.0);
             if let (Some(main), false) = (self.news(here, f.who), speaks) {
                 let hat = match p.dress.hat {
@@ -88,7 +98,7 @@ impl Quests {
                 let (at, t) = (set.rel(up(f.at, over)), set.t);
                 people::beckon(&mut set.mesh, at, main, t);
             }
-            set.someone(people::figure(f.at, j, &p.dress));
+            set.someone(people::figure(f.at, j, &p.dress, &looks));
         }
     }
 
