@@ -160,8 +160,15 @@ impl Game {
         // Forward dives for speed, back holds it up and slow.
         let (dive, flare) = (gy.max(0.0), (-gy).max(0.0));
         let to = self.stats.get(Stat::Glide) + 11.0 * dive - 5.0 * flare;
+        // The best sail hangs on the wind instead, all but still.
+        let hang = if flare > 0.5 {
+            self.stats.get(Stat::Hang)
+        } else {
+            0.0
+        };
+        let to = to * (1.0 - hang) + 1.5 * hang;
         let y = &mut self.you;
-        y.speed = ease(y.speed, to, 0.8, dt);
+        y.speed = ease(y.speed, to, 0.8 + 0.7 * hang, dt);
         // Speed won in a dive is given back as height when it is held up.
         let spare = (y.speed - self.stats.get(Stat::Glide)).max(0.0);
         let swoop = flare * spare * 1.1;
@@ -240,7 +247,7 @@ impl Game {
             y.crouch = 0.7;
             y.v[1] = 0.0;
             self.say("sound:land");
-        } else if jump || (hit && self.you.speed < 6.0) {
+        } else if jump || (hit && self.you.speed < 6.0 && hang == 0.0) {
             let y = &mut self.you;
             y.way = Way::Foot;
             y.aloft = 0.0;

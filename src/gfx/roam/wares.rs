@@ -1387,6 +1387,40 @@ pub fn foam(m: &mut Mesh, a: V3, b: V3, wide: f32, bright: f32) {
     }
 }
 
+/// What a horse throws up that gallops over water at `speed`: drops about
+/// its hooves, and foam left behind it. `at` takes metres back from it, out
+/// to its right and up.
+pub fn spray(m: &mut Mesh, at: impl Fn(f64, f64, f64) -> V3, speed: f64, t: f64) {
+    m.mat = MAT_MATT;
+    let odd = |n: i32, k: f64| ((f64::from(n) * k).sin() * 43.7).rem_euclid(1.0);
+    for n in 0..110 {
+        let age = (t * 0.95 + odd(n, 1.7)).fract();
+        let side = if n % 2 == 0 { 1.0 } else { -1.0 };
+        let back = speed * age - 0.9;
+        let out = side * (0.12 + (0.25 + 0.95 * odd(n, 2.9)) * (0.3 + 1.6 * age));
+        let long = 0.3 + 0.6 * odd(n, 4.3);
+        let left = (1.0 - age) * (age * 12.0).min(1.0);
+        let turn = side * (0.12 + 0.2 * odd(n, 5.1));
+        let (a, b) = (at(back, out, 0.0), at(back + long, out + turn, 0.0));
+        let wide = (0.03 + 0.07 * odd(n, 3.7)) * left;
+        foam(m, a, b, wide as f32, 0.35 + 0.45 * left as f32);
+    }
+    let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    for n in 0..36 {
+        let age = (t * 2.3 + odd(n, 2.3)).fract();
+        // Up and down again, from the fore hooves and the hind ones.
+        let from = if n % 3 == 0 { -0.8 } else { 0.55 };
+        let up = (1.6 + 1.7 * odd(n, 3.1)) * age - 3.2 * age * age;
+        if up <= 0.0 {
+            continue;
+        }
+        let out = (odd(n, 4.7) - 0.5) * (0.4 + 2.2 * age);
+        let p = at(from + (0.6 + 1.4 * odd(n, 5.9)) * age, out, up);
+        let r = 0.012 + 0.016 * odd(n, 6.1) as f32;
+        m.ellipsoid_in(p, axes, [r, 1.5 * r, r], 3, 4, [0.42, 0.55, 0.62]);
+    }
+}
+
 /// A paper lantern hung from `p`.
 fn hung(m: &mut Mesh, p: V3, r: f32, glow: V3, near: bool) {
     let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];

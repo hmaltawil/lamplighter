@@ -22,6 +22,8 @@ pub enum Stat {
     /// The glider's speed level, and how fast it sinks (m/s).
     Glide,
     Sink,
+    /// Whether it hangs all but still when held back (1 if so).
+    Hang,
     /// The horse's gallop on the road and off it (m/s), and how many
     /// seconds of galloping it has in it.
     Road,
@@ -29,12 +31,16 @@ pub enum Stat {
     Wind,
     /// Its leap's first push upwards (m/s).
     Leap,
+    /// Whether it gallops on over water while its breath lasts (1 if so).
+    Splash,
     /// The boat's, with all sail up.
     Sail,
     /// Whether leaping from the boat opens the glider, high up (1 if so).
     Kite,
     /// How much light the lantern holds.
     Light,
+    /// How much comes back by itself in a second, up to half of that.
+    Kindle,
     /// How far the lantern shines, 1 as it comes.
     Shine,
     /// Seconds a carried flame lasts.
@@ -60,13 +66,16 @@ pub const BASE: &[(Stat, f64)] = &[
     (Stat::Lift, 9.5),
     (Stat::Glide, 14.5),
     (Stat::Sink, 1.7),
+    (Stat::Hang, 0.0),
     (Stat::Road, 19.0),
     (Stat::Rough, 12.0),
     (Stat::Wind, 14.0),
     (Stat::Leap, 6.6),
+    (Stat::Splash, 0.0),
     (Stat::Sail, 15.0),
     (Stat::Kite, 0.0),
     (Stat::Light, 100.0),
+    (Stat::Kindle, 0.0),
     (Stat::Shine, 1.0),
     (Stat::Ember, 125.0),
     (Stat::Reach, 1.5),
@@ -79,7 +88,9 @@ pub const BASE: &[(Stat, f64)] = &[
 pub fn measure(stat: Stat) -> Option<&'static str> {
     Some(match stat {
         // (Said by the running.)
-        Stat::Walk | Stat::Glide | Stat::Kite => return None,
+        Stat::Walk | Stat::Glide => return None,
+        // (There or not there: the step says it.)
+        Stat::Kite | Stat::Splash | Stat::Hang | Stat::Kindle => return None,
         Stat::Run => "Pace on foot",
         Stat::Jump => "Jump",
         Stat::Climb => "Pace uphill",
@@ -199,8 +210,9 @@ pub const WORKS: &[Work] = &[
                     (Stat::Gusts, 1.0),
                     (Stat::GustEvery, -1.2),
                     (Stat::Lift, 1.25),
+                    (Stat::Hang, 1.0),
                 ],
-                "Lights at the tips, a fifth gust, and they come back sooner",
+                "Lights at the tips and a fifth gust; and held back, it hangs still in the air",
             ),
         ],
     },
@@ -232,8 +244,13 @@ pub const WORKS: &[Work] = &[
                 800,
                 &[("resin", 10), ("seaglass", 4)],
                 7,
-                &[(Stat::Road, 2.5), (Stat::Rough, 2.0), (Stat::Leap, 1.1)],
-                "Faster still, and very nearly flies",
+                &[
+                    (Stat::Road, 2.5),
+                    (Stat::Rough, 2.0),
+                    (Stat::Leap, 1.1),
+                    (Stat::Splash, 1.0),
+                ],
+                "Faster still, and gallops over water for as long as its breath lasts",
             ),
         ],
     },
@@ -288,8 +305,13 @@ pub const WORKS: &[Work] = &[
                 950,
                 &[("amber", 2), ("stariron", 1)],
                 8,
-                &[(Stat::Light, 60.0), (Stat::Shine, 0.4), (Stat::Ember, 25.0)],
-                "Sparks that go round it, and the dark steps back",
+                &[
+                    (Stat::Light, 60.0),
+                    (Stat::Shine, 0.4),
+                    (Stat::Ember, 25.0),
+                    (Stat::Kindle, 1.2),
+                ],
+                "Sparks that go round it, and bring its light back by themselves",
             ),
         ],
     },

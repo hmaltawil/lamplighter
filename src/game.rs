@@ -1015,6 +1015,9 @@ impl Game {
         if fire.is_some_and(|b| far(p, b) < BY_FIRE) {
             self.pack.light += FILLS * dt;
         }
+        if self.pack.light < 0.5 * holds {
+            self.pack.light += self.stats.get(Stat::Kindle) * dt;
+        }
         self.pack.light = self.pack.light.min(holds);
         if self.pack.light > 0.0 {
             return;
@@ -1560,6 +1563,19 @@ impl Game {
                 -(q[2] - plan.start[2]) as f32,
             ]
         };
+        if self.steed.splashes && water.is_some_and(|w| self.steed.at[1] < w) {
+            let k = &self.steed;
+            let (s, c) = k.heading.sin_cos();
+            let at = |back: f64, out: f64, up: f64| {
+                let q = [
+                    k.at[0] - s * back + c * out,
+                    0.0,
+                    k.at[2] - c * back - s * out,
+                ];
+                rel(q, water.unwrap_or(0.0) + 0.03 + up)
+            };
+            wares::spray(&mut m, at, k.speed, self.clock);
+        }
         let goal = self.goal();
         for (k, b) in plan.beacons.iter().enumerate() {
             // (While the dark is back, none of them burns.)
