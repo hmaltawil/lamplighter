@@ -15,6 +15,7 @@ mod finds;
 mod horse;
 pub mod quests;
 mod shops;
+mod villagers;
 
 /// In the order they run, and so the order they are offered things in.
 pub fn all() -> Vec<Box<dyn Part>> {
@@ -24,6 +25,7 @@ pub fn all() -> Vec<Box<dyn Part>> {
         Box::<dares::Dares>::default(),
         Box::<finds::Finds>::default(),
         Box::<horse::Horse>::default(),
+        Box::<villagers::Villagers>::default(),
     ]
 }
 

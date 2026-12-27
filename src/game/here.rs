@@ -100,6 +100,10 @@ impl<'a> Here<'a> {
         self.away(p) < r && (self.game.you.at[1] - p[1]).abs() < LEVEL
     }
     /// Whether the flame for the fifth beacon is in their hands.
+    /// Whether a part has them held still: in talk, or looking at something.
+    pub fn held(&self) -> bool {
+        self.game.held
+    }
     pub fn carrying(&self) -> bool {
         self.game.carrying.is_some()
     }
