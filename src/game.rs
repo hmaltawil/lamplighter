@@ -26,6 +26,7 @@ use std::rc::Rc;
 mod ground;
 mod here;
 mod ride;
+mod skies;
 mod ways;
 pub use here::{Here, Show};
 
@@ -270,6 +271,7 @@ pub struct Game {
     carrying: Option<f64>,
     hour: TimeOfDay,
     turned: f64,
+    pub skies: skies::Skies,
     freed: Option<f64>,
     others: Vec<ride::Traveller>,
     steed: Steed,
@@ -384,6 +386,7 @@ impl Game {
             carrying: None,
             hour,
             turned: 1.0,
+            skies: skies::Skies::default(),
             freed: None,
             others,
             steed: Steed::new(beside, p.heading - 0.6),
@@ -435,6 +438,7 @@ impl Game {
         *self = Game {
             solids,
             detail,
+            skies: self.skies.afresh(),
             pack: std::mem::take(&mut self.pack),
             stats: self.stats.clone(),
             parts: std::mem::take(&mut self.parts),
@@ -828,7 +832,7 @@ impl Game {
             self.turned = 0.0;
         }
         self.say(format!("lit:{k}:{n}"));
-        self.say("sound:light");
+        self.say(format!("sound:beacon{n}"));
         self.give_once(&format!("lit:{}:{k}", self.land), &pack::BEACON[k], "");
         self.say("save");
         if n == plan.beacons.len() {
@@ -1307,6 +1311,15 @@ impl Game {
         horses.extend(others);
         self.pass_by(dt);
 
+        // The weather comes and goes; not in the middle of a trial, or while
+        // a flame is carried.
+        let hour = self.hour_now();
+        let fair = self.pressing.is_some() || self.carrying.is_some() || self.held;
+        let mut told = Vec::new();
+        self.skies
+            .step(self.land, hour, fair, dt, &mut |e| told.push(e));
+        self.events.extend(told);
+
         // The sky turns from one hour to the next.
         let now = self.hour_due();
         if self.turned < 1.0 {
@@ -1354,6 +1367,11 @@ impl Game {
             lantern: light,
             fire,
             sky_to: clear(now),
+            weather: (self.skies.weather, {
+                let k = self.skies.much as f32;
+                k * k * (3.0 - 2.0 * k)
+            }),
+            flash: self.skies.flash as f32,
             turned: (t * t * (3.0 - 2.0 * t)) as f32,
         };
         let scene = Scene {
@@ -1458,7 +1476,8 @@ impl Game {
             (y.at[1] - from[1]) as f32,
             -(y.at[2] - from[2]) as f32,
         ];
-        let wind = [0.7, 0.15, 0.4];
+        let blow = 1.0 + 0.3 * self.skies.blows() as f32;
+        let wind = [0.7 * blow, 0.15 * blow, 0.4 * blow];
         let mut m = Mesh {
             mat: MAT_MATT,
             ..Default::default()
@@ -1869,34 +1888,70 @@ impl Game {
         serde_json::to_string(&told).unwrap_or_default()
     }
 
-    /// What there is to hear: see `sound::Ears::hear`.
-    pub fn heard(&self) -> [f32; 5] {
+    /// What there is to hear, as `sound::Ears::hear` has it, then how high
+    /// and fast they fly and whether at a gallop, for the music; then rain
+    /// and wind.
+    pub fn heard(&self) -> [f32; 11] {
         let y = &self.you;
-        let near = self.water().map_or(0.0, |w| {
-            let ahead = (0..8)
-                .filter(|k| {
-                    let a = *k as f64 * TAU / 8.0;
-                    [18.0, 45.0].iter().any(|r| {
-                        self.ground(y.at[0] + r * a.sin(), y.at[2] + r * a.cos())
-                            .is_some_and(|g| g < w)
-                    })
-                })
-                .count();
+        // To the right of the view (1) or the left (-1).
+        let side = |a: f64| wrap(a - self.view[0]).sin();
+        let (mut wet, mut wet_side) = (0.0, 0.0);
+        if let Some(w) = self.water() {
             let up = ((y.at[1] - w) / 40.0).clamp(0.0, 1.0);
-            ahead as f64 / 8.0 * (1.0 - up)
-        });
+            for k in 0..8 {
+                let a = f64::from(k) * TAU / 8.0;
+                let ahead = |r: &f64| {
+                    let g = self.ground(y.at[0] + r * a.sin(), y.at[2] + r * a.cos());
+                    g.is_some_and(|g| g < w)
+                };
+                if [18.0, 45.0].iter().any(ahead) {
+                    wet += (1.0 - up) / 8.0;
+                    wet_side += side(a) / 3.0;
+                }
+            }
+        }
         let sea = self.world.land().is_some_and(|l| l.sea);
+        let high = y.at[1] - self.floor(y.at);
+        let plan = self.plan.as_deref();
+        let near = |d: f64, all: f64, none: f64| ((none - d) / (none - all)).clamp(0.0, 1.0);
+        let village = plan.map_or(0.0, |p| {
+            let far_off = p.villages.iter().map(|v| far(y.at, v.at));
+            near(
+                far_off.fold(f64::MAX, f64::min) + 0.5 * high.max(0.0),
+                40.0,
+                120.0,
+            )
+        });
+        let fire = self.nearest_fire();
+        let d = far(y.at, fire).hypot(fire[1] - y.at[1]);
+        let fire_side = side((fire[0] - y.at[0]).atan2(fire[2] - y.at[2])) * (d / 6.0).min(1.0);
+        let speed = y.v[0].hypot(y.v[2]).max(y.speed.abs());
+        let soar = if y.way == Way::Glide {
+            (0.35 + high / 60.0 + speed / 60.0).min(1.0)
+        } else {
+            0.0
+        };
+        let gallop = if self.riding() {
+            near(speed, 11.0, 7.0)
+        } else {
+            0.0
+        };
         [
-            y.v[0].hypot(y.v[2]).max(y.speed.abs()) as f32,
-            // (The app's bike, and its cadence.)
-            0.0,
-            0.0,
+            speed as f32,
             match self.hour_now() {
                 TimeOfDay::Day => 0.0,
                 TimeOfDay::Evening => 1.0,
                 TimeOfDay::Night => 2.0,
             },
-            near as f32 * if sea { 1.0 } else { -1.0 },
+            wet as f32 * if sea { 1.0 } else { -1.0 },
+            wet_side.clamp(-1.0, 1.0) as f32,
+            village as f32,
+            near(d, 3.0, 42.0).powi(2) as f32,
+            fire_side as f32,
+            soar as f32,
+            gallop as f32,
+            self.skies.rain() as f32,
+            self.skies.blows() as f32,
         ]
     }
 

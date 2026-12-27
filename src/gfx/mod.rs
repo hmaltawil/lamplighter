@@ -282,6 +282,12 @@ struct Look {
     /// flakes are in the air.
     aurora: f32,
     snowfall: f32,
+    /// A rainbow; a ring round the sun, in ice; shooting stars; and how many
+    /// petals, leaves or seeds the wind has torn loose: each 0 to 1.
+    bow: f32,
+    halo: f32,
+    meteors: f32,
+    loose: f32,
 }
 
 /// Midwinter's own light at each time of day, over what `look` set: the
@@ -460,6 +466,15 @@ fn lake_look(l: &mut Look, time: TimeOfDay) {
 /// shade under a clear violet sky, and the rock walls glowing rose and
 /// orange where the last sun reaches them.
 fn alpine_look(l: &mut Look, time: TimeOfDay) {
+    if time == TimeOfDay::Night {
+        // Thin air: more stars than anywhere, and enough light from them to
+        // see the rock by.
+        l.stars = 2.0;
+        l.sky_top = srgb(5, 9, 26);
+        l.sky_hor = srgb(20, 32, 60);
+        l.sky_anti = l.sky_hor;
+        l.exposure = 2.8;
+    }
     if time == TimeOfDay::Evening {
         l.sky_top = srgb(38, 78, 160);
         l.sky_hor = srgb(238, 178, 146);
@@ -668,6 +683,10 @@ fn look(s: Scenery, sky: Sky) -> Look {
         wind: 0.6,
         aurora: 0.0,
         snowfall: 0.0,
+        bow: 0.0,
+        halo: 0.0,
+        meteors: 0.0,
+        loose: 0.0,
     };
     match sky.time {
         TimeOfDay::Day => {}
@@ -725,11 +744,78 @@ fn look(s: Scenery, sky: Sky) -> Look {
     }
     if s.spec().planting == Planting::Farmland {
         farm_look(&mut l, sky.time);
+        // (August: they fall over the Vale every clear night.)
+        l.meteors = l.night;
     }
     match sky.weather {
         Weather::Clear => {}
-        Weather::Cloudy | Weather::Rain => {
-            let rain = sky.weather == Weather::Rain;
+        Weather::Mist => {
+            // Deep in the hollows, gone a little way up.
+            l.fog = 0.02;
+            l.fog_falloff = 0.05;
+            l.wind = 0.15;
+            l.shadow *= 0.8;
+            l.rays *= 1.5;
+            l.bloom *= 1.4;
+            l.wet = 0.2;
+        }
+        Weather::Shower => {
+            l.wet = 0.75;
+            l.clouds = 0.32;
+            l.cloud_dark = mix3(l.cloud_dark, grey(l.sky_hor, 0.55), 0.5);
+            l.sky_anti = mix3(l.sky_anti, grey(l.sky_hor, 0.6), 0.75);
+            l.fog *= 1.5;
+            l.bow = 1.0 - 0.75 * l.night;
+            l.stars *= 0.4;
+            l.wind = 0.9;
+        }
+        Weather::Gale => {
+            l.clouds = 0.5;
+            l.cloud_dark = scale(l.cloud_dark, 0.7);
+            l.sky_hor = mix3(l.sky_hor, grey(l.sky_hor, 0.8), 0.6);
+            l.wind = 2.3;
+            l.fog *= 1.8;
+            l.loose = 0.6;
+            l.glow *= 1.2;
+            l.stars *= 0.7;
+        }
+        Weather::Blossom => {
+            l.wind = 1.7;
+            l.loose = 1.0;
+            l.clouds = 0.12;
+        }
+        Weather::Glitter => {
+            l.halo = 1.0;
+            l.snowfall = 0.9;
+            l.clouds = 0.0;
+            l.wind = 0.15;
+            l.glow *= 1.25;
+            l.fog *= 1.6;
+        }
+        Weather::Snow => {
+            let [r, g, b] = grey(l.sky_hor, 0.9);
+            let g = [r * 0.94, g, b * 1.1];
+            l.sky_top = mix3(l.sky_top, g, 0.75);
+            l.sky_hor = mix3(l.sky_hor, g, 0.7);
+            l.sky_anti = l.sky_hor;
+            l.cloud_lit = grey(l.sky_hor, 1.1);
+            l.cloud_dark = grey(l.sky_hor, 0.6);
+            l.clouds = 0.9;
+            l.sun_col = scale(l.sun_col, 0.45);
+            l.disk = [0.0; 3];
+            l.glow *= 0.4;
+            l.stars = 0.0;
+            l.aurora *= 0.12;
+            l.fog = 0.0052;
+            l.fog_falloff = 0.001;
+            l.shadow *= 0.4;
+            l.rays = 0.0;
+            l.wind = 1.1;
+            l.snowfall = 3.0;
+        }
+        Weather::Cloudy | Weather::Rain | Weather::Storm => {
+            let storm = sky.weather == Weather::Storm;
+            let rain = storm || sky.weather == Weather::Rain;
             let dark = if rain { 0.6 } else { 0.85 };
             l.sky_top = mix3(l.sky_top, grey(l.sky_hor, 0.75 * dark), 0.8);
             l.sky_hor = mix3(l.sky_hor, grey(l.sky_hor, 0.9 * dark), 0.65);
@@ -748,6 +834,18 @@ fn look(s: Scenery, sky: Sky) -> Look {
             l.grade[1] *= 0.92;
             l.wind = if rain { 1.4 } else { 0.9 };
             l.aurora = 0.0;
+            l.meteors = 0.0;
+            if storm {
+                l.wind = 2.0;
+                // (Already dark enough by night.)
+                let k = 0.4 * (1.0 - l.night);
+                l.sky_top = scale(l.sky_top, 1.0 - k);
+                l.sky_hor = scale(l.sky_hor, 1.0 - 0.6 * k);
+                l.exposure *= 1.0 + 0.3 * l.night;
+                l.sky_anti = l.sky_hor;
+                l.cloud_lit = scale(l.cloud_lit, 0.72);
+                l.cloud_dark = scale(l.cloud_dark, 0.55);
+            }
         }
         Weather::Fog => {
             // One even grey: sky, clouds and distance all melt together.
@@ -772,6 +870,7 @@ fn look(s: Scenery, sky: Sky) -> Look {
             l.grade[1] *= 0.85;
             l.wind = 0.25;
             l.aurora = 0.0;
+            l.meteors = 0.0;
         }
     }
     l
@@ -994,6 +1093,15 @@ struct FrameData {
     /// How thick petals fall round the camera, 0 to 1, and the stretches
     /// of road under cherries nearest it (from, to, from, to), in Japan.
     petals: f32,
+    /// The colour of what else the wind carries, and whether this is the
+    /// Vale, with fireflies in the grass.
+    mote: V3,
+    vale: bool,
+    /// How far the wind has taken the snow in the air.
+    fallen: V3,
+    /// The same of petals, and of the clouds.
+    gone: V3,
+    drift: [f32; 2],
     avenue: [f32; 4],
     /// Japan's volcano: its summit (east, north), and its foot's height.
     volcano: V3,
@@ -1058,6 +1166,11 @@ pub struct GpuWorld {
     stretches: Vec<landmarks::Stretch>,
     /// Japan's volcano: its summit (east, north), and its foot's height.
     volcano: V3,
+    /// How far the wind has taken the snow in the air.
+    fallen: V3,
+    /// The same of petals, and of the clouds.
+    gone: V3,
+    drift: [f64; 2],
     /// Frames drawn since the route's first land arrived (see
     /// [`GpuWorld::land_ready`]).
     land_frames: u32,
@@ -1103,6 +1216,9 @@ impl Default for GpuWorld {
             wonders: Default::default(),
             stretches: Vec::new(),
             volcano: [0.0; 3],
+            fallen: [0.0; 3],
+            gone: [0.0; 3],
+            drift: [0.0; 2],
             land_frames: 0,
             land_since: None,
             far_there: false,
@@ -2040,7 +2156,14 @@ impl GpuWorld {
         if spec.planting == Planting::Farmland
             && matches!(scene.sky.weather, Weather::Clear | Weather::Cloudy)
         {
-            loose.extend(self.balloons(route, d, &rp));
+            // (Not kept out in the rain: they come down as it comes on.)
+            let (weather, much) = scene.roam.weather;
+            let up = if matches!(weather, Weather::Shower | Weather::Rain | Weather::Storm) {
+                1.0 - much
+            } else {
+                1.0
+            };
+            loose.extend(self.balloons(route, d, up, &rp));
         }
 
         // --- birds wheeling over the road ahead ------------------------------
@@ -2090,11 +2213,22 @@ impl GpuWorld {
         }
 
         #[cfg(target_arch = "wasm32")]
-        let look = roam::between(
-            &look(route.scenery, scene.sky),
-            &look(route.scenery, scene.roam.sky_to),
-            scene.roam.turned,
-        );
+        let look = {
+            let (weather, much) = scene.roam.weather;
+            let at = |weather| {
+                let of = |sky: Sky| look(route.scenery, Sky { weather, ..sky });
+                let (a, b) = (of(scene.sky), of(scene.roam.sky_to));
+                roam::between(&a, &b, scene.roam.turned)
+            };
+            let mut l = at(Weather::Clear);
+            if much > 0.0 {
+                l = roam::between(&l, &at(weather), much);
+            }
+            if scene.roam.flash > 0.0 {
+                roam::lightning(&mut l, scene.roam.flash);
+            }
+            l
+        };
         #[cfg(not(target_arch = "wasm32"))]
         let look = look(route.scenery, scene.sky);
         let world = World::of(route.scenery);
@@ -2107,7 +2241,38 @@ impl GpuWorld {
         if let Some((model, _)) = World::of(route.scenery).road_gate() {
             wonders[model].extend(road_gates);
         }
-        let (petals, avenue) = self.under_cherries(route, d);
+        let (mut petals, avenue) = self.under_cherries(route, d);
+        // (Within the box the flakes are drawn in: `FLAKE_VS`.)
+        let blown = [
+            0.7 + 1.6 * look.snowfall,
+            -0.6 * look.snowfall,
+            0.6 * look.wind,
+        ];
+        for (k, wrap) in [44.0, 22.0, 44.0].into_iter().enumerate() {
+            self.fallen[k] = (self.fallen[k] + blown[k] * scene.dt as f32) % wrap;
+        }
+        // (Petals the same, in `PETAL_VS`; and the clouds, far faster in a
+        // gale.)
+        let hard = (look.wind - 1.0).max(0.0);
+        for (k, (by, wrap)) in [(4.5, 34.0), (0.35, 11.0), (1.8, 34.0)]
+            .into_iter()
+            .enumerate()
+        {
+            self.gone[k] = (self.gone[k] + by * hard * scene.dt as f32) % wrap;
+        }
+        for (k, by) in [6.0, 2.0].into_iter().enumerate() {
+            self.drift[k] += by * f64::from(1.0 + 9.0 * hard) * scene.dt;
+        }
+        // What drifts where no cherries are: seeds in the Vale, needles off
+        // the larches on the pass, the villages' blossom on the coast.
+        let mut mote = [0.0; 3];
+        if world == World::Usual {
+            (petals, mote) = match spec.planting {
+                Planting::Farmland => (0.1, [0.8, 0.8, 0.74]),
+                Planting::Riviera => (0.0, [0.62, 0.1, 0.34]),
+                _ => (0.12, [0.6, 0.36, 0.06]),
+            };
+        }
         let cam_vel = {
             let h = route.at(d);
             let v = scene.riders.first().map(|r| r.speed).unwrap_or(0.0) as f32;
@@ -2187,6 +2352,11 @@ impl GpuWorld {
             sea: route.scenery.spec().water == crate::scenery::Water::Sea,
             world,
             petals,
+            mote,
+            fallen: self.fallen,
+            gone: self.gone,
+            drift: self.drift.map(|v| v as f32),
+            vale: spec.planting == Planting::Farmland,
             avenue,
             volcano: self.volcano,
             foot: rp(0.0, route.at(d).ele, 0.0)[1],
@@ -2229,7 +2399,13 @@ impl GpuWorld {
     /// The farmland's balloons: two for every 2.2 km of road, each hanging
     /// over its own part of the land and drifting slowly round it, however
     /// the road is ridden. Those beyond 4.5 km shrink away into the haze.
-    fn balloons(&self, route: &Route, d: f64, rp: &dyn Fn(f64, f64, f64) -> V3) -> Vec<f32> {
+    fn balloons(
+        &self,
+        route: &Route,
+        d: f64,
+        aloft: f32,
+        rp: &dyn Fn(f64, f64, f64) -> V3,
+    ) -> Vec<f32> {
         let mut m = mesh::Mesh::default();
         let here = route.at(d);
         for k in 0..2 * (route.length / 2200.0).ceil() as i64 {
@@ -2243,7 +2419,8 @@ impl GpuWorld {
                 p.z - lateral * p.heading.sin() + 130.0 * (0.8 * t).cos(),
             );
             let far = (x - here.x).hypot(z - here.z) as f32;
-            let size = (0.95 + 0.35 * pick(75) as f32) * (1.0 - smoothstep(3600.0, 4500.0, far));
+            let size =
+                (0.95 + 0.35 * pick(75) as f32) * (1.0 - smoothstep(3600.0, 4500.0, far)) * aloft;
             if size <= 0.01 {
                 continue;
             }
@@ -3741,6 +3918,8 @@ const RAIN_DROPS: usize = 6000;
 /// Flakes in the air round you in Midwinter (the first of the rain's drops).
 const FLAKES: i32 = 1400;
 /// Petals adrift under the cherries in Japan, and fireflies after dark.
+/// Grass and trees lean no further than this, however hard it blows.
+const BENDS: f32 = 1.4;
 const PETALS: i32 = 1500;
 const FIREFLIES: i32 = 170;
 /// Texture units.
@@ -4104,7 +4283,7 @@ fn programs(world: World) -> Vec<Source> {
     add("composite", &[SCREEN_VS], &[GRADE, COMPOSITE_FS], &[]);
     add("grade_lut", &[SCREEN_VS], &[GRADE, GRADE_LUT_FS], &[]);
     // What drifts in the air.
-    if lake {
+    if !winter {
         add(
             "petals",
             &[its, NOISE, PETAL_VS],
@@ -5898,6 +6077,9 @@ impl GlState {
                 ("u_night", l.night),
                 ("u_moon", l.night),
                 ("u_time", f.time),
+                ("u_bow", l.bow),
+                ("u_halo", l.halo),
+                ("u_meteors", l.meteors),
                 ("u_encode", if encode { 1.0 } else { 0.0 }),
             ] {
                 p.f1(gl, name, v);
@@ -5906,6 +6088,8 @@ impl GlState {
                 p.f1(gl, "u_aurora", l.aurora);
                 p.f1(gl, "u_snowcap", 1.0);
             }
+            p.f2(gl, "u_drift", f.drift[0], f.drift[1]);
+            p.f1(gl, "u_blow", ((l.wind - 1.0) / 1.3).clamp(0.0, 1.0));
             p.f2(gl, "u_origin", f.origin.0 as f32, f.origin.1 as f32);
             p.m4(gl, "u_lvp0", &f.light_vp[0]);
             p.m4(gl, "u_lvp1", &far_vp);
@@ -6035,9 +6219,9 @@ impl GlState {
             }
 
             for (name, wind) in [
-                ("object", f.look.wind),
-                ("object_fade", f.look.wind),
-                ("card", f.look.wind),
+                ("object", f.look.wind.min(BENDS)),
+                ("object_fade", f.look.wind.min(BENDS)),
+                ("card", f.look.wind.min(BENDS)),
             ] {
                 self.mirror_common(gl, name, f, &draw_vp, cam);
                 let p = self.programs.get_mut(name).unwrap();
@@ -6884,7 +7068,7 @@ impl GlState {
                 p.m4(gl, "u_vp", &light_vp[k]);
                 p.f2(gl, "u_origin", f.origin.0 as f32, f.origin.1 as f32);
                 p.f1(gl, "u_obj_time", f.time);
-                p.f1(gl, "u_wind", f.look.wind);
+                p.f1(gl, "u_wind", f.look.wind.min(BENDS));
                 // Trees dissolving between levels cast their shadow with
                 // both: the shapes are alike, so it hardly shows. Only the
                 // trees whose shadow can fall into this cascade.
@@ -6899,7 +7083,7 @@ impl GlState {
                     p.m4(gl, "u_vp", &light_vp[k]);
                     p.f2(gl, "u_origin", f.origin.0 as f32, f.origin.1 as f32);
                     p.f1(gl, "u_obj_time", f.time);
-                    p.f1(gl, "u_wind", f.look.wind);
+                    p.f1(gl, "u_wind", f.look.wind.min(BENDS));
                     p.v3(gl, "u_eye", f.cam);
                     self.draw_cards(gl, "sh_card", f.sun);
                     std::mem::swap(&mut self.cards, &mut self.shadow_cards);
@@ -6999,8 +7183,8 @@ impl GlState {
             // the deck (as `cloud_q` in the shaders).
             let t = 1400.0 / f.sun[1].max(0.12);
             self.cloud_box = [
-                f.cam[0] + f.sun[0] * t + f.origin.0 as f32 + f.time * 6.0,
-                -(f.cam[2] + f.sun[2] * t) + f.origin.1 as f32 + f.time * 2.0,
+                f.cam[0] + f.sun[0] * t + f.origin.0 as f32 + f.drift[0],
+                -(f.cam[2] + f.sun[2] * t) + f.origin.1 as f32 + f.drift[1],
                 CLOUD_MAP_HALF,
             ];
             gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
@@ -7638,7 +7822,7 @@ impl GlState {
             let p = self.programs.get_mut("object").unwrap();
             p.f1(gl, "u_snowcap", 1.0);
             let p = self.programs.get_mut("object").unwrap();
-            p.f1(gl, "u_wind", f.look.wind);
+            p.f1(gl, "u_wind", f.look.wind.min(BENDS));
             self.draw_instanced(gl, &TREES);
             self.draw_instanced(gl, &BUSHES);
             self.draw_instanced(gl, &far_objects(true));
@@ -7647,7 +7831,7 @@ impl GlState {
             self.common(gl, "object_fade", f);
             let p = self.programs.get_mut("object_fade").unwrap();
             p.f1(gl, "u_obj_time", f.time);
-            p.f1(gl, "u_wind", f.look.wind);
+            p.f1(gl, "u_wind", f.look.wind.min(BENDS));
             self.draw_instanced(gl, &TREE_FADES);
             // Distant trees as cards, with edges smoothed by the
             // multisampling where there is some.
@@ -7656,7 +7840,7 @@ impl GlState {
                 self.common(gl, "card", f);
                 let p = self.programs.get_mut("card").unwrap();
                 p.f1(gl, "u_obj_time", f.time);
-                p.f1(gl, "u_wind", f.look.wind);
+                p.f1(gl, "u_wind", f.look.wind.min(BENDS));
                 p.f1(gl, "u_a2c", if soft { 1.0 } else { 0.0 });
                 if soft {
                     gl.enable(glow::SAMPLE_ALPHA_TO_COVERAGE);
@@ -7700,7 +7884,7 @@ impl GlState {
                 // (By the sea, none on the sand.)
                 p.f1(gl, "u_water", f.water + if f.sea { 2.4 } else { 0.0 });
                 p.f1(gl, "u_snow", f.snow);
-                p.f1(gl, "u_gust", f.look.wind);
+                p.f1(gl, "u_gust", f.look.wind.min(BENDS));
                 p.i1(gl, "u_fields", f.fields);
                 gl.enable(glow::RASTERIZER_DISCARD);
                 // Pin the meadow to the world: the window's origin, in the
@@ -7971,8 +8155,11 @@ impl GlState {
             }
 
             // Rain.
-            if f.look.wet >= 1.0 {
+            // (The first of it is only damp ground.)
+            let falls = ((f.look.wet - 0.4) / 0.6).clamp(0.0, 1.0);
+            if falls > 0.0 {
                 if let Some(r) = self.rain.as_ref().map(|r| (r.vao, r.count, r.instances)) {
+                    let r = (r.0, r.1, (r.2 as f32 * falls) as i32);
                     gl.enable(glow::BLEND);
                     gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
                     gl.depth_mask(false);
@@ -7998,6 +8185,7 @@ impl GlState {
                     let p = self.programs.get_mut("flakes").unwrap();
                     p.v3(gl, "u_right", norm(cross(f.fwd, [0.0, 1.0, 0.0])));
                     p.f1(gl, "u_snowfall", f.look.snowfall);
+                    p.v3(gl, "u_fallen", f.fallen);
                     let n = ((FLAKES as f32 * f.look.snowfall) as i32).min(n);
                     gl.bind_vertex_array(Some(vao));
                     gl.draw_arrays_instanced(glow::TRIANGLES, 0, count, n);
@@ -8007,18 +8195,28 @@ impl GlState {
             }
 
             // Petals on the air, or fireflies after dark.
-            if f.world.still_lake() && f.look.wet < 1.0 {
+            // (By the lakes and in the Vale; elsewhere what the wind brings.)
+            let glows = f.world.still_lake() || f.look.meteors > 0.0 || f.vale;
+            let petals = f.petals.max(f.look.loose);
+            let dark = glows && f.look.night > 0.5 && petals < 0.5;
+            if f.world != World::Midwinter && f.look.wet < 0.7 && (dark || petals > 0.0) {
                 if let Some(r) = self.rain.as_ref() {
                     let (vao, count) = (r.vao, r.count);
-                    let dark = f.look.night > 0.5 && f.petals < 0.5;
-                    let n = if dark { FIREFLIES } else { PETALS }.min(r.instances);
+                    let n = if dark {
+                        FIREFLIES
+                    } else {
+                        (PETALS as f32 * (1.0 + 2.5 * f.look.loose)) as i32
+                    }
+                    .min(r.instances);
                     gl.enable(glow::BLEND);
                     gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
                     gl.depth_mask(false);
                     self.common(gl, "petals", f);
                     let p = self.programs.get_mut("petals").unwrap();
                     p.v3(gl, "u_right", norm(cross(f.fwd, [0.0, 1.0, 0.0])));
-                    p.f1(gl, "u_petals", if dark { 1.0 } else { f.petals });
+                    p.f1(gl, "u_petals", if dark { 1.0 } else { petals });
+                    p.v3(gl, "u_mote", f.mote);
+                    p.v3(gl, "u_gone", f.gone);
                     p.f1(gl, "u_dark", if dark { 1.0 } else { 0.0 });
                     p.f1(gl, "u_foot", f.foot);
                     gl.bind_vertex_array(Some(vao));

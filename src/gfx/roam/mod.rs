@@ -10,6 +10,7 @@ pub mod crafts;
 pub mod finds;
 pub mod gloom;
 pub mod hair;
+pub mod haunts;
 pub mod hoard;
 pub mod horse;
 pub mod people;
@@ -27,7 +28,7 @@ pub(crate) use super::wonders;
 
 use super::{body, figure, mesh, road_cuts, srgb, GpuWorld, Look, Posed};
 use crate::route::Route;
-use crate::world::Sky;
+use crate::world::{Sky, Weather};
 use math::*;
 use std::sync::Arc;
 
@@ -66,6 +67,9 @@ pub struct Roam {
     pub fire: [f64; 3],
     /// The sky turns from the scene's own to this one.
     pub sky_to: Sky,
+    /// The weather, how much of it there is, and lightning.
+    pub weather: (Weather, f32),
+    pub flash: f32,
     pub turned: f32,
 }
 
@@ -249,6 +253,24 @@ pub(super) fn between(a: &Look, b: &Look, t: f32) -> Look {
         wind: f(a.wind, b.wind),
         aurora: f(a.aurora, b.aurora),
         snowfall: f(a.snowfall, b.snowfall),
+        bow: f(a.bow, b.bow),
+        halo: f(a.halo, b.halo),
+        meteors: f(a.meteors, b.meteors),
+        loose: f(a.loose, b.loose),
+    }
+}
+
+/// Lightning, `k` of it, over the light there is.
+pub(super) fn lightning(l: &mut Look, k: f32) {
+    let k = k * k * 0.5 / l.exposure;
+    for (c, by) in [
+        (&mut l.sky_top, [0.5, 0.56, 0.72]),
+        (&mut l.sky_hor, [0.6, 0.66, 0.8]),
+        (&mut l.cloud_lit, [0.9, 0.98, 1.2]),
+        (&mut l.cloud_dark, [0.5, 0.55, 0.7]),
+        (&mut l.sun_col, [0.9, 1.0, 1.25]),
+    ] {
+        *c = add(*c, scale(by, k));
     }
 }
 

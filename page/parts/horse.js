@@ -62,11 +62,11 @@ Parts.add("horse", game => {
 
   return {
     icons: { shoe: SHOE },
-    leaves: [{ id: "horse", name: "Horse", nav: true, draw }],
+    leaves: [{ id: "horse", name: "Horse", nav: true, key: "KeyH", draw }],
     happened(what, a, whole) {
       if (what !== "horse") return;
       const [kind, n] = String(a).split(":");
-      if (kind === "met") tip("horse", "It has no name yet. Its page is beside the notebook, if you think of one.");
+      if (kind === "met") tip("horse", "It has no name yet. Its page is with your bag [H], if you think of one.");
       else if (kind === "trust") {
         const name = game.ask("horse", { book: true }).said.name || "The horse";
         say(`${name}: ${STEPS[+n][0].toLowerCase()}. ${STEPS[+n][1]}`, 8000);
