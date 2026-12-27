@@ -1495,8 +1495,10 @@ vec3 street_light(vec3 p, vec3 n) {
     if (u_night <= 0.0) return vec3(0.0);
     vec2 w = world_xz(p);
     float far = length(p - u_cam);
-    float here = way_at(w, far).z;
+    if (far > 450.0) return vec3(0.0);
     float before = way_at(w + vec2(n.x, -n.z) * 1.8, far).z;
+    if (before <= 0.0) return vec3(0.0);
+    float here = way_at(w, far).z;
     float light = here * 0.35 + max(before - here, 0.0) * 1.6 + before * 0.45;
     // (Leaves let some of it through, and a lamp's own post is not all it
     // lights.)
