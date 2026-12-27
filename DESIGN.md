@@ -150,9 +150,8 @@ fn draw(&mut self, here: &mut Here, set: &mut Set) {
   ones to `Stat` and `BASE`, never a second copy elsewhere.
 - **Cost**: a model kept in an `Arc` and set with `Set::stand` lies on the
   graphics card and costs next to nothing; all else in `draw` is sent each
-  frame. Draw
-  only what is within 250 m or so, and stay
-  under 20,000 corners a part in the usual view.
+  frame. Draw only what is within 250 m or so, and stay under 20,000 corners
+  a part in the usual view.
 
 On the page:
 
