@@ -152,7 +152,7 @@ On the page:
 ```js
 Parts.add("shops", game => ({
   icons: { trader: "M4 10 6 4h12l2 6z" },               // for signs and goals
-  leaves: [{ id: "stall", name: "Stall", nav: false, draw(node) { ... } }],
+  leaves: [{ id: "stall", name: "Stall", nav: false, key: "KeyK", button: 14, draw(node) { ... } }],
   tell(mine, told) {},                                   // each frame; `mine` is the part's own `tell`
   happened(what, rest, whole) {},                        // each event
 }));
@@ -169,6 +169,21 @@ and `game.ranks` what there is, `game.lacks(work)` why not yet,
 `.shelf`, `.do` and `.meter` from `style.css` where they fit. The world stands
 still while a leaf is open; one with `live: true` lies beside a view that goes
 on, with the figure as `Here::show` sets it.
+
+**Hands** (`page/hands.js`): never listen for a key or read a gamepad in a
+part, for players change them. Write a key as it is to begin with, "[E] Trade",
+and `lettered`, `say`, `tip` and prompts put in what the player has in hand (a
+key, a gamepad's button, or nothing by touch). A leaf's `key` and `button` open
+and shut it. Every button, slider and list in a leaf is reached by the arrow
+keys and the gamepad without more work, if it is a real `button`, `input` or
+`select`. `game.hands.of(e.code)` says what a key does, for the few that must.
+
+**Over the view** (`page/over.js`): `tip(key, text, done)` teaches a thing once;
+tips wait for each other, and one goes when `done(told)` is true. In CSS,
+`--mid` is where things in the middle begin under the compass, and `--low`
+where they end above the thumbs: use them, not figures of your own, and phones
+work. `.tabs` is the row for pages within a leaf. `node tools/play/hands.js`
+plays with keys, touch and gamepad and finds what lies over what.
 
 ## Dares and the dark
 
