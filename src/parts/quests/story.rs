@@ -26,6 +26,9 @@ pub enum Spot {
     Stand(usize, usize),
     /// Before a front door there.
     Door(usize, usize),
+    /// Of the things of a note, the nearest to where someone lives that is
+    /// still a walk away.
+    Near(usize, Who),
 }
 use Spot::*;
 
@@ -44,6 +47,23 @@ pub enum Thing {
     Shell,
     Petal,
     Parcel,
+}
+
+/// What leads the way.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Beast {
+    Jackdaw,
+    /// Not to be run after. It leaves a cocoon wherever it rests.
+    Moth,
+}
+
+/// A boat with something to say: long flashes are true.
+#[derive(PartialEq, Debug)]
+pub struct Boat {
+    pub name: &'static str,
+    pub says: &'static [bool],
+    /// What Nerys makes of it.
+    pub means: &'static str,
 }
 
 /// What a step asks for.
@@ -88,6 +108,35 @@ pub enum Task {
         from: f64,
         n: usize,
         gap: f64,
+    },
+    /// Follow something that flits ahead, `hops` perches `gap` metres apart,
+    /// and at the last do what the prompt says, if it says anything.
+    Follow {
+        beast: Beast,
+        from: Spot,
+        hops: usize,
+        gap: f64,
+        deed: &'static str,
+    },
+    /// Find `n` things that cannot be seen from afar, only heard.
+    Listen {
+        what: Thing,
+        n: usize,
+        round: Spot,
+        wide: f64,
+    },
+    /// Walk with someone who talks on the way; from where, if it is not
+    /// where they live.
+    Walk {
+        who: Who,
+        from: Option<Spot>,
+        to: Spot,
+        says: Lines,
+    },
+    /// Answer boats out at sea with a lamp, in kind.
+    Signal {
+        at: Spot,
+        boats: &'static [Boat],
     },
 }
 use Task::*;
@@ -629,6 +678,24 @@ const fn pays(glims: u32) -> Reward {
 
 const DAYBREAK: &str = "Any four beacons will do it. The blue lights show where they wait.";
 
+const BOATS: &[Boat] = &[
+    Boat {
+        name: "The first boat",
+        says: &[true, true, true],
+        means: "Three long. That one means: is anybody there? Give them three back.",
+    },
+    Boat {
+        name: "The Perpetua",
+        says: &[false, true, false],
+        means: "That is the Perpetua. It is either \u{201c}help\u{201d} or \u{201c}herring\u{201d}. Say it back, and we shall see.",
+    },
+    Boat {
+        name: "The last boat",
+        says: &[false, false, true, true],
+        means: "And that one is my brother. He has not said a word to me in nine years. Carefully, please.",
+    },
+];
+
 pub const QUESTS: &[Quest] = &[
     // --- the main story ----------------------------------------------------
     Quest {
@@ -665,13 +732,19 @@ pub const QUESTS: &[Quest] = &[
                 Light(1),
                 "Light the hilltop beacon",
                 "Climb on foot. From the top, jump and jump again to open the glider.",
-                &["I saw it from the yard. Now, the mill. The jackdaws have had three cogs out of it. They like the shine."],
+                &["I saw it from the yard. Now, the mill. A jackdaw has had three cogs out of it. It likes the shine. See where it goes home to."],
             ),
             step(
-                find(Thing::Cog, 3, Sight(0, 0), 70.0),
-                "Find the mill's lost cogs",
-                "The jackdaws dropped them round about the windmill.",
-                &["That is all three. They fit just inside the mill door, big one last."],
+                Follow {
+                    beast: Beast::Jackdaw,
+                    from: Sight(0, 0),
+                    hops: 7,
+                    gap: 27.0,
+                    deed: "Swap your spare button for three cogs",
+                },
+                "Follow the jackdaw home",
+                "It is by the windmill, with something shiny in its beak. It thinks you have not seen.",
+                &["All three, for one button? You were robbed. So was the bird. They fit just inside the mill door, big one last."],
             ),
             step(
                 Do(Sight(0, 0), "Set the cogs back in the mill"),
@@ -767,12 +840,18 @@ pub const QUESTS: &[Quest] = &[
                     "Frame. Glass. And no lid on it. You have come a long way to be rained on.",
                     "I had the cap. I melted it. No, listen: the herd was lost in the dark, and a bell was the only thing they would come to. I would do it again.",
                     "So we cast another. Bronze I have not got. But four of the herd shook their bells off round the hay huts, and four bells make a cap.",
+                    "Do not go looking for them. A bell is no use to look at, and it is dark besides. Stand still, and listen.",
                 ],
             ),
             step(
-                find(Thing::Bell, 4, Sight(0, 0), 110.0),
-                "Find the four lost bells",
-                "They came off in the meadows round the hay hut.",
+                Listen {
+                    what: Thing::Bell,
+                    n: 4,
+                    round: Sight(0, 0),
+                    wide: 105.0,
+                },
+                "Listen for the four lost bells",
+                "They ring in the wind, somewhere about the hay hut, louder as you come near.",
                 &["That is four. Hear the low one? That is Agatha's. She will want something in return."],
             ),
             step(
@@ -838,17 +917,16 @@ pub const QUESTS: &[Quest] = &[
                 find(Thing::Lens, 5, Beacon(0), 190.0),
                 "Find the five pieces of lens",
                 "They lie about the shore and the road. They catch any light you carry.",
-                &["Five. Good. While the putty sets, the road wants its lamps lit. Boats steer by the road when they have nothing better."],
+                &["Five. Good. While the putty sets, there are three boats past the bar, and nobody has answered them in a year. Go up to the lighthouse and be polite."],
             ),
             step(
-                Lamps {
-                    from: 60.0,
-                    n: 8,
-                    gap: 70.0,
+                Signal {
+                    at: Sight(0, 0),
+                    boats: BOATS,
                 },
-                "Light the lamps along the shore road",
-                "Eight of them. Pass close by and each will catch from your lantern.",
-                &["I can see the whole curve of the bay. I had forgotten it had one."],
+                "Answer the boats from the lighthouse",
+                "There is a lamp with a shutter at its foot. Whatever they flash, flash it back.",
+                &["He says: sorry, it was dark. Nine years, and it was dark. Well. So it was. Now give them the beacon on the water, and they can all come in."],
             ),
             step(
                 Light(2),
@@ -889,14 +967,20 @@ pub const QUESTS: &[Quest] = &[
                     "Come in out of the dark. There is no in, but come anyway.",
                     "Your teacher left me a wick. I am sorry to say it was used. The village had one winter's night with no fire and a child on the way.",
                     "The child is well, and very loud. So: a new wick. It needs silk, paper, and patience. I have the paper.",
-                    "The silk moths spin among the cherry trees. Six cocoons, the empty ones, please.",
+                    "The silk moths spin among the cherry trees. Six cocoons, the empty ones, please. Follow a moth, and walk. They do not care for running.",
                 ],
             ),
             step(
-                find(Thing::Cocoon, 6, Sight(4, 0), 100.0),
-                "Gather six empty cocoons",
-                "They hang pale and glowing about the cherry trees.",
-                &["Six. And the patience? Ah. That one you gather by walking slowly. Light the stone lanterns, and don't hurry."],
+                Follow {
+                    beast: Beast::Moth,
+                    from: Sight(4, 0),
+                    hops: 6,
+                    gap: 21.0,
+                    deed: "",
+                },
+                "Walk with the silk moth",
+                "It leaves an empty cocoon wherever it rests. Walk after it. If you run, it hides.",
+                &["Six, and you are not even out of breath. Then you have found the patience, too. Light the stone lanterns, and don't hurry those either."],
             ),
             step(
                 Lamps {
@@ -1156,6 +1240,69 @@ pub const QUESTS: &[Quest] = &[
                 "Bring the crates to Joss",
                 "In Reedhaven, where the road meets the lake.",
                 &["Five. And this one is still ticking. It is a clock. It says so. I hope it's a clock."],
+            ),
+        ],
+    },
+    Quest {
+        id: "side.home",
+        main: false,
+        land: 2,
+        name: "Somebody tall",
+        giver: Lio,
+        asks: &[
+            "I left my whistle up at the big stone. It's not far.",
+            "I'm not scared of the dark. I just think it would be better with somebody tall.",
+        ],
+        needs: "",
+        after: "Three blows, every night, for a year. And then one night, one blow back.",
+        pays: pays(80),
+        steps: &[
+            step(
+                Walk {
+                    who: Lio,
+                    from: None,
+                    to: Near(4, Lio),
+                    says: &[
+                        "I can go faster than this. I'm being polite.",
+                        "Is it true you sleep standing up? Greta says you do.",
+                        "What's that? It's a cow. I knew it was a cow.",
+                        "The old lamplighter let me hold her lantern. She says that's most of the job, holding.",
+                    ],
+                },
+                "Walk with Lio to the big stone",
+                "He keeps up if you walk. Don't leave him behind.",
+                &["This is it. You look round the back. I'll stand here and guard."],
+            ),
+            step(
+                Do(Near(4, Lio), "Feel about behind the stone"),
+                "Look for Lio's whistle",
+                "Behind the big stone, somewhere. He says it is a loud one.",
+                &["That's it. And that's my sock. I've been looking for that sock since the spring. The stone moves, you know. That's how you lose things."],
+            ),
+            step(
+                Walk {
+                    who: Lio,
+                    from: Some(Near(4, Lio)),
+                    to: Stand(1, 0),
+                    says: &[
+                        "My dad went over the ridge the day before it went dark. He's a good walker. He'll have stopped somewhere.",
+                        "I blow it every night. Three times. So he knows which way it is.",
+                        "She said you can be scared and still go. I said I wasn't asking.",
+                        "You can do the last blow, if you want. Just the one.",
+                    ],
+                },
+                "Walk Lio home",
+                "Back to Cloudfold, with the whistle.",
+                &["Here's good. You can hear it all the way up from here."],
+            ),
+            step(
+                Do(Stand(1, 0), "Blow the whistle, three times"),
+                "Blow the whistle",
+                "Towards the ridge, he says. As loud as you like.",
+                &[
+                    "Shh. Listen.",
+                    "Did you hear that? That was one. Somebody blew one. Over the ridge. That's his. That's his, he does it with his fingers.",
+                ],
             ),
         ],
     },

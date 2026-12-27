@@ -192,6 +192,14 @@ const Sound = (() => {
     page: t => paper(t, 0.09),
     quest: t => { paper(t, 0.09); run(harp, [5, 7, 9, 12], t + 0.12, 0.14, 0.14); sing(hz(note(5)), t + 0.3, 2, 0.07); bell(hz(note(14)), t + 0.7, 0.06); },
     sheep: t => { const f = r(300, 380); for (let i = 0; i < 5; i++) tone(f * (i % 2 ? 1.05 : 1), t + i * 0.085, 0.13, 0.085, { type: "triangle", slide: f * 0.93 }); },
+    // What leads the way, and what answers.
+    caw: t => { for (const [d, f, v] of [[0, 980, 1], [0.2, 900, 0.7]]) { const o = r(0.95, 1.06) * f; tone(o, t + d, 0.13, 0.07 * v, { type: "sawtooth", rise: 0.012, slide: o * 0.62 }); hush(t + d, 0.12, 0.2 * v, 1900, 1150, 2.4, 0.012); } },
+    moth: t => { for (let i = 0; i < 7; i++) hush(t + i * 0.05, 0.04, 0.05, 1500, 900, 1.2, 0.012); },
+    shutter: t => { hush(t, 0.03, 0.3, 2400, 1300, 2, 0.002); tone(310, t, 0.05, 0.1, { type: "triangle", slide: 220 }); },
+    farlight: t => glass(hz(note(7)), t, 0.06),
+    tinwhistle: t => { for (const d of [0, 0.75, 1.5]) { const f = hz(note(11)); tone(f * 0.96, t + d, 0.5, 0.09, { rise: 0.03, slide: f }); hush(t + d, 0.45, 0.05, 3000, 3400, 3, 0.04); } kinds.farwhistle(t + 3.4); },
+    // (By fingers, over the ridge.)
+    farwhistle: t => { const f = hz(note(9)); for (const [d, v] of [[0, 0.05], [0.42, 0.02], [0.8, 0.008]]) tone(f, t + d, 0.6, v, { rise: 0.05, slide: f * 1.18 }); },
     reindeer: t => { for (let i = 0; i < 6; i++) hush(t + i * 0.17 + (i % 2) * 0.05, 0.022, 0.32, r(1500, 2100), 1100, 5); },
     thunder: t => { const v = r(0.55, 1); for (let i = 0; i < 6; i++) hush(t + i * r(0.16, 0.42), r(1, 2.2), 0.5 * v / (1 + i * 0.4), r(130, 260), 60, 0.6, r(0.03, 0.25)); tone(46, t, 2.4, 0.3 * v, { rise: 0.12, slide: 30 }); },
   };
@@ -246,6 +254,10 @@ const Sound = (() => {
     } else if (m) {
       const k = n + (m[1] === "ring" ? 4 : 2);
       harp(hz(note(k)), t, 0.16); glass(hz(note(k + 5)), t + 0.05, 0.07); hush(t, 0.35, 0.1, 900, 2600, 0.8, 0.05);
+    } else if (name.startsWith("cowbell-")) {
+      // One of a herd's, so loud (1 to 9) and from the left (0) or right (8).
+      const [, k, v, side] = name.split("-").map(Number), pan = (side - 4) / 4.4, f = [523, 587, 659, 392][k % 4], vol = 0.02 + 0.2 * (v / 9) ** 1.6;
+      for (const d of [0, r(0.26, 0.34), r(0.55, 0.7)]) { bell(f, t + d, vol * r(0.6, 1), { pan }); hush(t + d, 0.03, vol * 0.8, f * 4, f * 3, 3, 0.002, pan); }
     } else if (/^pick\d-\d$/.test(name)) gathered(t, +name[4], +name[6]);
     else if (name.startsWith("hoof-")) {
       const [, on, v] = name.split("-");

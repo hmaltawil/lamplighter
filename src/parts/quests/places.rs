@@ -5,6 +5,7 @@ use super::story::{Spot, Who, PEOPLE};
 use crate::game::Here;
 use crate::gfx::roam::survey::{Place, Plan};
 use crate::lands::LANDS;
+use std::cell::RefCell;
 use std::f64::consts::TAU;
 use std::rc::Rc;
 
@@ -24,6 +25,9 @@ pub struct Lay {
     /// Where each of the people is, and which way they face.
     people: Vec<(Who, Place, f64)>,
     pub first: Option<Place>,
+    /// The one of a note's things that someone means, once it was settled:
+    /// others may come nearer as the land is drawn further on.
+    meant: RefCell<Vec<(usize, Who, (Place, f64))>>,
 }
 
 impl Lay {
@@ -47,6 +51,7 @@ impl Lay {
             sights,
             people: Vec::new(),
             first,
+            meant: RefCell::default(),
         };
         for p in PEOPLE.iter().filter(|p| p.land == land) {
             let (at, faces) = match p.stands {
@@ -96,7 +101,7 @@ impl Lay {
         Some(match s {
             Spot::Beacon(k) => (*self.plan.beacons.get(k)?, 7.0),
             Spot::By(who) => (self.stand(who)?, NEAR),
-            Spot::Road(..) => (self.plan.start, 6.0),
+            Spot::Road(..) | Spot::Near(..) => (self.plan.start, 6.0),
             Spot::First => (self.first?, 9.0),
             Spot::Stand(v, n) => (self.standing(v, n).0, NEAR),
             Spot::Door(v, n) => (self.door(v, n), 4.0),
@@ -115,6 +120,19 @@ impl Lay {
     pub fn find(&self, here: &Here, s: Spot) -> Option<(Place, f64)> {
         match s {
             Spot::Road(along, right) => Some((here.road_at(along, right), 6.0)),
+            Spot::Near(note, who) => {
+                let mut meant = self.meant.borrow_mut();
+                if let Some(m) = meant.iter().find(|m| (m.0, m.1) == (note, who)) {
+                    return Some(m.2);
+                }
+                let home = self.stand(who)?;
+                let mut all = here.things_of(note);
+                all.retain(|t| (60.0..420.0).contains(&far(t.0, home)));
+                all.sort_by(|a, b| far(a.0, home).total_cmp(&far(b.0, home)));
+                let &(p, within) = all.first()?;
+                meant.push((note, who, (p, within + 3.0)));
+                Some((p, within + 3.0))
+            }
             _ => self.spot(s),
         }
     }

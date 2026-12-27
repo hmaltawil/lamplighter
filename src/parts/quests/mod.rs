@@ -1,21 +1,25 @@
 //! The people of the lands and what they ask: talk, the story's steps, side
 //! quests and the post's jobs. What they say and want is in `story.rs`, the
-//! letters, choices and what is remembered in `voices.rs`, the jobs in
+//! letters, choices and what is remembered in `voices.rs`, how the longer
+//! errands go (following, listening, walking with someone, talking to boats)
+//! in `deeds.rs`, the jobs in
 //! `jobs.rs`, where it all is in `places.rs`, what is seen of it in
 //! `drawn.rs`; how people look is in `src/gfx/roam/people.rs`.
 
 use super::{Goal, Part, Set, Sign};
 use crate::game::{Here, Way};
 use crate::gfx::roam::survey::Place;
+use deeds::{Along, Guide, Heard, Signals};
 use jobs::{Dice, Job, Work};
 use lamplighter_rules::pack::{Reward, OPENS, RANKS, RICHER};
 use places::{clear_spot, far, Lay, NEAR};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::f64::consts::{PI, TAU};
-use story::{person, Spot, Task, Who, QUESTS, VILLAGES};
+use story::{person, Beast, Spot, Task, Who, QUESTS, VILLAGES};
 use voices::{Said, Visit, Written, QUESTIONS};
 
+mod deeds;
 mod drawn;
 mod jobs;
 mod places;
@@ -106,6 +110,10 @@ struct Stage {
     /// A thing to be carried is in hand; a race against time has begun.
     going: bool,
     strays: Vec<Stray>,
+    guide: Option<Guide>,
+    heard: Heard,
+    along: Along,
+    signals: Signals,
 }
 
 #[derive(Clone, Copy)]
@@ -186,8 +194,6 @@ struct Coming {
     to: Place,
     /// Seconds before they set out.
     wait: f64,
-    gait: f64,
-    speed: f64,
 }
 
 /// Someone of this land, where they stand.
@@ -199,6 +205,9 @@ struct Stander {
     placed: bool,
     /// How far into speaking they are.
     talk: f32,
+    /// How fast they walk, and how far through a stride they are.
+    speed: f64,
+    gait: f64,
     /// From another land, come to see the First Lamp.
     coming: Option<Coming>,
 }
@@ -212,6 +221,8 @@ impl Stander {
             heading: faces,
             placed: false,
             talk: 0.0,
+            speed: 0.0,
+            gait: 0.0,
             coming: None,
         }
     }
@@ -258,7 +269,16 @@ fn lit(here: &Here) -> usize {
 /// How many a task wants, if it counts.
 fn wants(task: &Task) -> Option<u32> {
     match *task {
-        Task::Find { n, .. } | Task::Herd { n, .. } | Task::Lamps { n, .. } => Some(n as u32),
+        Task::Find { n, .. }
+        | Task::Herd { n, .. }
+        | Task::Lamps { n, .. }
+        | Task::Listen { n, .. } => Some(n as u32),
+        Task::Follow {
+            beast: Beast::Moth,
+            hops,
+            ..
+        } => Some(hops as u32),
+        Task::Signal { boats, .. } => Some(boats.len() as u32),
         Task::Lit(n) => Some(n as u32),
         Task::Bring(_, n, _) => Some(n),
         _ => None,
@@ -456,6 +476,22 @@ impl Quests {
                         ..Put::at(here.plan().out_of_current(at))
                     })
                     .collect();
+            }
+            Task::Listen { n, round, wide, .. } => {
+                let mid = lay.find(here, round)?.0;
+                s.puts = strew(n, mid, wide, 0.0).into_iter().map(Put::at).collect();
+            }
+            // (The way it goes is found once the ground there is drawn.)
+            Task::Follow { from, .. } => s.puts = vec![Put::at(lay.find(here, from)?.0)],
+            Task::Walk { to, .. } => {
+                let (at, reach) = lay.find(here, to)?;
+                s.reach = reach.clamp(4.0, 14.0);
+                s.puts = vec![Put::at(at)];
+            }
+            Task::Signal { at, .. } => {
+                let (at, reach) = lay.find(here, at)?;
+                s.reach = reach.clamp(4.0, 22.0);
+                s.puts = vec![Put::at(at)];
             }
             Task::Herd { n, round, wide, .. } => {
                 let all = strew(n, lay.find(here, round)?.0, wide, 0.0);
@@ -943,13 +979,23 @@ impl Quests {
         self.offers(here, who).map(|_| false)
     }
 
+    /// Whether someone is out on a walk with you, and what is to be done
+    /// there comes before talking.
+    fn out_with(&self, who: Who) -> bool {
+        self.log.on.iter().any(|o| {
+            let steps = story::quest(&o.id).map_or(&[][..], |q| QUESTS[q].steps);
+            let walks = |s: &story::Step| matches!(s.task, Task::Walk { who: w, .. } if w == who);
+            steps.iter().any(walks)
+        })
+    }
+
     /// Offer to speak to whoever is near. Whether a talk has begun.
     fn meet(&mut self, here: &mut Here) -> bool {
         if matches!(here.way(), Way::Glide | Way::Boat) || here.clock() - self.parted < 0.5 {
             return false;
         }
         let near = (self.folk.iter())
-            .filter(|f| self.is_here(f.who) && here.near(f.at, NEAR))
+            .filter(|f| self.is_here(f.who) && here.near(f.at, NEAR) && !self.out_with(f.who))
             .min_by(|a, b| here.away(a.at).total_cmp(&here.away(b.at)))
             .map(|f| f.who);
         match near {
@@ -991,6 +1037,9 @@ impl Quests {
                 let p = s.puts[0];
                 let there = here.away(p.at) < s.reach && (you[1] - p.at[1]).abs() < 30.0;
                 done = there && slow && here.offer(format!("[E] {what}"));
+                if done && what.starts_with("Blow") {
+                    here.sound("tinwhistle");
+                }
             }
             Task::Carry { .. } => {
                 let p = s.puts[0];
@@ -1020,6 +1069,77 @@ impl Quests {
                     }
                 }
                 done = got.count_ones() as usize >= s.puts.len();
+            }
+            Task::Listen { .. } => {
+                s.heard.step(here, &s.puts, got);
+                for (i, p) in s.puts.iter().enumerate() {
+                    let level = (you[1] - p.at[1]).abs() < 2.6;
+                    if got >> i & 1 == 0 && p.firm && here.away(p.at) < 2.3 && level {
+                        got |= 1 << i;
+                        Self::found(here, got, s.puts.len());
+                    }
+                }
+                done = got.count_ones() as usize >= s.puts.len();
+            }
+            Task::Follow {
+                beast,
+                hops,
+                gap,
+                deed,
+                ..
+            } => {
+                if s.guide.is_none() {
+                    let from = s.puts[0].at;
+                    if here.away(from) < 500.0 {
+                        let seed = (jobs::seed_of(&on.id, on.step) % 628) as f64 / 100.0;
+                        if let Some(all) = deeds::path(here, from, hops, gap, seed) {
+                            s.guide = Some(Guide::new(&all, got.count_ones() as usize));
+                            s.puts = all;
+                        }
+                    }
+                }
+                if let Some(g) = &mut s.guide {
+                    let by = g.step(here, beast, &s.puts);
+                    let last = g.perch + 1 >= s.puts.len();
+                    if by && last && !deed.is_empty() {
+                        done = here.offer(format!("[E] {deed}"));
+                    } else if by {
+                        got |= 1 << g.perch;
+                        done = last;
+                        if beast == Beast::Moth {
+                            Self::found(here, got, s.puts.len());
+                        } else {
+                            here.sound("caw");
+                        }
+                        g.off(&s.puts);
+                    }
+                }
+            }
+            Task::Walk {
+                who, from, says, ..
+            } => {
+                let to = (s.puts[0].at, s.reach);
+                // (Taken up again another day, they are where they were.)
+                let begins = from.and_then(|f| self.lay.as_ref()?.find(here, f));
+                if let Some(f) = self.folk.iter_mut().find(|f| f.who == who && f.placed) {
+                    if let (false, Some((p, _))) = (s.going, begins) {
+                        if far(f.at, p) > 25.0 && here.away(f.at) > 12.0 {
+                            f.at = clear_spot(here, p[0], p[2], 0.0).unwrap_or(p);
+                        }
+                    }
+                    s.going = true;
+                    done = s.along.step(here, f, to, person(who).name, says);
+                }
+            }
+            Task::Signal { boats, .. } => {
+                let n = got.count_ones() as usize;
+                let mut talk = std::mem::take(&mut s.signals);
+                if talk.step(here, &s, boats, n) {
+                    got |= 1 << n;
+                    here.sound(&format!("wisp{}", n + 1));
+                }
+                s.signals = talk;
+                done = got.count_ones() as usize >= boats.len();
             }
             Task::Lamps { .. } => {
                 for (i, p) in s.puts.iter().enumerate() {
@@ -1167,9 +1287,8 @@ impl Quests {
                 visit,
                 to,
                 wait: if since { 0.0 } else { 0.7 * k as f64 },
-                gait: 0.37 * k as f64,
-                speed: 0.0,
             });
+            f.gait = 0.37 * k as f64;
             self.folk.push(f);
         }
     }
@@ -1231,12 +1350,12 @@ impl Quests {
         } else {
             (left * 1.2).min(2.3)
         };
-        c.speed = ease(c.speed, want, 5.0, dt);
-        if left > 0.15 && c.speed > 0.02 {
-            let by = (c.speed * dt).min(left);
+        f.speed = ease(f.speed, want, 5.0, dt);
+        if left > 0.15 && f.speed > 0.02 {
+            let by = (f.speed * dt).min(left);
             let to = [(c.to[0] - f.at[0]) / left, (c.to[2] - f.at[2]) / left];
             f.at = here.grounded([f.at[0] + by * to[0], f.at[1], f.at[2] + by * to[1]]);
-            c.gait += by / 1.45;
+            f.gait += by / 1.45;
             let turn = wrap(to[0].atan2(to[1]) - f.heading);
             f.heading += turn * (1.0 - (-6.0 * dt).exp());
         }
@@ -1248,7 +1367,7 @@ impl Quests {
         let speaker = self.talk.as_ref().and_then(|t| t.who);
         for f in &mut self.folk {
             Self::walk(f, here);
-            if f.coming.as_ref().is_some_and(|c| c.speed > 0.3) {
+            if f.speed > 0.3 {
                 continue;
             }
             // They turn to whoever comes up to them.
@@ -1414,6 +1533,43 @@ impl Quests {
             }
             Task::Find { up, .. } => left().map(|[x, y, z]| ("quest", [x, y + up + 0.6, z])),
             Task::Lamps { .. } => left().map(|[x, y, z]| ("quest", [x, y + 2.6, z])),
+            Task::Listen { round, wide, .. } => {
+                if !stage.heard.words.is_empty() {
+                    let (n, of) = self.count(here, on, now)?;
+                    goal.hint = format!("{n} of {of}. {}", stage.heard.words);
+                }
+                // (Only where to begin: from there all of them are heard.)
+                let mid = self.lay.as_ref()?.find(here, round)?.0;
+                let lost = stage.heard.words.is_empty() && here.away(mid) > 15.0;
+                (lost || here.away(mid) > wide + 25.0).then_some(("quest", mid))
+            }
+            Task::Follow { beast, .. } => match &stage.guide {
+                Some(g) => {
+                    if g.out {
+                        goal.hint = "It has gone dark. Stand still a moment, and then walk.".into();
+                    }
+                    let up = if beast == Beast::Moth { 1.9 } else { 1.1 };
+                    Some(("quest", [g.at[0], g.at[1] + up, g.at[2]]))
+                }
+                None => Some(("quest", stage.puts[0].at)),
+            },
+            Task::Walk { who, .. } if stage.along.left => {
+                goal.title = format!("Go back for {}", person(who).name);
+                goal.hint = "You have walked on without them.".into();
+                person_at(who)
+            }
+            Task::Walk { .. } => {
+                let [x, y, z] = stage.puts[0].at;
+                Some(("quest", [x, y + 2.0, z]))
+            }
+            Task::Signal { boats, .. } => {
+                if let Some(w) = stage.signals.words(boats.get(on.got.count_ones() as usize)) {
+                    let (n, of) = self.count(here, on, now)?;
+                    goal.hint = format!("{n} of {of}. {w}");
+                }
+                let [x, y, z] = stage.puts[0].at;
+                (!stage.signals.busy()).then_some(("quest", [x, y + 2.0, z]))
+            }
             Task::Herd { to, .. } => {
                 let lost = (stage.strays.iter().enumerate())
                     .filter(|(i, w)| on.got >> i & 1 == 0 && !w.with_you)

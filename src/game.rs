@@ -1239,7 +1239,10 @@ impl Game {
             if self.plan.is_some() {
                 self.run_parts(&wish, &was, prompt, dt);
                 prompt = self.offered.take().filter(|o| !o.is_empty());
-                prompt = self.jot(wish.act && !was.act && !held, prompt);
+                // (Not while they are held by someone or something.)
+                if !self.held {
+                    prompt = self.jot(wish.act && !was.act && !held, prompt);
+                }
             }
             if prompt.is_none() && !self.held && self.beside() {
                 prompt = Some("[F] Ride".into());

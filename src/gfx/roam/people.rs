@@ -53,7 +53,7 @@ pub fn figure(at: [f64; 3], joints: Joints, d: &Dress) -> Someone {
 }
 
 /// Add `from`, `size` times as large, turned by `turn` and moved to `by`.
-fn set(m: &mut Mesh, from: &Mesh, by: V3, turn: f32, size: f32) {
+pub(super) fn set(m: &mut Mesh, from: &Mesh, by: V3, turn: f32, size: f32) {
     let (s, c) = turn.sin_cos();
     let spin = |v: &[f32]| [v[0] * c + v[2] * s, v[1], v[2] * c - v[0] * s];
     for v in from.v.chunks_exact(VERTEX_STRIDE) {

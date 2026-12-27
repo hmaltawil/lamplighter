@@ -1,10 +1,11 @@
 //! What is seen of the quests: people, what they have lost, the lamps along
 //! the road and the First Lamp.
 
-use super::story::{person, Hat, Task, Who};
+use super::story::{person, Beast, Hat, Task, Thing, Who};
 use super::{wrap, Quests};
 use crate::game::Here;
 use crate::gfx::roam::character::{joints, Moves};
+use crate::gfx::roam::guides;
 use crate::gfx::roam::math::{add, cross, norm, scale};
 use crate::gfx::roam::people::{self, Held};
 use crate::gfx::roam::survey::Place;
@@ -17,7 +18,7 @@ const SEEN: f64 = 250.0;
 fn held(who: Who) -> Held {
     match who {
         Who::Hen | Who::Joss | Who::Greta | Who::Dina | Who::Sumi | Who::Tock => Held::Lantern,
-        Who::Wren | Who::Sigrun => Held::Lantern,
+        Who::Wren | Who::Sigrun | Who::Lio => Held::Lantern,
         Who::Kenji => Held::Broom,
         Who::Tobb | Who::Aslak => Held::Crook,
         Who::Brannoch | Who::Ansel => Held::Hammer,
@@ -62,11 +63,10 @@ impl Quests {
             let own = set.t + k as f32 * 13.7;
             let speaks = speaker == Some(f.who);
             let wave = 0.32 + 0.28 * (own * 1.7).sin() * (own * 0.63).cos();
-            let (speed, gait) = (f.coming.as_ref()).map_or((0.0, 0.0), |c| (c.speed, c.gait));
             let mut j = joints(&Moves {
                 heading: wrap(f.heading) as f32,
-                speed: speed as f32,
-                stride: gait.rem_euclid(1.0) as f32,
+                speed: f.speed as f32,
+                stride: f.gait.rem_euclid(1.0) as f32,
                 time: own,
                 reach: f.talk * wave,
                 lean: 0.012 * (own * 0.5).sin(),
@@ -146,6 +146,82 @@ impl Quests {
                             let at = set.rel(up(p.at, high + 1.2));
                             people::glint(&mut set.mesh, at, away as f32, t + i as f32);
                         }
+                    }
+                }
+                Task::Listen { what, .. } => {
+                    for (i, p) in s.puts.iter().enumerate() {
+                        // (Not to be found by looking.)
+                        if on.got >> i & 1 == 0 && p.firm && set.away(p.at) < 13.0 {
+                            let at = set.rel(p.at);
+                            people::thing(&mut set.mesh, what, at, i as f32 * 1.9, t);
+                        }
+                    }
+                    for (i, since) in &s.heard.rings {
+                        let p = s.puts[*i].at;
+                        if on.got >> i & 1 == 0 && set.away(p) < 34.0 {
+                            let at = set.rel(p);
+                            let age = (here.clock() - since) as f32;
+                            guides::sounding(&mut set.mesh, at, age);
+                        }
+                    }
+                }
+                Task::Follow { beast, deed, .. } => {
+                    let Some(g) = &s.guide else { continue };
+                    let fly = if g.along < 1.0 { 1.0 } else { 0.0 };
+                    let (at, turn) = (set.rel(g.at), g.heading as f32);
+                    let last = s.puts[s.puts.len() - 1].at;
+                    match beast {
+                        Beast::Jackdaw => {
+                            let home = g.perch + 1 >= s.puts.len() && g.along >= 1.0;
+                            // (Beside its nest, and not in it.)
+                            let at = if home { add(at, [0.8, 0.0, 0.3]) } else { at };
+                            guides::jackdaw(&mut set.mesh, at, turn, fly, !home, t);
+                            if !deed.is_empty() && set.away(last) < 90.0 {
+                                let at = set.rel(last);
+                                guides::nest(&mut set.mesh, at, true, t);
+                            }
+                        }
+                        Beast::Moth => {
+                            let glow = if g.out { 0.0 } else { 1.0 };
+                            guides::moth(&mut set.mesh, at, turn, fly, glow, t);
+                            if fly == 0.0 {
+                                let at = add(at, [0.25, 0.0, 0.1]);
+                                people::thing(&mut set.mesh, Thing::Cocoon, at, 0.0, t);
+                            }
+                        }
+                    }
+                    if mine && set.away(g.at) > 16.0 {
+                        let (p, away) = (set.rel(up(g.at, 1.0)), set.away(g.at) as f32);
+                        people::glint(&mut set.mesh, p, away * 0.7, t);
+                    }
+                }
+                Task::Walk { .. } if s.puts[0].firm => self.ring(set, s.puts[0].at, s.reach),
+                Task::Signal { boats, .. } if s.puts[0].firm => {
+                    let p = s.puts[0].at;
+                    if !s.signals.busy() {
+                        self.ring(set, p, s.reach);
+                    }
+                    let n = on.got.count_ones() as usize;
+                    let sea = s.signals.boats.get(n.min(boats.len() - 1));
+                    let turn = sea.map_or(0.0, |b| (b[0] - p[0]).atan2(b[2] - p[2]));
+                    // In hand it stands where they stand.
+                    let at = if s.signals.busy() {
+                        let (you, a) = (here.at(), turn);
+                        let (s, c) = a.sin_cos();
+                        [
+                            you[0] + 0.7 * s + 0.8 * c,
+                            you[1],
+                            you[2] + 0.7 * c - 0.8 * s,
+                        ]
+                    } else {
+                        p
+                    };
+                    let at = set.rel(at);
+                    guides::shutter(&mut set.mesh, at, turn as f32, s.signals.lit());
+                    for (k, b) in s.signals.boats.iter().enumerate() {
+                        let at = set.rel(*b);
+                        let lit = s.signals.shows == Some(k);
+                        guides::boat(&mut set.mesh, at, k, turn as f32, lit, t);
                     }
                 }
                 Task::Do(..) if s.puts[0].firm => self.ring(set, s.puts[0].at, s.reach),
