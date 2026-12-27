@@ -1267,12 +1267,10 @@ impl Game {
             }
             let y = &mut self.you;
             (y.way, y.heading, y.speed, y.v, y.turning) = was;
-            if show.way != Way::Foot {
-                // (Their lantern is behind or above: lit from this side.)
-                let (e, t) = (camera.eye, camera.target);
-                let mid = |k: usize| 0.55 * e[k] + 0.45 * t[k];
-                figures.3 = [mid(0), mid(1) + 0.9, mid(2)];
-            }
+            // (Their lantern is beside, behind or above: lit from this side.)
+            let (e, t) = (camera.eye, camera.target);
+            let mid = |k: usize| 0.55 * e[k] + 0.45 * t[k];
+            figures.3 = [mid(0), mid(1) + 0.9, mid(2)];
             figures
         } else {
             self.pose(dt);
@@ -1448,7 +1446,10 @@ impl Game {
         let (frame, stance, seat) = self.stance(time);
         let tack = roam::colour(self.look.tack);
         let mut horses = Vec::new();
-        let shown = self.posed.is_none() && far(y.at, self.steed.at) < 260.0;
+        // (Not in the way of someone trying things on.)
+        let shown = self.posed.is_none()
+            && (self.showing.is_none() || mounted)
+            && far(y.at, self.steed.at) < 260.0;
         if shown {
             horses.push(roam::Horse {
                 at: self.steed.at,
