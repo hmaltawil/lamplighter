@@ -271,6 +271,16 @@ impl Solids {
         }
     }
 
+    /// A beacon of stone (`props::beacon`) at `p`, `size` times as large: its
+    /// steps to go up, and the pillar in the middle.
+    pub fn beacon(&mut self, p: [f64; 3], size: f64) {
+        // (Each a hair lower than it is drawn, so that none is too high a
+        // step for the largest.)
+        for (r, top) in [(2.3, 0.22), (1.75, 0.455), (1.2, 0.69), (0.6, 3.0)] {
+            self.set.push((p, r * size, top * size));
+        }
+    }
+
     fn add(&mut self, s: Solid) {
         let r = s.reach() + 1.0;
         let sq = |v: f64| (v / SQUARE).floor() as i32;
@@ -316,6 +326,10 @@ impl Solids {
     pub fn wall(&self, p: [f64; 3]) -> bool {
         self.near(p[0], p[2]).any(|s| {
             matches!(s.form, Form::Model(_)) && s.stops([p[0], p[1] - 0.6, p[2]], 0.2, 0.8)
+        }) || self.set.iter().any(|(at, r, top)| {
+            // (What is as thick and as high as a wall.)
+            let up = p[1] - at[1];
+            *r > 0.8 && *top > 3.0 && up < *top && (p[0] - at[0]).hypot(p[2] - at[2]) < r + 0.2
         })
     }
 }

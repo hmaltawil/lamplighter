@@ -478,6 +478,12 @@ impl Game {
         if let Some([x, z]) = self.back_to {
             self.put(x, z);
         }
+        self.solids.set.clear();
+        for (k, b) in plan.beacons.iter().enumerate() {
+            if k != 2 || !plan.afloat {
+                self.solids.beacon(*b, 1.0);
+            }
+        }
         let places = plan.beacons.iter().chain([&plan.ember]);
         let mut places: Vec<_> = places.map(|b| (b[0], b[2])).collect();
         // Room to take off from the hill, too.

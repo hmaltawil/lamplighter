@@ -1119,14 +1119,25 @@ pub fn lamp(m: &mut Mesh, p: V3, land: usize, lit: f32, t: f32) {
     flame(m, 2.6, 0.085);
 }
 
+/// How much greater the First Lamp is than any other beacon.
+pub const FIRST: f64 = 2.3;
+const STONES: usize = 6;
+
+/// Where the stones about the First Lamp stand, when it is at `p`.
+pub fn ring(p: [f64; 3]) -> [[f64; 3]; STONES] {
+    std::array::from_fn(|k| {
+        let a = (k as f64 + 0.5) / STONES as f64 * std::f64::consts::TAU;
+        [p[0] + 11.0 * a.cos(), p[1], p[2] - 11.0 * a.sin()]
+    })
+}
+
 /// The First Lamp: a beacon grown great, in a ring of standing stones, the
 /// Great Lantern hung over its bowl once it is `whole`.
 pub fn first_lamp(m: &mut Mesh, p: V3, whole: f32, lit: f32, t: f32) {
     let mut b = Mesh::default();
     props::beacon(&mut b, [0.0; 3], false);
     props::bowl(&mut b, [0.0; 3], 0.0, t);
-    set(m, &b, p, 0.0, 2.3);
-    const STONES: usize = 6;
+    set(m, &b, p, 0.0, FIRST as f32);
     for k in 0..STONES {
         let (s, c) = ((k as f32 + 0.5) / STONES as f32 * TAU).sin_cos();
         let foot = add(p, [c * 11.0, -1.5, s * 11.0]);
