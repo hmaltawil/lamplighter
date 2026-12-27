@@ -46,12 +46,10 @@
 .shops-spare { padding: .9rem 0; border-bottom: 1px solid #1c214540; }
 .shops-more summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-size: .97rem; text-decoration: underline; text-underline-offset: 3px; }
 /* What they are saving for: under the purse, for a moment or until they have it */
-#shops-aim { position: absolute; top: calc(var(--t) + 134px); right: var(--r); text-align: right; font-size: .92rem; line-height: 1.25; max-width: min(17rem, 44vw); opacity: 0; transition: opacity .6s; }
-#shops-aim.on { opacity: 1; }
+#shops-aim { display: none; margin-top: .5rem; background: #0b1029a6; border-radius: 4px; padding: .25rem .6rem .3rem; text-align: right; font-size: .92rem; line-height: 1.25; max-width: min(17rem, 44vw); }
+#shops-aim.on { display: block; }
 #shops-aim b { display: block; font-weight: 600; }
 #shops-aim.ready b { color: #ffd27a; }
-#fps:not([hidden]) ~ #shops-aim { top: calc(var(--t) + 158px); }
-body:has(#shops-aim.on) #got { top: calc(var(--t) + 182px); }
 .shops-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; margin-top: .55rem; }
 .shops-foot small { font-size: .93rem; }
 .shops-foot .do:hover:not(:disabled) svg { fill: #ffd27a; }

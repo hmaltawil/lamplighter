@@ -274,7 +274,7 @@ Parts.add("shops", game => {
       if (!rest.length) continue;
       const more = el("details", null, "shops-more"), list = el("ul", null, "shops-brief"); more.dataset.slot = s.id; more.open = unfolded.has(s.id);
       more.addEventListener("toggle", () => unfolded[more.open ? "add" : "delete"](s.id));
-      const fold = el("summary", `${rest.length} more to be had`); fold.tabIndex = 0; more.append(fold, list);
+      const fold = el("summary", `${rest.length} more to be had`); more.append(fold, list);
       for (const w of rest) {
         const li = el("li"), head = el("h3", w.name), foot = el("div", null, "shops-foot"); head.prepend(swatch(w.tint));
         foot.append(glims(w.glims), el("small", `${w.from}, in ${land(w.land)}`), aim(w.id, node, wardrobe));
@@ -290,10 +290,12 @@ Parts.add("shops", game => {
   let reach = null;
 
   // --- in sight while playing: what they are saving for ---
-  const sight = el("div"); sight.id = "shops-aim"; game.hud.append(sight);
+  const sight = el("div"); sight.id = "shops-aim"; game.side.append(sight);
   let last = null, was = null, fade = 0;
   function saving(a, told) {
     // (Not while they are against the clock.)
+    // (Nor before the first beacon, when there is enough to learn.)
+    if (!told.lit.some(Boolean) && !a?.kept) a = null;
     const key = JSON.stringify(a) + (told.timer != null);
     if (key === last) return;
     const first = last === null; last = key;

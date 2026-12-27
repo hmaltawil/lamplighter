@@ -168,7 +168,7 @@ on, with the figure as `Here::show` sets it.
 part, for players change them. Write a key as it is to begin with, "[E] Trade",
 and `lettered`, `say`, `tip` and prompts put in what the player has in hand (a
 key, a gamepad's button, or nothing by touch). A leaf's `key` and `button` open
-and shut it. Every button, slider and list in a leaf is reached by the arrow
+and shut it; a key for anything else goes in the `ACTS` table there. Every button, slider and list in a leaf is reached by the arrow
 keys and the gamepad without more work, if it is a real `button`, `input` or
 `select`. `game.hands.of(e.code)` says what a key does, for the few that must.
 
@@ -176,7 +176,8 @@ keys and the gamepad without more work, if it is a real `button`, `input` or
 tips wait for each other, and one goes when `done(told)` is true. In CSS,
 `--mid` is where things in the middle begin under the compass, and `--low`
 where they end above the thumbs: use them, not figures of your own, and phones
-work. `.tabs` is the row for pages within a leaf. `node tools/play/hands.js`
+work. What is always counted goes in `game.side`, under the purse, one below the
+other. `.tabs` is the row for pages within a leaf. `node tools/play/hands.js`
 plays with keys, touch and gamepad and finds what lies over what.
 
 ## Dares and the dark

@@ -77,6 +77,9 @@ const makeOver = game => {
     teach(t);
   }
   let hintDue = 0;
+  // (What is got, and on a phone what is said, begins under all that stands at
+  // the right, however much that is.)
+  new ResizeObserver(() => { const r = $("right").getBoundingClientRect(); if (r.height) document.documentElement.style.setProperty("--under", r.bottom + "px"); }).observe($("right"));
 
   // --- words at the side ---
   const linger = () => [1, 1.6, 2.6][set.linger] || 1;

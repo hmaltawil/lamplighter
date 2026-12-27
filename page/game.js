@@ -254,7 +254,7 @@
     el, icon, glims, many, lettered, banner, got, tip, ask, pack, open: sheet.open, shut: sheet.shut, tabs: sheet.tabs, again, playing, glance: () => { once = true; },
     say: (text, ms) => say(text, ms), touching: () => hands.hand === "touch", told: () => told, land: () => land,
     items: CAT.items, works: CAT.works, ranks: CAT.ranks, opens: CAT.opens, lands: LANDS,
-    lacks: id => play.lacks(id), asks: id => play.asks(id), set, hud: $("hud"), sound: Sound,
+    lacks: id => play.lacks(id), asks: id => play.asks(id), set, hud: $("hud"), side: $("right"), sound: Sound,
   });
   for (const part of Parts.all()) {
     Object.assign(ICON, part.icons);

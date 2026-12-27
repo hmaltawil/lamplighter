@@ -10,7 +10,7 @@
 #dares-glow.dares-on { opacity: 1; }
 #dares-glow i { display: block; height: 100%; width: calc(var(--f, 1) * 100%); background: linear-gradient(90deg, var(--ember), var(--flame)); transition: width .15s; }
 #dares-glow.dares-low { box-shadow: 0 0 0 2px #ffb4a0; }
-#dares-run { position: absolute; top: var(--mid); left: 50%; translate: -50% 0; text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#dares-run { position: absolute; top: var(--mid); left: 50%; translate: -50% 0; text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; background: #0b1029a6; border-radius: 4px; padding: .25rem .9rem .4rem; }
 #dares-run b { display: block; font-weight: 500; font-size: 2rem; line-height: 1.05; }
 #dares-run span { font-size: 1rem; margin: 0 .45em; }
 #dares-run .dares-gold { color: #ffc65c; }
@@ -37,3 +37,9 @@
 #dares h2 + p { margin-top: .3rem; max-width: 62ch; }
 #dares p + h2 { margin-top: 1.3rem; }
 @media (max-width: 760px) { #dares-great { width: 80vw; } }
+/* (On a phone the clock stands under what else there is to count.) */
+@media (max-width: 760px) and (orientation: portrait) {
+  #dares-run { left: auto; right: var(--r); translate: none; top: calc(var(--under, 150px) + 8px); text-align: right; padding: .2rem .6rem .35rem; }
+  #dares-run b { font-size: 1.6rem; }
+  #dares-run span { display: block; margin: 0; font-size: .92rem; }
+}
