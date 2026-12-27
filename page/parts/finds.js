@@ -58,7 +58,7 @@ Parts.add("finds", game => {
   const TABS = [["treasures", "Treasures"], ["materials", "Materials"], ["making", "Making"]];
   function draw(node) {
     const pack = game.pack(), told = game.ask("finds", { book: true }).said;
-    const tabs = el("div", null, "finds-tabs");
+    const tabs = el("div", null, "tabs finds-tabs");
     for (const [id, name] of TABS) {
       const b = el("button", name); b.setAttribute("aria-pressed", id === tab);
       b.addEventListener("click", () => { tab = id; draw(node); node.scrollTop = 0; node.querySelector('.finds-tabs [aria-pressed="true"]').focus({ preventScroll: true }); });
@@ -176,7 +176,7 @@ Parts.add("finds", game => {
       }
       out.push(el("h2", "For a trader to make better"), ul);
     }
-    out.push(el("p", (game.touching() ? "What is kept at hand has a button of its own." : "What is kept at hand is used with Q, and X brings out the next.") + (could.length < makings.length ? " There is more to make of what grows in lands not open yet." : ""), "finds-chests"));
+    out.push(el("p", (game.touching() ? "What is kept at hand has a button of its own." : `What is kept at hand is used with ${game.hands.named("tool") ?? "a key of its own"}${game.hands.named("next") ? `, and ${game.hands.named("next")} brings out the next` : ""}.`) + (could.length < makings.length ? " There is more to make of what grows in lands not open yet." : ""), "finds-chests"));
     return out;
   }
 
@@ -195,15 +195,7 @@ Parts.add("finds", game => {
 
   // What is gathered for, under the purse: how much there is of what it takes.
   const aim = el("div"); aim.id = "finds-aim"; aim.hidden = true; game.hud.append(aim);
-  let aimed = "", crossed = false;
-
-  addEventListener("keydown", e => {
-    if (e.code === "KeyX" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && game.playing()) { game.ask("finds", { next: true }); e.preventDefault(); return; }
-    if (e.code !== "KeyC" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || document.body.classList.contains("title")) return;
-    const s = document.getElementById("sheet");
-    !s.hidden && s.dataset.leaf === "finds" ? game.shut() : game.open("finds");
-    e.preventDefault();
-  });
+  let aimed = "";
 
   // Say, the first time, when there is enough of what something takes.
   const cried = new Set();
@@ -224,17 +216,13 @@ Parts.add("finds", game => {
       gather: "M12 22V10M12 14C6 14 4 10 4 6c5 0 8 3 8 8zM12 11c0-5 3-8 8-8 0 5-3 8-8 8z",
       needle: "M12 1 17 12 12 23 7 12zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z",
     },
-    leaves: [{ id: "finds", name: "Finds", nav: true, draw }],
+    leaves: [{ id: "finds", name: "Finds", nav: true, key: "KeyC", button: 14, draw }],
     tell(mine) {
       const now = mine ? JSON.stringify(mine) : "";
       if (now !== aimed) {
         aimed = now; aim.hidden = !mine;
         if (mine) aim.replaceChildren(el("b", mine.name), ...mine.needs.map(([id, have, want]) => put(el("span", null, have < want ? "" : "whole"), picture(id, "small"), `${have} of ${want}`)));
       }
-      // (On a gamepad, right on the cross.)
-      const cross = [...(navigator.getGamepads?.() || [])].some(g => g?.buttons[15]?.pressed);
-      if (cross && !crossed) game.ask("finds", { next: true });
-      crossed = cross;
     },
     happened(what, rest) {
       if (what === "got") could();

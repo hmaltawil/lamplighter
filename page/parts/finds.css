@@ -1,12 +1,11 @@
 /* Things to gather and collect, and making things of them */
 .finds-pic { display: block; width: 88px; height: 88px; object-fit: contain; }
 .finds-pic.small { width: 28px; height: 28px; margin: -3px 0; }
-.finds-tabs, .finds-lands { display: flex; flex-wrap: wrap; gap: .2rem 1.4rem; margin: -.5rem 0 .9rem; }
-.finds-tabs button, .finds-lands button { padding: 0; border-bottom: 3px solid #0000; }
-.finds-tabs button { font-size: 1.12rem; }
+.finds-lands { display: flex; flex-wrap: wrap; gap: .2rem 1.4rem; margin: -.5rem 0 .9rem; }
+.finds-lands button { padding: 0; border-bottom: 3px solid #0000; }
 .finds-lands { gap: 0 1.1rem; margin-top: -.6rem; }
 .finds-lands button { font-size: .95rem; }
-.finds-tabs [aria-pressed=true], .finds-lands [aria-pressed=true] { border-color: var(--ember); }
+.finds-lands [aria-pressed=true] { border-color: var(--ember); }
 #finds h2 small { font-size: 1rem; font-weight: 400; }
 #finds small { font-variant-numeric: tabular-nums; }
 .finds-shelf { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(245px, 1fr)); gap: 1.1rem 1.7rem; margin: .8rem 0 1.2rem; }
@@ -42,13 +41,13 @@
 .finds-needs span { display: inline-flex; align-items: center; gap: .3rem; }
 .finds-needs .finds-pic { width: 26px; height: 26px; }
 .finds-needs .short { color: #8c340c; }
-#finds-found { position: absolute; left: 50%; top: 15%; translate: -50% 0; width: min(88vw, 25rem); display: grid; justify-items: center; text-align: center; animation: rise .7s ease-out; }
+#finds-found { position: absolute; left: 50%; top: calc(var(--mid) + 1rem); translate: -50% 0; width: min(88vw, 25rem); display: grid; justify-items: center; text-align: center; animation: rise .7s ease-out; }
 #finds-found .finds-pic { width: 132px; height: 132px; filter: drop-shadow(0 0 18px #ff9d3f8c); }
 #finds-found b { font-weight: 500; font-size: 1.9rem; line-height: 1.1; margin-top: .2rem; }
 #finds-found p { margin-top: .35rem; }
 #finds-found small { margin-top: .35rem; font-size: .95rem; color: #ffd27a; }
 @media (max-height: 480px) {
-  #finds-found { top: 12%; }
+  #finds-found { top: var(--mid); }
   #finds-found .finds-pic { width: 84px; height: 84px; }
   #finds-found b { font-size: 1.4rem; }
 }

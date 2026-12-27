@@ -355,7 +355,7 @@ impl Spark {
         for (k, q) in self.behind.iter().enumerate().skip(1) {
             let u = 1.0 - k as f32 / 9.0;
             let p = add(stand(*q), [0.0, hop(k as f32 * 0.03), 0.0]);
-            props::speck(m, p, 0.08 * u, scale([1.0, 0.42, 0.08], u));
+            props::speck(m, p, 0.13 * u, scale([1.0, 0.42, 0.08], u));
         }
         let p = add(stand(self.at), [0.0, hop(0.0), 0.0]);
         props::wisp(

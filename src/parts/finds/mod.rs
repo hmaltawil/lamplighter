@@ -792,7 +792,7 @@ impl Finds {
             return;
         }
         let more = HANDY.iter().filter(|h| here.pack().has(h) > 0).count() > 1;
-        let of = |name: &str| format!("{name} ({n}){}", if more { "  [X] next" } else { "" });
+        let of = |name: &str| format!("{name} ({n}){}", if more { "  [R] next" } else { "" });
         #[allow(clippy::collapsible_match)]
         match id.as_str() {
             GUST if here.way() != Way::Boat => {

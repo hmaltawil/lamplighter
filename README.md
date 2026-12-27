@@ -12,16 +12,20 @@ compiled to WebAssembly and drawn with WebGL 2.
 
 | | Keyboard and mouse | Touch | Gamepad |
 |---|---|---|---|
-| Move | W A S D or arrows | left thumb | left stick |
-| Look | mouse (click the view, or drag) | drag on the right | right stick |
+| Move | W A S D or arrows; X keeps going | thumb on the ring | left stick |
+| Look | mouse (click the view, or drag); V looks ahead, the wheel goes nearer | drag on the other side | right stick, pressed to look ahead |
 | Jump; again in the air opens the glider | Space | Jump | A |
 | Run, sprint, spend a gust of wind | Shift | Fast | B or right trigger |
-| Light, take, write down | E | Act | X |
-| Use what is in hand | Q | Use | either shoulder |
-| Horse, on and off | F | the horse button | Y |
-| Map, bag, notebook, finds, travel | M, B, N, C, T | top right | Back, Start |
+| Light, take, write down | E, or click | Act | X |
+| Throw light, use what is in hand | Q, or right click | the button that comes up | right shoulder |
+| Bring out what is next to hand | R | | left shoulder |
+| Horse, on and off | F | the horseshoe | Y |
+| Map, quests, bag, finds | M, J, B, C | top right | the cross |
+| Trials, notebook, wardrobe, travel, settings | L, N, O, T, P or Escape | top right | Menu, then the shoulders |
 | Full screen | G | top right | |
 
+All keys and buttons can be changed in Settings, where there are also larger
+words, slower messages, darker backing and less movement.
 A boat comes by itself in deep water. Progress is kept in the browser.
 
 ## Build
@@ -37,7 +41,7 @@ file. `dist/` can be put on any web server as it is.
 
 `?land=0` to `?land=5` starts in that land. `?still` starts without running,
 with `window.stage` to step the game by hand: that is how it is tested
-without a graphics card.
+without a graphics card. `?watch` has the same `stage` with the game running.
 
 How the game fits together, its numbers and its look: [DESIGN.md](DESIGN.md).
 
@@ -66,8 +70,10 @@ How the game fits together, its numbers and its look: [DESIGN.md](DESIGN.md).
   flames, rings), `survey.rs` (where a land's beacons stand, worked out from
   the land; and the map), `bridge.rs` (land built in a web worker and handed
   over)
-- `page/`: the page: `game.js` (loading, controls, what is written over the
-  view), `sound.js` (footsteps, chimes and music), `worker.js`
+- `page/`: the page: `game.js` (loading, saving, frames, what events say),
+  `hands.js` (keys, mouse, touch, gamepad), `over.js` (what is written over
+  the view, and the tips), `sheet.js` (the pages, and settings), `map.js`,
+  `sound.js` (footsteps, chimes and music), `worker.js`
 
 ### Copied from VeloForge
 
