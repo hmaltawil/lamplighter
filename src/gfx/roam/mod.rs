@@ -9,6 +9,7 @@ pub mod courses;
 pub mod crafts;
 pub mod finds;
 pub mod gloom;
+pub mod haunts;
 pub mod hoard;
 pub mod horse;
 pub mod people;

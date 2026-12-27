@@ -110,6 +110,8 @@ pub struct Out {
     /// Flame lost to blows, and the way they push (m/s).
     pub hurt: f64,
     pub knock: [f64; 2],
+    /// Flame the cold of one near by has drawn off: it never takes the last.
+    pub chill: f64,
     /// Flame given.
     pub mend: f64,
     /// Shades let go: which kind.
@@ -280,6 +282,7 @@ impl Lantern {
     /// Take the blows of this step: whether the flame went out.
     pub fn suffer(&mut self, here: &Now, out: &mut Out) -> bool {
         self.flame = (self.flame + out.mend).min(here.power.flame);
+        self.flame = (self.flame - out.chill).max(self.flame.min(KEPT));
         if out.hurt <= 0.0 {
             return false;
         }

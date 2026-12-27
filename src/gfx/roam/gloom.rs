@@ -8,24 +8,24 @@ use super::math::*;
 use super::props::{flame, EMBER, WISP};
 use std::f32::consts::{PI, TAU};
 
-const COLD: V3 = [0.10, 0.42, 0.62];
+pub(super) const COLD: V3 = [0.10, 0.42, 0.62];
 const CLOTH: V3 = [0.030, 0.034, 0.075];
-const LINING: V3 = [0.012, 0.012, 0.03];
+pub(super) const LINING: V3 = [0.012, 0.012, 0.03];
 const WOOD: V3 = [0.2, 0.1, 0.045];
 const BRASS: V3 = [0.46, 0.27, 0.07];
-const UPRIGHT: [V3; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+pub(super) const UPRIGHT: [V3; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 
-fn up(p: V3, y: f32) -> V3 {
+pub(super) fn up(p: V3, y: f32) -> V3 {
     [p[0], p[1] + y, p[2]]
 }
 
 /// Forward and right of someone facing `heading`.
-fn ways(heading: f32) -> (V3, V3) {
+pub(super) fn ways(heading: f32) -> (V3, V3) {
     let (s, c) = heading.sin_cos();
     ([s, 0.0, -c], [c, 0.0, s])
 }
 
-fn speck(m: &mut Mesh, p: V3, r: f32, c: V3) {
+pub(super) fn speck(m: &mut Mesh, p: V3, r: f32, c: V3) {
     let v = [[r, 0.0, 0.0], [0.0, 0.0, r], [-r, 0.0, 0.0], [0.0, 0.0, -r]];
     for k in 0..4 {
         let (a, b) = (add(p, v[k]), add(p, v[(k + 1) % 4]));
@@ -56,7 +56,7 @@ pub struct Bearing {
 
 /// Cloth over rings of corners: `at(k, a)` is ring `k` of `rings` at `a` of a
 /// turn, `col(k)` its colour. Smooth, as cloth is.
-fn cloth(
+pub(super) fn cloth(
     m: &mut Mesh,
     rings: usize,
     round: usize,
@@ -95,7 +95,16 @@ fn cloth(
 /// A hanging cloak: from the torn hem at `p` to a neck `tall` over it, `wide`
 /// at the hem, which trails behind the way it leans; its folds move with `t`.
 #[allow(clippy::too_many_arguments)]
-fn cloak(m: &mut Mesh, p: V3, tall: f32, wide: f32, lean: V3, t: f32, seed: f32, col: V3) {
+pub(super) fn cloak(
+    m: &mut Mesh,
+    p: V3,
+    tall: f32,
+    wide: f32,
+    lean: V3,
+    t: f32,
+    seed: f32,
+    col: V3,
+) {
     const N: usize = 22;
     // Up the figure: how high, and how wide.
     const CUT: [(f32, f32); 9] = [
@@ -145,7 +154,7 @@ fn cloak(m: &mut Mesh, p: V3, tall: f32, wide: f32, lean: V3, t: f32, seed: f32,
 
 /// A sleeve that hangs open: from the shoulder, by the elbow, to the hand,
 /// `r` wide there, its mouth drooping by `drape`.
-fn sleeve(m: &mut Mesh, way: [V3; 3], r: [f32; 2], drape: f32, col: V3) {
+pub(super) fn sleeve(m: &mut Mesh, way: [V3; 3], r: [f32; 2], drape: f32, col: V3) {
     const K: usize = 7;
     let on = |u: f32| {
         let (a, b) = (lerp(way[0], way[1], u), lerp(way[1], way[2], u));
@@ -219,7 +228,7 @@ fn hood(m: &mut Mesh, head: V3, heading: f32, s: f32, t: f32, col: V3) {
 }
 
 /// Two eyes and the dark they look out of.
-fn eyes(m: &mut Mesh, head: V3, heading: f32, size: f32, wide: f32, col: V3) {
+pub(super) fn eyes(m: &mut Mesh, head: V3, heading: f32, size: f32, wide: f32, col: V3) {
     let (f, r) = ways(heading);
     m.mat = MAT_LAMP;
     for side in [-1.0f32, 1.0] {
@@ -235,7 +244,7 @@ fn eyes(m: &mut Mesh, head: V3, heading: f32, size: f32, wide: f32, col: V3) {
 
 /// Sparks it goes up in, or the cold motes that trail from it.
 #[allow(clippy::too_many_arguments)]
-fn motes(m: &mut Mesh, p: V3, tall: f32, wide: f32, n: usize, t: f32, seed: f32, c: V3) {
+pub(super) fn motes(m: &mut Mesh, p: V3, tall: f32, wide: f32, n: usize, t: f32, seed: f32, c: V3) {
     m.mat = MAT_LAMP;
     for k in 0..n {
         let kf = k as f32;
@@ -251,17 +260,31 @@ fn motes(m: &mut Mesh, p: V3, tall: f32, wide: f32, n: usize, t: f32, seed: f32,
 /// A shade: a hooded cloak with nobody in it, a little taller than you.
 /// `size` 1 is the common kind; the long walkers are 2 and thin.
 pub fn shade(m: &mut Mesh, p: V3, size: f32, thin: f32, b: &Bearing, t: f32) {
-    let there = b.there.clamp(0.0, 1.0);
-    if there < 0.02 {
+    if b.there < 0.02 {
         return;
     }
+    let (head, breast) = cloaked(m, p, size, thin, b, t, CLOTH);
+    marks(m, breast, head, size, b, t);
+}
+
+/// The hooded cloak itself, in `cloth`: where its head and its breast are.
+pub(super) fn cloaked(
+    m: &mut Mesh,
+    p: V3,
+    size: f32,
+    thin: f32,
+    b: &Bearing,
+    t: f32,
+    cloth: V3,
+) -> (V3, V3) {
+    let there = b.there.clamp(0.0, 1.0);
     let tall = 2.15 * size * (0.25 + 0.75 * there) * (1.0 + 0.18 * b.rear - 0.22 * b.burnt);
     let wide = 0.62 * size * thin * (0.5 + 0.5 * there);
     let (f, r) = ways(b.heading);
     let bend = 0.16 - 0.34 * b.rear - 0.25 * b.burnt;
     let lean = scale(f, bend);
     let p = up(p, 0.12 + 0.07 * (t * 1.9 + b.seed).sin());
-    let col = lerp(CLOTH, [0.20, 0.10, 0.06], b.burnt * 0.7);
+    let col = lerp(cloth, [0.20, 0.10, 0.06], b.burnt * 0.7);
     cloak(m, p, tall, wide, lean, t, b.seed, col);
     let head = add(up(p, tall * 0.86), scale(lean, tall * 0.8));
     let hs = 0.25 * size * (0.6 + 0.4 * thin);
@@ -302,6 +325,31 @@ pub fn shade(m: &mut Mesh, p: V3, size: f32, thin: f32, b: &Bearing, t: f32) {
         0.7 + 0.8 * b.rear,
     );
     eyes(m, head, b.heading, hs, 0.13 + 0.12 * b.rear, glow);
+    let breast = add(
+        up(add(p, scale(lean, tall * 0.4)), tall * 0.56),
+        scale(f, wide * 0.50),
+    );
+    motes(m, p, tall * 0.8, wide, 5, t, b.seed, scale(COLD, 0.35));
+    if b.burnt > 0.05 {
+        motes(
+            m,
+            p,
+            tall * 1.2,
+            wide,
+            9,
+            t * 2.5,
+            b.seed,
+            scale(WISP, b.burnt),
+        );
+    }
+    (head, breast)
+}
+
+/// What shows of how it fares, on any of them: the star in its eye as it
+/// strikes, the light in its breast, and its wits going round its head.
+pub(super) fn marks(m: &mut Mesh, breast: V3, head: V3, size: f32, b: &Bearing, t: f32) {
+    let (f, r) = ways(b.heading);
+    let hs = 0.25 * size;
     if b.glint > 0.05 {
         // A star in its eye: now.
         star(
@@ -311,10 +359,6 @@ pub fn shade(m: &mut Mesh, p: V3, size: f32, thin: f32, b: &Bearing, t: f32) {
             0.62 * size.sqrt() * b.glint,
         );
     }
-    let breast = add(
-        up(add(p, scale(lean, tall * 0.4)), tall * 0.56),
-        scale(f, wide * 0.50),
-    );
     if b.worn > 0.03 || b.caught > 0.0 {
         // The light it drank, showing through.
         m.mat = MAT_LAMP;
@@ -331,19 +375,6 @@ pub fn shade(m: &mut Mesh, p: V3, size: f32, thin: f32, b: &Bearing, t: f32) {
             speck(m, add(up(head, hs * 1.9), q), 0.07 * size.sqrt(), WISP);
             m.mat = MAT_MATT;
         }
-    }
-    motes(m, p, tall * 0.8, wide, 5, t, b.seed, scale(COLD, 0.35));
-    if b.burnt > 0.05 {
-        motes(
-            m,
-            p,
-            tall * 1.2,
-            wide,
-            9,
-            t * 2.5,
-            b.seed,
-            scale(WISP, b.burnt),
-        );
     }
 }
 

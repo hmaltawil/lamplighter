@@ -22,15 +22,25 @@ Parts.add("dares", game => {
   let shown = {}, line = "", hurts = 0;
   const put = (key, value, f) => { if (shown[key] !== value) { shown[key] = value; f(value); } };
   const NONE = {};
+  // The one found in no land but this, when it is first met.
+  const OWN = {
+    straw: "Somebody's scarecrow, but nobody's field. It only walks while you are not looking.",
+    drowned: "Rings, and nothing in them. A drowned one goes along under there, where no light gets to it. When it reaches up for you, step aside: then it is out in the open.",
+    ram: "It lowers its head, and then it comes. Step out of its way. When it misses it is giddy for a while, and light tells twice on it.",
+    lure: "Not every lamp means well. This one throws the dark. Step aside or burst your light to undo it, and go in close.",
+    paper: "A lantern with a dark flame in it. Turn your beam on it before it gets to you, or it comes apart in moths.",
+    rime: "The cold comes with this one. Inside its ring of frost your light runs low, so stand outside and throw from there. Mind the ice it sends.",
+  };
 
   function tell(mine, told) {
-    const { great: g, run: r, near, beam } = mine || NONE;
+    const { great: g, run: r, near, own, beam } = mine || NONE;
     const danger = !!(near || g);
     const full = Math.max(0, Math.min(1, told.light / told.holds));
     put("danger", danger, v => { document.body.classList.toggle("dares-danger", v); glow.classList.toggle("dares-on", v); });
     if (danger || beam) put("full", Math.round(full * 100), v => { glow.style.setProperty("--f", v / 100); glow.classList.toggle("dares-low", v < 30); });
     game.sound.dread = g ? 2 : near ? 1 : 0;
     if (near) tip("dares-near", `Shades. They drink light, and keep beacons dark. Tap ${light()} to burst yours all round you, or hold it to throw a beam where you look. Enough of it lets them go.`);
+    if (own && !g) tip(`dares-own-${own}`, OWN[own]);
     put("great", !!g, v => { great.hidden = !v; document.body.classList.toggle("dares-met", v); });
     if (g) {
       line = g.line;
@@ -57,6 +67,7 @@ Parts.add("dares", game => {
       tip("dares-hurt", "They hurt nothing but your light. It comes back by itself when they leave you be, and by a lit beacon at once.");
     },
     caught() { tip("dares-caught", "Caught as it struck. It stands open for a moment: light tells twice on it now, and the burst cost you nothing."); },
+    giddy() { say("It has run itself giddy.", 2000); },
     released() { tip("dares-released", "It was only holding on to light that was not its own. Some of that is yours again now, and a lit beacon gives you the rest."); },
     low() { say("Too little light left to throw. Keep away from them a moment, or stand by a lit beacon.", 3600); },
     fed() { setTimeout(() => say("One of them drank its fill and went to sleep. There is one fewer at that beacon.", 6000), 6500); },

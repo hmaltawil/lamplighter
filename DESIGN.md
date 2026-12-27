@@ -174,6 +174,13 @@ on, with the figure as `Here::show` sets it.
   None come within 75 m of a village's middle or 55 m of a lit beacon. Those let
   go stay gone, and each time they put the light out near a beacon one more of
   its keepers does not come back: nobody is shut out for good.
+- Each land has **one shade of its own** (`Kind::of`, drawn in `haunts.rs`):
+  the Vale's scarecrow only walks unseen, Stillwater's drowned one goes along
+  under the ground, High Pass's ram charges and runs itself giddy, the Coast's
+  false light throws the dark from afar, Sakura Lake's paper lantern comes
+  apart in moths, and near Midwinter's cold one your light runs low.
+- **Caught**: a burst of light in the moment a shade's eyes flash stuns it,
+  costs nothing, and light tells twice on it for a while.
 - **[Q]**: a tap bursts the light round you, holding it throws a beam. Both
   spend light. What the lantern is made better with (`Stat::Light`, `Shine`)
   makes both stronger.

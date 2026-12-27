@@ -18,6 +18,7 @@ pub mod trials;
 use super::{Goal, Part, Set, Sign};
 use crate::game::{Here, Way};
 use crate::gfx::roam::gloom::{self, Bearing, GateIs, GateKind, Great};
+use crate::gfx::roam::haunts;
 use crate::gfx::roam::math::{norm, V3};
 use crate::gfx::roam::props;
 use crate::world::TimeOfDay;
@@ -70,6 +71,9 @@ fn worth(kind: Kind) -> Reward {
         Kind::Shade => pays(3, 0, &[]),
         Kind::Thief => pays(4, 0, &[]),
         Kind::Walker => pays(6, 0, &[]),
+        Kind::Straw | Kind::Drowned | Kind::Paper => pays(4, 0, &[]),
+        Kind::Ram | Kind::Lure => pays(5, 0, &[]),
+        Kind::Rime => pays(7, 0, &[]),
     }
 }
 
@@ -589,11 +593,14 @@ impl Part for Dares {
             return Ok(Value::Null);
         }
         // (For looking at it all while building the game.)
-        if what.get("show").is_some() {
+        if let Some(which) = what.get("show") {
             let you = here.at();
-            let all = [Kind::Moth, Kind::Shade, Kind::Walker, Kind::Thief];
+            let mut all = vec![Kind::Moth, Kind::Shade, Kind::Walker, Kind::Thief];
+            if which == "own" {
+                all = vec![Kind::of(self.land)];
+            }
             for (k, kind) in all.into_iter().enumerate() {
-                let a = here.looking() + 0.32 * (k as f64 - 1.5);
+                let a = here.looking() + 0.32 * (k as f64 - if which == "own" { 0.0 } else { 1.5 });
                 let q = [you[0] + 9.0 * a.sin(), you[1], you[2] + 9.0 * a.cos()];
                 self.shades.call(kind, here.grounded(q), self.land);
             }
@@ -620,12 +627,19 @@ impl Part for Dares {
                 caught: (s.caught / 0.4).min(1.0) as f32,
             };
             let at = set.rel(s.at);
+            let stride = s.stride as f32;
             let m = &mut set.mesh;
             match s.kind {
                 Kind::Moth => gloom::moth(m, at, 1.5, &b, t),
                 Kind::Shade => gloom::shade(m, at, 1.0, 1.0, &b, t),
                 Kind::Walker => gloom::shade(m, at, 2.3, 0.62, &b, t),
-                Kind::Thief => gloom::thief(m, at, &b, s.stride as f32, s.loot > 0, t),
+                Kind::Thief => gloom::thief(m, at, &b, stride, s.loot > 0, t),
+                Kind::Straw => haunts::straw(m, at, &b, stride, t),
+                Kind::Drowned => haunts::drowned(m, at, &b, s.sunk as f32, t),
+                Kind::Ram => haunts::ram(m, at, &b, stride, t),
+                Kind::Lure => haunts::lure(m, at, &b, t),
+                Kind::Paper => haunts::paper(m, at, &b, t),
+                Kind::Rime => haunts::rime(m, at, &b, shades::CHILL as f32, t),
             }
         }
         for g in &self.shades.gone {
@@ -794,10 +808,11 @@ impl Part for Dares {
         let you = here.at();
         let near = self.shades.nearest(you);
         let near = near.filter(|p| flat(*p, you) < 30.0).map(|p| [p[0], p[2]]);
+        let own = self.shades.own(you, self.land);
         if great.is_none() && run.is_none() && near.is_none() && !self.lantern.beam {
             return Value::Null;
         }
-        json!({ "great": great, "run": run, "near": near, "beam": self.lantern.beam })
+        json!({ "great": great, "run": run, "near": near, "own": own, "beam": self.lantern.beam })
     }
 }
 
