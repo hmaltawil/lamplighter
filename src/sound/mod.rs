@@ -36,7 +36,7 @@ impl Ears {
                 speed: 0.0,
                 sounds,
                 hour: 2,
-                rain: false,
+                rain: 0.0,
                 blow: 0.0,
                 water: None,
                 village: 0.0,
@@ -51,7 +51,7 @@ impl Ears {
     /// far into a village, and how near a fire is and on which side; then
     /// two for the music, how hard it rains (0 to 1) and how hard it blows.
     pub fn hear(&mut self, now: &[f32]) {
-        let &[speed, hour, water, side, village, fire, fire_side, ..] = now else {
+        let &[speed, hour, water, side, village, fire, fire_side, _, _, rain, blow] = now else {
             return;
         };
         let h = &mut self.heard;
@@ -61,11 +61,9 @@ impl Ears {
         h.water = (water != 0.0).then_some((shore, water.abs(), side));
         h.village = village;
         h.fire = (fire, fire_side);
-        if let &[rain, blow] = &now[now.len().min(9)..] {
-            h.rain = rain > 0.3;
-            h.blow = blow;
-            h.wind = 0.4 + 0.03 * blow;
-        }
+        h.rain = rain;
+        h.blow = blow;
+        h.wind = 0.4 + 0.03 * blow;
     }
 
     /// The next `blocks` hundredths of a second, left and right by turns.

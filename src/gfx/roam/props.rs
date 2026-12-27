@@ -3,12 +3,12 @@
 
 use super::super::mesh::{Mesh, MAT_GLOSS, MAT_LAMP, MAT_MATT};
 use super::math::*;
-use std::f32::consts::{PI, TAU};
+use super::sparks;
+use std::f32::consts::TAU;
 
 const STONE: V3 = [0.30, 0.285, 0.26];
 const DARK: V3 = [0.16, 0.15, 0.14];
 const BRASS: V3 = [0.46, 0.27, 0.07];
-const FIRE: V3 = [1.0, 0.36, 0.05];
 const HEART: V3 = [1.0, 0.75, 0.30];
 const COLD: V3 = [0.10, 0.42, 0.62];
 const UPRIGHT: [V3; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
@@ -96,13 +96,17 @@ pub fn beacon(m: &mut Mesh, p: V3, afloat: bool) {
             BRASS,
         );
     }
-    m.mat = MAT_MATT;
-    m.disc(up(p, 2.92), 0.86, [0.0, 1.0, 0.0], 12, [0.03, 0.028, 0.026]);
 }
 
 /// What is in the bowl of a beacon at `p`: `lit` from 0 (cold) to 1
 /// (burning).
 pub fn bowl(m: &mut Mesh, p: V3, lit: f32, t: f32) {
+    // The coals: black, or alight.
+    m.mat = if lit > 0.01 { MAT_LAMP } else { MAT_MATT };
+    let k = lit * (0.8 + 0.2 * (t * 2.3).sin());
+    let coals = lerp([0.03, 0.028, 0.026], [0.75, 0.13, 0.02], k);
+    m.disc(up(p, 2.92), 0.86, [0.0, 1.0, 0.0], 12, coals);
+    m.mat = MAT_MATT;
     if lit > 0.01 {
         flame(m, up(p, BOWL - 0.15), 0.85 * lit, t);
     } else {
@@ -110,88 +114,52 @@ pub fn bowl(m: &mut Mesh, p: V3, lit: f32, t: f32) {
         m.mat = MAT_LAMP;
         let k = 0.5 + 0.3 * (t * 1.7).sin();
         m.ellipsoid_in(up(p, 3.05), UPRIGHT, [0.16; 3], 5, 7, scale(COLD, k));
+        sparks::halo(m, up(p, 3.15), 1.5, scale(COLD, 0.45 * k), 0.0);
         m.mat = MAT_MATT;
     }
 }
 
-/// Tongues of fire `size` across, licking up from `p`.
+/// A fire `size` across standing on `p`, with the light about it and the
+/// sparks that fly up from it.
 pub fn flame(m: &mut Mesh, p: V3, size: f32, t: f32) {
-    m.mat = MAT_LAMP;
-    let tongue = |m: &mut Mesh, at: V3, r: f32, h: f32, seed: f32, c0: V3, c1: V3| {
-        const N: usize = 7;
-        const K: usize = 6;
-        let ring = |k: usize, i: usize| {
-            let v = k as f32 / K as f32;
-            let a = i as f32 / N as f32 * TAU;
-            // Fat low down, drawn out to a point that wanders.
-            let w = r * (PI * (v * 0.86 + 0.14).powf(0.62)).sin().max(0.0);
-            let s = v * v * r * 0.9;
-            [
-                at[0] + w * a.cos() + s * (t * 7.3 + seed + v * 3.0).sin(),
-                at[1] + h * v * (0.88 + 0.16 * (t * 9.1 + seed * 2.0).sin()),
-                at[2] + w * a.sin() + s * (t * 6.1 + seed * 1.7 + v * 3.4).cos(),
-            ]
-        };
-        for k in 0..K {
-            let c = |k: usize| lerp(c0, c1, k as f32 / K as f32);
-            for i in 0..N {
-                let q = [
-                    ring(k, i),
-                    ring(k, i + 1),
-                    ring(k + 1, i + 1),
-                    ring(k + 1, i),
-                ];
-                let n = norm(cross(sub(q[3], q[0]), sub(q[1], q[0])));
-                for (j, l) in [(0, k), (1, k), (2, k + 1), (0, k), (2, k + 1), (3, k + 1)] {
-                    m.push(q[j], n, c(l));
-                }
-            }
-        }
-    };
     let s = size;
-    tongue(m, p, 0.62 * s, 2.3 * s, 0.0, HEART, scale(FIRE, 0.8));
-    for k in 0..5 {
-        let a = k as f32 * TAU / 5.0 + 0.3 * (t * 1.1).sin();
-        let at = add(p, [a.cos() * 0.5 * s, 0.0, a.sin() * 0.5 * s]);
-        let h = 1.35 + 0.35 * (t * 3.1 + k as f32 * 2.1).sin();
-        tongue(
-            m,
-            at,
-            0.34 * s,
-            h * s,
-            k as f32 * 1.9,
-            FIRE,
-            scale(FIRE, 0.45),
-        );
+    let seed = (p[0] * 0.37 + p[2] * 0.73).rem_euclid(9.0);
+    let flicker = 0.92 + 0.08 * (t * 8.3 + seed).sin() * (t * 5.1).sin();
+    let c = scale(sparks::FIRE, 0.95);
+    // (From across the land, a warm star.)
+    let least = if s > 0.5 { 0.0075 } else { 0.0 };
+    let mid = up(p, 1.1 * s);
+    sparks::halo(
+        m,
+        mid,
+        6.5 * s,
+        scale([1.0, 0.34, 0.06], 0.4 * flicker),
+        least,
+    );
+    for (x, z, r, h, k) in [
+        (-0.42, 0.2, 0.62, 1.9, 1.0),
+        (0.44, 0.12, 0.60, 2.1, 2.0),
+        (0.0, -0.06, 0.92, 3.1, 3.0),
+    ] {
+        let at = add(p, [x * s, -0.05 * s, z * s]);
+        sparks::fire(m, at, r * s, h * s * flicker, c, seed + k * 2.7);
     }
-    // Sparks that fly up from it.
-    for k in 0..14 {
-        let f = (t * (0.34 + 0.02 * (k % 5) as f32) + k as f32 * 0.071 * 7.0).fract();
-        let a = k as f32 * 2.4 + t * 0.7;
-        let r = (0.25 + 1.3 * f) * s;
-        let at = add(p, [a.cos() * r, (0.6 + 6.5 * f) * s, a.sin() * r]);
-        let w = 0.045 * (1.0 - f) * s.max(0.4);
-        speck(m, at, w, FIRE);
-    }
-    m.mat = MAT_MATT;
+    let n = if s > 0.5 { 26 } else { 9 };
+    sparks::embers(m, p, s, n, t);
 }
 
-/// An eight-sided speck.
+/// A speck of light.
 pub fn speck(m: &mut Mesh, p: V3, r: f32, c: V3) {
-    let v = [[r, 0.0, 0.0], [0.0, 0.0, r], [-r, 0.0, 0.0], [0.0, 0.0, -r]];
-    for k in 0..4 {
-        let (a, b) = (add(p, v[k]), add(p, v[(k + 1) % 4]));
-        m.tri(a, up(p, r * 1.3), b, c);
-        m.tri(b, up(p, -r * 1.3), a, c);
-    }
+    sparks::spark(m, p, r, scale(c, 1.3), [0.0; 3]);
 }
 
 /// A light that shows from far off where a beacon still waits.
 pub fn shaft(m: &mut Mesh, p: V3, t: f32, strength: f32) {
-    m.mat = MAT_LAMP;
     let c = scale(COLD, strength * (0.5 + 0.12 * (t * 2.0).sin()));
-    m.tube(up(p, 6.0), up(p, 190.0), 0.16, 0.05, 5, c);
-    m.mat = MAT_MATT;
+    let mid = up(p, 80.0);
+    sparks::spark(m, mid, 1.1, scale(c, 0.35), [0.0, 74.0, 0.0]);
+    sparks::spark(m, up(p, 52.0), 0.16, c, [0.0, 46.0, 0.0]);
+    sparks::halo(m, up(p, BOWL), 1.8, scale(c, 0.6), 0.006);
 }
 
 /// A wisp, drifting where it hangs: where it is now.
@@ -207,6 +175,7 @@ pub fn wisp_at(p: V3, seed: f32, t: f32) -> V3 {
 }
 
 pub fn wisp(m: &mut Mesh, p: V3, seed: f32, t: f32, c: V3) {
+    sparks::halo(m, p, 1.3, scale(c, 0.35), 0.003);
     m.mat = MAT_LAMP;
     let r = 0.17 + 0.02 * (t * 5.0 + seed).sin();
     m.ellipsoid_in(p, UPRIGHT, [r; 3], 5, 8, c);

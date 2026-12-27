@@ -85,7 +85,8 @@ New things must look and sound as if they had always been there.
   repainted.
 - **Models**: shapes from `Mesh` (tubes, discs, quads) with matt colours a
   little uneven, as in `props.rs` and `src/gfx/riviera.rs`; bright things use
-  `MAT_LAMP`. Real sizes: a person is 1.75 m. No flat signs with text.
+  `MAT_LAMP`, and fire, glows and sparks `sparks.rs` (`props::flame`,
+  `sparks::halo`, `sparks::spark`: into any `Mesh`, all drawn in one call). Real sizes: a person is 1.75 m. No flat signs with text.
 - **Page**: serif text; paper sheets with plain rules between things, not cards
   in boxes; line icons on a 24 grid; no emoji. Text 13 px or more, buttons 44 px.
   Everything works by keyboard, touch and gamepad, and stands still for those
@@ -264,7 +265,7 @@ a list asks for it (a `Stat`, an item, a method in `here.rs`).
 |---|---|
 | Core: moving on foot, gliding, boats, saves, pace and balance, merging, the link | `src/game.rs`, `src/game/here.rs`, `ways.rs`, `src/parts/mod.rs`, `rules/src/pack.rs`, `page/parts.js`, `page/worker.js`, loading, saving and the frame loop in `page/game.js`, `tools/play/`, `DESIGN.md` |
 | Screens and controls | `page/index.html`, `page/style.css`, and in `page/game.js` the hands (keys, mouse, touch, gamepad), what is over the view, the map, bag, notebook, travel page and settings. A part's own leaves stay its thread's: tell them, or change a line or two |
-| Sound, music, atmosphere | `page/sound.js`, `src/sound/`, `tools/listen/`, `tools/play/hear.js`, embers, glows and drifting dust |
+| Sound, music, atmosphere | `page/sound.js`, `src/sound/`, `tools/listen/`, `tools/play/hear.js`, `src/gfx/roam/sparks.rs`, `src/game/glow.rs` (bursts of light, and what glimmers after dark) |
 | Horse and clothes | `src/parts/horse.rs`, `page/parts/horse.*`, `src/game/ride.rs`, `src/horse.rs`, `src/outfit.rs`, `src/gfx/figure.rs`, `src/folk.rs` (what each person looks like in themselves), `src/gfx/roam/hair.rs`, `src/gfx/roam/character.rs` (`Dress`), the riding parts of `step`, `pose`, `figures` and `heard` in `game.rs` |
 | Roads and villages | `src/game/ground.rs`, `src/gfx/roam/survey.rs`, `src/lands.rs`, `src/gfx/terrain*`, the road's shaders |
 | Midwinter, and what makes each land its own | the weather and how it is drawn (`src/game/skies.rs`, `look` in `src/gfx/mod.rs`, the sky's shaders), its entries in `src/lands.rs` and `src/scenery.rs`, its route in `src/route.rs`, its own model and shader files in `src/gfx/`, its colour in `TINT` in `game.js`, its three things in `COMMON` (tell finds) |

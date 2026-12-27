@@ -306,6 +306,12 @@ impl Play {
             .find(|w| format!("{w:?}").eq_ignore_ascii_case(name));
     }
 
+    /// The same: light as for a find, coins, a win ("sound:medal") or
+    /// whatever else happens in the game.
+    pub fn happens(&mut self, what: &str) {
+        self.game.happens(what);
+    }
+
     /// The same: be at (x, z).
     pub fn put(&mut self, x: f64, z: f64) {
         self.game.put(x, z);

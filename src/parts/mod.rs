@@ -6,7 +6,7 @@ use crate::gfx::roam::character::{self as body, Dress, Moves};
 use crate::gfx::roam::hair;
 use crate::gfx::roam::math::V3;
 use crate::gfx::roam::survey::Place;
-use crate::gfx::roam::{Mesh, Someone, Stood};
+use crate::gfx::roam::{sparks, Mesh, Someone, Stood};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -117,8 +117,8 @@ impl Set {
         }
     }
 
-    pub fn done(self) -> (Vec<f32>, Vec<Someone>, Vec<Stood>) {
-        (self.mesh.v, self.people, self.stood)
+    pub fn done(self) -> (Mesh, Vec<Someone>, Vec<Stood>) {
+        (self.mesh, self.people, self.stood)
     }
 
     pub fn rel(&self, p: Place) -> V3 {
@@ -137,6 +137,7 @@ impl Set {
     /// it lies ready on the graphics card and costs next to nothing, however
     /// fine. For all that does not change shape from frame to frame.
     pub fn stand(&mut self, m: &Arc<Mesh>, p: Place, facing: f64, size: f32) {
+        self.alight(m, self.rel(p), facing, size);
         self.stood.push(Stood {
             model: m.clone(),
             at: p,
@@ -160,6 +161,17 @@ impl Set {
                 .v
                 .extend_from_slice(&[nx, v[4], nz, v[6], v[7], v[8], v[9]]);
         }
+        self.alight(m, at, facing, size);
+    }
+
+    /// The lights of a model that stands at `at`.
+    fn alight(&mut self, m: &Mesh, at: V3, facing: f64, size: f32) {
+        let (s, c) = (facing as f32).sin_cos();
+        let set = |p: V3| {
+            let [x, z] = [c * p[0] - s * p[2], s * p[0] + c * p[2]];
+            [at[0] + size * x, at[1] + size * p[1], at[2] + size * z]
+        };
+        sparks::copy(&mut self.mesh, m, set, size);
     }
 
     /// Someone on foot, in a tunic and a hat if they have one. (A dozen in

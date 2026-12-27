@@ -26,6 +26,9 @@ pub(super) fn ways(heading: f32) -> (V3, V3) {
 }
 
 pub(super) fn speck(m: &mut Mesh, p: V3, r: f32, c: V3) {
+    if m.mat == MAT_LAMP {
+        return super::props::speck(m, p, r, c);
+    }
     let v = [[r, 0.0, 0.0], [0.0, 0.0, r], [-r, 0.0, 0.0], [0.0, 0.0, -r]];
     for k in 0..4 {
         let (a, b) = (add(p, v[k]), add(p, v[(k + 1) % 4]));

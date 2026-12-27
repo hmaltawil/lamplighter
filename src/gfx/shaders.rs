@@ -154,7 +154,7 @@ int farm_field(vec2 w, out float edge, out float across) {
 // The colour of a crop's heads, seen as a field.
 vec3 crop_heads(int crop) {
     return crop == WHEAT ? vec3(0.5, 0.335, 0.085) : crop == BARLEY ? vec3(0.5, 0.43, 0.17)
-         : crop == RAPESEED ? vec3(0.62, 0.52, 0.02) : crop == LAVENDER ? vec3(0.2, 0.13, 0.42)
+         : crop == RAPESEED ? vec3(0.46, 0.38, 0.05) : crop == LAVENDER ? vec3(0.2, 0.13, 0.42)
          : vec3(0.075, 0.175, 0.03);
 }
 // How thick the poppies stand here (0 to 1): in drifts, along the edges of
@@ -2507,12 +2507,13 @@ void main() {
         vec3 wild = rnd < 0.4 ? vec3(0.66, 0.65, 0.6) : (rnd < 0.68 ? vec3(0.07, 0.13, 0.55)
                   : (rnd < 0.88 ? vec3(0.66, 0.48, 0.03) : vec3(0.45, 0.16, 0.5)));
         v_col = crop == 9 ? vec3(0.66, 0.045, 0.02) : crop >= 6 ? wild
-              : crop == 3 ? vec3(0.74, 0.62, 0.02) : crop == 4 ? vec3(0.27, 0.17, 0.55)
+              : crop == 3 ? vec3(0.58, 0.45, 0.06) : crop == 4 ? vec3(0.27, 0.17, 0.55)
               : crop == 5 ? blade * 1.25 : blade * vec3(1.2, 1.15, 1.05);
     } else if (crop == 3 || crop == 4) {
         // Rape and lavender: green stems, their upper halves in flower.
-        vec3 heads = crop == 3 ? vec3(0.68, 0.57, 0.02) : vec3(0.24, 0.15, 0.5);
-        v_col = mix(blade * 0.6, heads * (0.85 + 0.3 * rnd), smoothstep(0.35, 0.62, a_pos.y));
+        vec3 heads = crop == 3 ? vec3(0.47, 0.35, 0.05) : vec3(0.24, 0.15, 0.5);
+        float low = crop == 3 ? 0.5 : 0.35;
+        v_col = mix(blade * (crop == 3 ? 0.8 : 0.6), heads * (0.8 + 0.4 * rnd), smoothstep(low, low + 0.27, a_pos.y));
     } else if (a_col.r < -1.5) {
         // Flower heads: the kind is chosen per tuft.
 #ifdef JAPAN

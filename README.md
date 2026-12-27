@@ -67,8 +67,8 @@ How the game fits together, its numbers and its look: [DESIGN.md](DESIGN.md).
   `src/gfx/way_shaders.rs` paints what every road is made of, land by land.
 - `src/gfx/roam/`: the game's part of the 3D world: `character.rs` (the
   lamplighter's poses, dress, cape, hat, glider and boat), `horse.rs` (how
-  the horse moves), `props.rs` (beacons,
-  flames, rings), `survey.rs` (where a land's beacons stand, worked out from
+  the horse moves), `props.rs` (beacons, flames, rings), `sparks.rs` (fire,
+  glows and sparks, all drawn at once), `survey.rs` (where a land's beacons stand, worked out from
   the land; and the map), `bridge.rs` (land built in a web worker and handed
   over)
 - `page/`: the page: `game.js` (loading, saving, frames, what events say),
