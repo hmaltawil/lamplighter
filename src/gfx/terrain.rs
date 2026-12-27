@@ -160,7 +160,7 @@ impl From<(u32, u32, [f32; 3], [f32; 3])> for Tile {
 pub const INSTANCE_STRIDE: usize = 9;
 
 /// Kinds of scattered object, indexing [`TerrainData::instances`].
-pub const KINDS: usize = 87;
+pub const KINDS: usize = 108;
 pub const PINE: usize = 0;
 pub const BROADLEAF: usize = 1;
 pub const ROCK: usize = 2;
@@ -214,7 +214,7 @@ pub const STREET_LAMP: usize = 49;
 pub const PAVEMENT: usize = 50;
 pub const ORANGE_TREE: usize = 51;
 pub const SEA_BENCH: usize = 52;
-pub const SCOOTER: usize = 53;
+pub const DONKEY: usize = 53;
 pub const STALL: usize = 54;
 pub const LINDEN: usize = 55;
 pub const WILLOW: usize = 56;
@@ -250,6 +250,28 @@ pub const RED_HOUSE: usize = 83;
 pub const TAR_HOUSE: usize = 84;
 pub const STOREHOUSE: usize = 85;
 pub const STAVE_CHURCH: usize = 86;
+// What each village is known by (`roam/greens.rs`).
+pub const CANDLES: usize = 87;
+pub const HOPS: usize = 88;
+pub const DOVECOTE: usize = 89;
+pub const RICK: usize = 90;
+pub const HIVES: usize = 91;
+pub const GARDEN: usize = 92;
+pub const WASHING: usize = 93;
+pub const GARLAND: usize = 94;
+pub const PAPER_GARLAND: usize = 95;
+pub const WOODPILE: usize = 96;
+pub const BOAT_UP: usize = 97;
+pub const NETS: usize = 98;
+pub const TREE_SEAT: usize = 99;
+pub const FOUNTAIN: usize = 100;
+pub const BELFRY: usize = 101;
+pub const PRESS: usize = 102;
+pub const SALT: usize = 103;
+pub const BANNERS: usize = 104;
+pub const RACK: usize = 105;
+pub const HEARTH: usize = 106;
+pub const FRUIT_RACK: usize = 107;
 
 /// The farmland's houses.
 const FARM_HOUSES: [usize; 3] = [COTTAGE, BRICK_HOUSE, INN];
@@ -298,7 +320,7 @@ pub struct ObjectKind {
 /// new kind is a number, an entry here, and where it is placed (in
 /// `RouteGeo::scatter` or alongside it); the renderer draws it from this.
 pub const OBJECTS: [ObjectKind; KINDS] = {
-    use super::roam::crafts;
+    use super::roam::{crafts, greens};
     use super::{alpine, countryside, fields, japanese, mesh, northern, village, winter};
     const fn kind(group: Group, reach: Reach, model: fn() -> mesh::Mesh) -> ObjectKind {
         ObjectKind {
@@ -330,7 +352,7 @@ pub const OBJECTS: [ObjectKind; KINDS] = {
         kind(Group::Building, BUILT, village::brick_house),
         kind(Group::Tree, Reach::Height, mesh::oak),
         kind(Group::Tree, Reach::Height, mesh::maple),
-        kind(Group::Still, Reach::Height, fields::hay_bale),
+        kind(Group::Still, Reach::Height, fields::haycock),
         kind(
             Group::Still,
             Reach::Fixed(fields::WALL_PIECE * 0.6),
@@ -430,7 +452,7 @@ pub const OBJECTS: [ObjectKind; KINDS] = {
         ObjectKind {
             group: Group::Still,
             reach: Reach::Fixed(1.2),
-            model: riviera::scooter,
+            model: countryside::donkey,
             draw_to: Some(260.0),
         },
         ObjectKind {
@@ -502,6 +524,27 @@ pub const OBJECTS: [ObjectKind; KINDS] = {
         kind(Group::Building, BUILT, northern::tar_house),
         kind(Group::Building, Reach::Scaled(7.0), northern::storehouse),
         kind(Group::Building, Reach::Scaled(20.0), northern::stave_church),
+        kind(Group::Building, Reach::Scaled(3.9), greens::candles),
+        kind(Group::Building, Reach::Scaled(5.5), greens::hops),
+        kind(Group::Building, Reach::Scaled(6.9), greens::dovecote),
+        kind(Group::Building, Reach::Scaled(4.6), greens::rick),
+        small(2.1, greens::hives),
+        small(4.1, greens::garden),
+        small(3.6, greens::washing),
+        kind(Group::Building, Reach::Scaled(6.4), greens::garland),
+        kind(Group::Building, Reach::Scaled(6.4), greens::paper_garland),
+        small(2.8, greens::woodpile),
+        small(2.7, greens::boat_up),
+        small(4.3, greens::nets),
+        kind(Group::Building, Reach::Scaled(3.4), greens::tree_seat),
+        small(3.0, greens::fountain),
+        kind(Group::Building, Reach::Scaled(11.3), greens::belfry),
+        small(3.2, greens::press),
+        small(4.2, greens::salt),
+        kind(Group::Building, Reach::Scaled(7.3), greens::banners),
+        small(3.3, greens::rack),
+        kind(Group::Building, Reach::Scaled(3.4), greens::hearth),
+        small(3.3, greens::fruit_rack),
     ]
 };
 
@@ -2965,7 +3008,7 @@ impl RouteGeo {
         }
         // Across the road, the villages' street: a raised pavement with its
         // kerb and bollards, and along it orange trees, lamps, benches
-        // facing the sea, scooters and a market stall or two.
+        // facing the sea, donkeys waiting and a market stall or two.
         const PAINTS: [[f32; 3]; 5] = [
             [0.5, 0.04, 0.03],
             [0.32, 0.55, 0.5],
@@ -3017,13 +3060,13 @@ impl RouteGeo {
                     0 | 2 | 4 | 6 => (ORANGE_TREE, 7.3),
                     1 => (STREET_LAMP, 6.9),
                     3 => (SEA_BENCH, 7.4),
-                    5 => (SCOOTER, 7.2),
+                    5 => (DONKEY, 7.2),
                     _ => (STALL, 7.75),
                 };
                 let y = route.at(at).ele as f32 - 0.25 + riviera::PAVEMENT_TOP;
-                let copies = if kind == SCOOTER { 3 } else { 1 };
+                let copies = if kind == DONKEY { 2 } else { 1 };
                 for c in 0..copies {
-                    let (x, z) = beside(at + 1.0 * (c as f64 - 1.0), land, lateral);
+                    let (x, z) = beside(at + 1.5 * c as f64, land, lateral);
                     if !inside(x, z)
                         || self.nearest(x, z).dist < 6.6
                         || !clear(x, z, if kind == STALL { 1.5 } else { 0.4 })
@@ -3031,13 +3074,13 @@ impl RouteGeo {
                         continue;
                     }
                     let (rx, rz) = rel(x, z);
-                    // Scooters stand side by side, noses to the road.
+                    // Donkeys stand side by side, noses to the road.
                     let turn = along(at)
                         + match kind {
-                            SCOOTER => std::f64::consts::FRAC_PI_2 + 0.25 + 0.12 * rng.next(),
+                            DONKEY => std::f64::consts::FRAC_PI_2 + 0.25 + 0.12 * rng.next(),
                             _ => 0.0,
                         };
-                    let paint = if kind == SCOOTER || kind == STALL {
+                    let paint = if kind == DONKEY || kind == STALL {
                         PAINTS[(rng.next() * 5.0) as usize % 5]
                     } else {
                         [1.0; 3]
@@ -3180,9 +3223,9 @@ impl RouteGeo {
         } else {
             match each.next() {
                 r if r < 0.35 => [0.5, 0.43, 0.22],
-                r if r < 0.7 => [0.78, 0.8, 0.77],
-                r if r < 0.88 => [0.2, 0.3, 0.17],
-                _ => [0.05, 0.05, 0.055],
+                r if r < 0.7 => [0.46, 0.4, 0.17],
+                r if r < 0.88 => [0.36, 0.37, 0.15],
+                _ => [0.42, 0.33, 0.15],
             }
         };
         let shade = (0.9 + 0.2 * cell.next()) as f32;
@@ -5071,7 +5114,7 @@ mod tests {
             (BRICK_HOUSE, village::brick_house, Group::Building),
             (OAK, mesh::oak, Group::Tree),
             (MAPLE, mesh::maple, Group::Tree),
-            (BALE, fields::hay_bale, Group::Still),
+            (BALE, fields::haycock, Group::Still),
             (WALL, fields::stone_wall, Group::Still),
             (SAKURA, japanese::sakura, Group::Tree),
             (MOMIJI, japanese::momiji, Group::Tree),
@@ -5113,7 +5156,7 @@ mod tests {
             (PAVEMENT, riviera::pavement, Group::Still),
             (ORANGE_TREE, riviera::orange_tree, Group::Building),
             (SEA_BENCH, riviera::sea_bench, Group::Still),
-            (SCOOTER, riviera::scooter, Group::Still),
+            (DONKEY, countryside::donkey, Group::Still),
             (STALL, riviera::stall, Group::Still),
             (LINDEN, lakeside::linden, Group::Tree),
             (WILLOW, lakeside::willow, Group::Tree),

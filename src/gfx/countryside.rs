@@ -237,6 +237,98 @@ pub fn sheep() -> Mesh {
     m
 }
 
+/// A donkey waiting with its panniers, facing +x. The instance's tint is
+/// its blanket's colour.
+pub fn donkey() -> Mesh {
+    let mut m = Mesh::default();
+    let coat = [0.2, 0.175, 0.15];
+    let pale = [0.46, 0.42, 0.36];
+    let dark = [0.05, 0.043, 0.038];
+    m.sweep(
+        &[
+            ([-0.62, 0.92, 0.0], 0.05),
+            ([-0.58, 0.91, 0.0], 0.19),
+            ([-0.35, 0.86, 0.0], 0.26),
+            ([0.1, 0.82, 0.0], 0.275),
+            ([0.42, 0.88, 0.0], 0.23),
+            ([0.58, 0.95, 0.0], 0.13),
+        ],
+        9,
+        |_, j| if j == 6 || j == 7 { pale } else { coat },
+    );
+    m.sweep(
+        &[
+            ([0.42, 0.98, 0.0], 0.17),
+            ([0.66, 1.18, 0.0], 0.12),
+            ([0.8, 1.32, 0.0], 0.115),
+        ],
+        7,
+        |_, _| coat,
+    );
+    // The head, hung a little, pale about the nose.
+    m.sweep(
+        &[
+            ([0.7, 1.36, 0.0], 0.06),
+            ([0.8, 1.35, 0.0], 0.125),
+            ([0.98, 1.2, 0.0], 0.095),
+            ([1.12, 1.05, 0.0], 0.075),
+            ([1.17, 1.0, 0.0], 0.03),
+        ],
+        7,
+        |i, _| if i > 1 { pale } else { coat },
+    );
+    for s in [-1.0f32, 1.0] {
+        let (a, b) = ([0.74, 1.4, s * 0.07], [0.66, 1.72, s * 0.15]);
+        m.tube(a, [0.7, 1.56, s * 0.125], 0.035, 0.055, 6, coat);
+        m.tube([0.7, 1.56, s * 0.125], b, 0.055, 0.008, 6, dark);
+        m.tube(
+            [0.9, 1.31, s * 0.085],
+            [0.9, 1.31, s * 0.105],
+            0.02,
+            0.012,
+            6,
+            dark,
+        );
+        // A pannier of lemons.
+        let (z0, z1) = (s * 0.3, s * 0.6);
+        let (lo, hi) = (z0.min(z1), z0.max(z1));
+        for row in 0..4 {
+            let y = 0.62 + 0.09 * row as f32;
+            let g = 0.02 * row as f32;
+            m.cuboid(
+                [-0.27 - g, y, lo - g],
+                [0.21 + g, y + 0.082, hi + g],
+                scale([0.42, 0.3, 0.14], 0.85 + 0.1 * (row % 2) as f32),
+            );
+        }
+        for k in 0..9 {
+            let (i, j) = (k % 3, k / 3);
+            let p = [-0.21 + 0.18 * i as f32, 1.0, s * (0.37 + 0.09 * j as f32)];
+            let x = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+            m.ellipsoid_in(p, x, [0.085, 0.06, 0.055], 4, 6, [0.66, 0.5, 0.07]);
+        }
+    }
+    // Its mane, tail and blanket.
+    m.tube([0.4, 1.13, 0.0], [0.74, 1.46, 0.0], 0.035, 0.035, 5, dark);
+    m.tube([-0.6, 0.98, 0.0], [-0.7, 0.55, 0.0], 0.025, 0.02, 4, coat);
+    m.tube([-0.7, 0.57, 0.0], [-0.71, 0.36, 0.0], 0.03, 0.045, 5, dark);
+    let cloth = tinted([1.0, 1.0, 1.0]);
+    let fold = [
+        (-0.33f32, 0.86f32),
+        (-0.27, 1.03),
+        (0.0, 1.135),
+        (0.27, 1.03),
+        (0.33, 0.86),
+    ];
+    for w in fold.windows(2) {
+        let p = |x: f32, k: usize| [x, w[k].1, w[k].0];
+        m.quad(p(0.3, 0), p(-0.36, 0), p(-0.36, 1), p(0.3, 1), cloth);
+        m.quad(p(-0.36, 0), p(0.3, 0), p(0.3, 1), p(-0.36, 1), cloth);
+    }
+    legs(&mut m, 0.42, 0.13, 0.75, 0.045, |_| coat);
+    m
+}
+
 /// A black and white cow about 2.3 m long, facing +x, grazing.
 pub fn cow() -> Mesh {
     let mut m = Mesh::default();

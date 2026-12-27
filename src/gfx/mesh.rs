@@ -41,6 +41,8 @@ pub const MAT_PAPER: f32 = 1.25;
 /// A hot-air balloon's cloth: glowing in its own colours after dark.
 pub const MAT_BALLOON: f32 = 1.4;
 pub const MAT_LAMP: f32 = 2.0;
+/// A lamp's light that licks upwards, as fire does.
+pub const MAT_FLAME: f32 = 2.3;
 pub const MAT_GLOSS: f32 = 3.0;
 pub const MAT_REFLECTOR: f32 = 4.0;
 pub const MAT_LEAF: f32 = 5.0;
@@ -2310,7 +2312,7 @@ mod tests {
                 super::super::fields::stone_wall_far(),
                 150,
             ),
-            ("bale", super::super::fields::hay_bale(), 700),
+            ("haycock", super::super::fields::haycock(), 700),
         ] {
             let tris = m.vertex_count() / 3;
             println!("{name}: {tris} triangles");
