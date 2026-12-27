@@ -10,6 +10,7 @@ use crate::gfx::roam::character::Dress;
 use crate::gfx::roam::wares::{self, Looks};
 use crate::horse::{HorseLook, COATS};
 use crate::outfit::OUTFITS;
+use lamplighter_rules::orders::{order, Order};
 use lamplighter_rules::works::WORKS;
 use lamplighter_rules::{aims, wants, work, Aim, Pack, Slot, Wardrobe, Work};
 use serde_json::{json, Value};
@@ -28,6 +29,8 @@ pub struct Shops {
     trying: Option<Trying>,
     /// What they chose to save for: a work's id or a ware's.
     aim: Option<&'static str>,
+    /// Orders filled for each trader: land * 3 + which.
+    filled: [u32; 18],
 }
 
 #[derive(Clone, Copy)]
@@ -58,6 +61,7 @@ impl Shops {
         };
         dress.fit = Looks {
             hat: look(Slot::Hat),
+            lamp: look(Slot::Lamp),
             flame: look(Slot::Flame),
             sail: look(Slot::Sail),
             lantern: step("lantern"),
@@ -95,6 +99,31 @@ impl Shops {
         };
     }
 
+    /// Orders filled in a land.
+    fn of_land(&self, land: usize) -> u32 {
+        self.filled[land * 3..land * 3 + 3].iter().sum()
+    }
+
+    /// How many orders are still to be filled before a ware is brought out.
+    fn kept_back(&self, w: &wants::Want) -> u32 {
+        w.orders.saturating_sub(self.of_land(w.land))
+    }
+
+    /// What a trader is asking for now.
+    fn asked(&self, land: usize, stall: usize) -> Order {
+        order(
+            land,
+            stall,
+            self.filled[land * 3 + stall],
+            self.of_land(land),
+        )
+    }
+
+    fn asked_on_page(&self, land: usize, stall: usize) -> Value {
+        let o = self.asked(land, stall);
+        json!({ "needs": o.needs, "pays": o.pays, "renown": o.reward.renown })
+    }
+
     /// What the page shows: what is owned and worn, and what this trader
     /// has.
     fn told(&self, here: &Here) -> Value {
@@ -104,10 +133,16 @@ impl Shops {
             "owned": self.wardrobe.owned,
             "worn": self.wardrobe.worn,
             "aim": self.aim,
+            "orders": (0..6).map(|l| self.of_land(l)).collect::<Vec<_>>(),
             "stall": trader.map(|t| json!({
+                "order": self.asked_on_page(land, t.stall),
                 "name": t.who.name,
                 "trade": t.who.trade,
-                "says": t.who.greets,
+                "says": t.who.greets[match self.filled[land * 3 + t.stall] {
+                    0 => 0,
+                    1..=3 => 1,
+                    _ => 2,
+                }],
                 "wants": wants::WANTS.iter()
                     .filter(|w| w.land == land && w.stall == t.stall)
                     .map(|w| w.id)
@@ -124,7 +159,7 @@ fn catalogue() -> Value {
             json!({
                 "id": w.id, "slot": w.slot.id(), "name": w.name, "says": w.says,
                 "glims": w.glims, "land": w.land, "tint": tint(w.slot, w.look),
-                "from": traders::WHO[w.land][w.stall].name,
+                "orders": w.orders, "from": traders::WHO[w.land][w.stall].name,
             })
         })
         .collect();
@@ -149,6 +184,7 @@ fn tint(slot: Slot, look: usize) -> Vec<[u8; 3]> {
             let d = &wares::DYES[look];
             vec![on_page(d.cloth), on_page(d.trim), on_page(d.lining)]
         }
+        Slot::Lamp => vec![on_page(wares::LAMPS[look])],
         Slot::Flame => vec![on_page(wares::FLAMES[look].burns)],
         Slot::Sail => [(-0.8, 0.3), (-0.45, 0.5), (0.0, 0.3), (0.5, 0.85)]
             .map(|(u, v)| on_page(wares::sail_colour(look, u, v)))
@@ -185,6 +221,9 @@ impl Part for Shops {
             .iter()
             .filter_map(|v| Some(v.as_u64()? as usize))
             .collect();
+        for (n, v) in self.filled.iter_mut().zip(list("filled")) {
+            *n = v.as_u64().unwrap_or(0) as u32;
+        }
         self.aim = kept["aim"].as_str().and_then(Aim::find).map(|a| a.id());
     }
 
@@ -194,6 +233,7 @@ impl Part for Shops {
             "worn": self.wardrobe.worn,
             "met": self.met,
             "aim": self.aim,
+            "filled": self.filled,
         })
     }
 
@@ -272,6 +312,9 @@ impl Part for Shops {
             if !sold {
                 return Err("Not sold here".into());
             }
+            if self.kept_back(want) > 0 {
+                return Err("That is kept back for whoever fills their orders".into());
+            }
             if self.wardrobe.owned.contains(id) {
                 return Err("You have that already".into());
             }
@@ -291,6 +334,16 @@ impl Part for Shops {
                 .ok_or("Worn where?")?;
             self.wardrobe.wear(slot, text("id"))?;
             self.trying = None;
+            here.save();
+        } else if what["fill"] == true {
+            let t = self.at.and_then(|k| self.traders.get(k));
+            let (land, stall) = (here.land(), t.ok_or("There is nobody to give it to")?.stall);
+            let asked = self.asked(land, stall);
+            asked.take(here.pack_mut())?;
+            self.filled[land * 3 + stall] += 1;
+            here.give(&asked.reward, "An order filled");
+            here.event(format!("shops:filled:{}", self.of_land(land)));
+            here.sound("bought");
             here.save();
         } else if let Some(aim) = what.get("aim") {
             self.aim = aim.as_str().and_then(Aim::find).map(|a| a.id());
@@ -341,11 +394,16 @@ impl Part for Shops {
             return Value::Null;
         };
         let short = aim.short(pack, owned).unwrap_or_default();
+        let kept = match aim {
+            Aim::Want(w) => self.kept_back(w),
+            Aim::Work(_) => 0,
+        };
         json!({
             "id": aim.id(),
             "name": aim.name(),
             "kept": chosen.is_some(),
-            "ready": short.none(),
+            "ready": short.none() && kept == 0,
+            "orders": kept,
             "glims": short.glims,
             "items": short.items,
             "rank": short.rank,

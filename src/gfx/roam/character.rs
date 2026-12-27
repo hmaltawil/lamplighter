@@ -125,6 +125,15 @@ pub struct Moves {
     /// In the saddle, and where that is.
     pub ride: f32,
     pub seat: Seat,
+    /// Getting on or off: which side of the horse they are on (1 its right,
+    /// -1 its left, 0 when they are doing neither), and how far up, 0 to 1.
+    pub near: f32,
+    pub climb: f32,
+    /// The left hand held out, 0 to 1, to somewhere (from their feet), and
+    /// whether it is held open.
+    pub touch: f32,
+    pub touches: V3,
+    pub open: bool,
     /// Where they are drawn from where they stand (getting on and off).
     pub hop: V3,
     pub time: f32,
@@ -442,6 +451,153 @@ fn mounted(m: &Moves) -> Pose {
     p
 }
 
+/// Something to eat, on the palm of the left hand.
+pub fn morsel(m: &mut Mesh, j: &Joints, col: V3) {
+    m.mat = MAT_MATT;
+    let to = norm(sub(j.grip[1], j.wrist[1]));
+    let at = add(add(j.grip[1], scale(to, 0.03)), [0.0, 0.045, 0.0]);
+    let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    m.ellipsoid_in(at, axes, [0.036, 0.034, 0.036], 6, 8, col);
+    m.tube(
+        at,
+        add(at, [0.006, 0.05, 0.0]),
+        0.004,
+        0.003,
+        4,
+        [0.10, 0.06, 0.03],
+    );
+}
+
+/// How far from the middle of the horse they stand to get on it, and which
+/// way they face there from its own heading (to its right, on its left).
+pub const BESIDE: f32 = 0.72;
+pub const TOWARDS: f32 = 1.15;
+
+/// A pose in the horse's terms turned into theirs, who face `yaw` to its
+/// right, or back again with `-yaw`.
+fn faced(p: &Pose, yaw: f32) -> Pose {
+    let (s, c) = yaw.sin_cos();
+    let v = |a: V3| [a[0] * c + a[2] * s, a[1], a[2] * c - a[0] * s];
+    Pose {
+        hips: v(p.hips),
+        ankle: p.ankle.map(v),
+        wrist: p.wrist.map(v),
+        hand: p.hand.map(v),
+        side: p.side.map(v),
+        ..*p
+    }
+}
+
+/// Up into the saddle from beside the horse: a foot in the stirrup, up to
+/// stand in it, and the other leg over behind. The pose, and which way they
+/// face from the horse's own heading.
+fn climbing(m: &Moves) -> (Pose, f32) {
+    // As if from its left; `out` is towards where they stood.
+    let out = m.near.signum();
+    let (near, away) = if out < 0.0 { (1, 0) } else { (0, 1) };
+    let stand = {
+        let mut p = faced(&on_foot(m), out * TOWARDS);
+        let by = [0.0, 0.0, out * BESIDE];
+        p.hips = add(p.hips, by);
+        p.ankle = p.ankle.map(|a| add(a, by));
+        p.wrist = p.wrist.map(|a| add(a, by));
+        p
+    };
+    let key = |hips: V3, bend: f32, foot: [V3; 2], toe: f32, hand: [V3; 2]| {
+        let side = |a: V3| [a[0], a[1], out * a[2]];
+        let mut p = stand;
+        p.hips = side(hips);
+        p.bend = bend;
+        p.twist = 0.0;
+        p.nod = 0.12;
+        for (k, on) in [(near, 0), (away, 1)] {
+            p.ankle[k] = side(foot[on]);
+            p.wrist[k] = side(hand[on]);
+            p.hand[k] = side([0.55, -0.15, -0.6]);
+            p.side[k] = [-0.6, -0.6, 0.0];
+        }
+        (p.toe[near], p.toe[away]) = (0.05, toe);
+        p
+    };
+    let tread = {
+        let t = m.seat.tread[near];
+        [t[0] - 0.10, t[1] + 0.088, out * t[2] + 0.02]
+    };
+    let (mane, cantle) = ([0.30, 1.66, 0.10], [-0.16, 1.66, 0.16]);
+    let keys = [
+        (0.0, stand, TOWARDS),
+        (
+            0.24,
+            key(
+                [-0.02, 0.92, 0.66],
+                0.12,
+                [tread, [-0.12, ANKLE, 0.72]],
+                0.1,
+                [mane, cantle],
+            ),
+            TOWARDS,
+        ),
+        (
+            0.50,
+            key(
+                [-0.04, 1.70, 0.44],
+                0.42,
+                [tread, [-0.18, 0.99, 0.50]],
+                0.7,
+                [mane, [0.14, 1.64, 0.06]],
+            ),
+            0.95,
+        ),
+        (
+            0.70,
+            key(
+                [-0.03, 1.86, 0.20],
+                0.55,
+                [tread, [-0.62, 1.66, 0.06]],
+                0.9,
+                [mane, [0.22, 1.66, -0.06]],
+            ),
+            0.45,
+        ),
+        (
+            0.86,
+            key(
+                [-0.02, 1.78, 0.03],
+                0.34,
+                [tread, [-0.26, 1.36, -0.46]],
+                0.4,
+                [mane, [0.28, 1.70, -0.08]],
+            ),
+            0.08,
+        ),
+        (1.0, mounted(m), 0.0),
+    ];
+    // Through each of them in turn, without stopping at any.
+    let t = m.climb.clamp(0.0, 1.0);
+    let last = keys.len() - 1;
+    let i = (1..last).find(|&i| t < keys[i].0).unwrap_or(last);
+    let at = [i.max(2) - 2, i - 1, i, (i + 1).min(last)].map(|k| keys[k]);
+    let mut knot = at.map(|k| k.0);
+    if i < 2 {
+        knot[0] = knot[1] - 0.24;
+    }
+    if i == last {
+        knot[3] = knot[2] + 0.14;
+    }
+    let part = |a: usize, b: usize| (t - knot[a]) / (knot[b] - knot[a]);
+    let both =
+        |a: &(Pose, f32), b: &(Pose, f32), t: f32| (mix(&a.0, &b.0, t), a.1 + (b.1 - a.1) * t);
+    let on = at.map(|k| (k.1, k.2));
+    let a = both(&on[0], &on[1], part(0, 1));
+    let b = both(&on[1], &on[2], part(1, 2));
+    let c = both(&on[2], &on[3], part(2, 3));
+    let ab = both(&a, &b, part(0, 2));
+    let bc = both(&b, &c, part(1, 3));
+    let (p, yaw) = both(&ab, &bc, part(1, 2));
+    let yaw = -out * yaw;
+    (faced(&p, yaw), yaw)
+}
+
 /// Where the lantern hangs from the pole behind the saddle.
 pub fn crook(on: &Frame, s: &Stance) -> V3 {
     let p = s.at(bones::LOIN, bones::CROOK);
@@ -514,11 +670,17 @@ pub fn joints(m: &Moves) -> Joints {
     p = mix(&p, &in_air(m), m.air.clamp(0.0, 1.0));
     p = mix(&p, &hanging(m), m.glide.clamp(0.0, 1.0));
     p = mix(&p, &sitting(m), m.sit.clamp(0.0, 1.0));
-    let ride = m.ride.clamp(0.0, 1.0);
-    if ride > 0.0 {
+    let mut ride = m.ride.clamp(0.0, 1.0);
+    let mut heading = m.heading;
+    if m.near != 0.0 {
+        let (pose, yaw) = climbing(m);
+        p = pose;
+        heading += yaw;
+        ride = smoothstep(0.55, 1.0, m.climb);
+    } else if ride > 0.0 {
         p = mix(&p, &mounted(m), ride);
     }
-    let mut body = pitched(&frame(m.heading, m.lean), m.seat.pitch * ride);
+    let mut body = pitched(&frame(heading, m.lean), m.seat.pitch * ride);
     body.pos = m.hop;
     let at = |v: V3| body.at(v[0], v[1], v[2]);
     let dir = |v: V3| body.dir(v[0], v[1], v[2]);
@@ -569,19 +731,30 @@ pub fn joints(m: &Moves) -> Joints {
                 scale(across, side * SHOULDER_HALF),
             ),
         );
+        let mut hand = dir(p.hand[k]);
+        let mut palm = dir(p.side[k]);
+        let mut held = at(p.wrist[k]);
+        if k == 1 && m.touch > 0.0 {
+            // Flat along what it strokes, or open under what it holds.
+            let out = sub(m.touches, shoulder_of[k]);
+            let to = norm([out[0], 0.3 * out[1], out[2]]);
+            let flat = if m.open { body.right } else { [0.0, -1.0, 0.0] };
+            held = lerp(held, sub(m.touches, scale(to, HAND_REACH)), m.touch);
+            hand = lerp(hand, to, m.touch);
+            palm = lerp(palm, flat, m.touch);
+        }
         let (el, wr) = bent(
             shoulder_of[k],
-            at(p.wrist[k]),
+            held,
             UPPER_ARM,
             FOREARM,
             dir([-0.7, -0.3, side * 0.45]),
         );
         elbow[k] = el;
         wrist[k] = wr;
-        let h = norm(dir(p.hand[k]));
+        let h = norm(hand);
         grip[k] = add(wr, scale(h, HAND_REACH));
-        let s = dir(p.side[k]);
-        let s = norm(sub(s, scale(h, dot(s, h))));
+        let s = norm(sub(palm, scale(h, dot(palm, h))));
         // (The left hand's is kept mirrored: `mesh::Joints`.)
         hand_side[k] = scale(s, side);
     }
@@ -1030,28 +1203,7 @@ pub fn lantern(m: &mut Mesh, from: V3, swing: V3, bright: f32, dress: &Dress) ->
     let burns = wares::FLAMES[looks.flame].burns;
     let down = norm(add([0.0, -1.0, 0.0], swing));
     let at = |d: f32| add(from, scale(down, d));
-    let brass = [0.42, 0.25, 0.07];
-    m.mat = MAT_GLOSS;
-    m.torus(at(0.05), [1.0, 0.0, 0.0], 0.05, 0.007, 10, 4, brass);
-    m.tube(at(0.1), at(0.15), 0.02, 0.085, 8, brass);
-    m.tube(at(0.31), at(0.335), 0.08, 0.075, 8, brass);
-    m.disc(at(0.335), 0.075, down, 8, brass);
-    for k in 0..4 {
-        let a = k as f32 / 4.0 * TAU + 0.4;
-        let o = [a.cos() * 0.068, 0.0, a.sin() * 0.068];
-        m.tube(add(at(0.15), o), add(at(0.31), o), 0.006, 0.006, 4, brass);
-    }
-    m.mat = MAT_LAMP;
-    let glow = scale(burns, 0.75 * bright);
-    m.ellipsoid_in(
-        at(0.235),
-        [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
-        [0.042, 0.07, 0.042],
-        6,
-        8,
-        glow,
-    );
-    m.mat = MAT_MATT;
+    wares::lamp(m, at, looks.lamp, scale(burns, 0.75 * bright));
     wares::lantern_fittings(m, at, looks.lantern, burns, looks.time);
     at(0.235)
 }

@@ -27,6 +27,22 @@ const jobs = {
     const sound = ears.mix(blocks);
     postMessage({ sound, visit: v }, [sound.buffer]);
   },
+  tune({ mood, blocks, land }) {
+    if (!ears) return;
+    const tune = ears.play(new Float32Array(mood), blocks);
+    postMessage({ tune, land }, [tune.buffer]);
+  },
+  beacon({ nth, land }) {
+    if (!ears) return;
+    const beacon = ears.beacon(nth);
+    postMessage({ beacon, nth, land }, [beacon.buffer]);
+  },
+  notes({ wanted }) {
+    for (const [which, pitch] of wanted) {
+      const note = Listener.note(which, pitch);
+      postMessage({ note, which, pitch }, [note.buffer]);
+    }
+  },
 };
 let mapDue = false;
 

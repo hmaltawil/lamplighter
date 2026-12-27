@@ -14,6 +14,16 @@
 .title .quests-talk { display: none; }
 .quests-talking #touch, .quests-talking #says, .quests-talking #goal, .quests-talking #mark, .quests-talking #tool, .quests-talking #gusts { visibility: hidden; }
 
+/* Something to read: her letter, and her chalk */
+.quests-talk.letter { bottom: auto; top: 50%; translate: -50% -50%; width: min(33rem, calc(100vw - 28px)); max-height: calc(100vh - 28px); max-height: calc(100dvh - 28px); padding: 1.7rem 2.1rem 1.1rem; }
+.quests-talk.letter p { white-space: pre-line; font-size: 1.2rem; line-height: 1.5; text-wrap: wrap; }
+.quests-talk.letter header { margin-bottom: 1rem; }
+.quests-talk.letter > small { margin-top: .9rem; }
+.quests-talk.chalk { background: #1b2130; color: #f1e8d3; }
+.quests-talk.chalk header { border-color: #f1e8d340; }
+.quests-talk.chalk header b { font-size: 1.05rem; }
+.quests-talk.chalk p { font-style: italic; font-size: 1.32rem; line-height: 1.45; padding: .2rem 0 .3rem; }
+
 /* What is followed */
 #goal .quests-line { display: block; font-size: .95rem; font-style: italic; color: #ffd9a6; margin-top: .15rem; }
 
@@ -33,7 +43,11 @@
 #errands .under .goal { font-size: 1.02rem; opacity: 1; margin-top: .2rem; }
 #errands .under .do { margin-top: .55rem; }
 #errands .under .followed { border-top: 3px solid var(--ember); }
+#errands .hers { list-style: none; padding: 0; margin: .7rem 0 0; }
+#errands .hers li { padding: .7rem 0; border-top: 1px solid #1c214540; }
+#errands .hers small { font-size: .92rem; }
+#errands .hers p { font-style: italic; white-space: pre-line; opacity: 1; margin-top: .15rem; }
 #errands .news { color: #a13f0e; opacity: 1; }
 
 @media (prefers-reduced-motion: reduce) { .quests-talk, .quests-talk p { animation: none; } }
-@media (max-height: 480px) { .quests-talk { padding: .7rem 1.1rem; max-height: 74vh; } .quests-talk p { font-size: 1.05rem; min-height: 0; } }
+@media (max-height: 480px) { .quests-talk.letter { width: min(46rem, calc(100vw - 28px)); padding: .9rem 1.3rem .6rem; } .quests-talk.letter header { margin-bottom: .35rem; } .quests-talk.letter p { font-size: 1rem; line-height: 1.24; } .quests-talk.letter > small { margin-top: .2rem; } .quests-talk:not(.letter) { padding: .7rem 1.1rem; max-height: 74vh; } .quests-talk p { font-size: 1.05rem; min-height: 0; } }

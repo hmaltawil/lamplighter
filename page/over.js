@@ -77,6 +77,9 @@ const makeOver = game => {
     teach(t);
   }
   let hintDue = 0;
+  // (What is got, and on a phone what is said, begins under all that stands at
+  // the right, however much that is.)
+  new ResizeObserver(() => { const r = $("right").getBoundingClientRect(); if (r.height) document.documentElement.style.setProperty("--under", r.bottom + "px"); }).observe($("right"));
 
   // --- words at the side ---
   const linger = () => [1, 1.6, 2.6][set.linger] || 1;
@@ -115,6 +118,7 @@ const makeOver = game => {
     ["run", () => walked > 40, "Hold [Shift] to run.", "Fast makes you run. Touch it again to walk.", t => t.speed > 5.6],
     ["glider", t => t.lit[0] && t.way === "foot" && walked > 90, "[Space] jumps. Press it again in the air to open the glider: from a slope is best.", "Jump, and again in the air, opens the glider: from a slope is best.", t => t.way === "glide"],
     ["horse", (t, g) => t.lit[0] && t.way === "foot" && g?.away > 220, "That is a long way to walk. [F] whistles for your horse.", "That is a long way to walk. The horseshoe whistles for your horse.", t => t.way === "horse"],
+    ["fly", t => t.lit[1] && !told_once.glide && t.way === "foot" && t.marks[1]?.away < 60, "From up here the glider goes a long way. [Space], and [Space] again in the air.", "From up here the glider goes a long way. Jump, and again in the air.", t => t.way === "glide"],
     ["map", t => t.lit[0] && played > 200, "[M] opens the map: choose where to go from there.", "The map is at the top right: choose where to go from there.", null],
   ];
   function teach(t) {

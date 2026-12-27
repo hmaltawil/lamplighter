@@ -239,6 +239,7 @@ uniform float u_fog;
 uniform float u_fog_falloff;
 uniform float u_glow;
 uniform float u_clouds;
+uniform vec2 u_drift;  // how far the wind has taken the clouds
 uniform float u_night;
 uniform float u_lamp;
 uniform vec3 u_lamp_pos;
@@ -306,7 +307,7 @@ vec3 haze_color(vec3 d) {
 // sure to be clear sky (or solid cloud) the rest is skipped. The answer is
 // the same, for less work over most of the sky.
 float cloud_cover(vec2 q) {
-    q += u_time * vec2(6.0, 2.0);
+    q += u_drift;
     float lo = 0.57 - u_clouds * 0.43;
     float hi = 0.8 - u_clouds * 0.33;
     vec2 p = q * 0.0009;
@@ -333,7 +334,7 @@ float cloud_light(vec2 q) {
 // Where the line from `p` towards the sun meets the drifting cloud deck.
 vec2 cloud_q(vec3 p) {
     float t = (u_cam.y + 1400.0 - p.y) / max(u_sun.y, 0.12);
-    return world_xz(p + u_sun * t) + u_time * vec2(6.0, 2.0);
+    return world_xz(p + u_sun * t) + u_drift;
 }
 // `cloud_light` worked out once per frame for the deck above the view
 // (`CLOUD_MAP_FS`): centre and half size, or a size of 0 when there is none.
@@ -542,6 +543,9 @@ void main() {
 pub const SKY_FS: &str = r#"
 uniform mat4 u_inv_vp;
 uniform float u_stars;
+uniform float u_bow;
+uniform float u_halo;
+uniform float u_meteors;
 uniform float u_moon;
 uniform vec3 u_cloud_lit;
 uniform vec3 u_cloud_dark;
@@ -561,6 +565,28 @@ float star_layer(vec3 d, float scale, float density) {
     return smoothstep(0.2, 0.0, length(f)) * tw * (h - density) / (1.0 - density);
 }
 
+// Shooting stars: one now and then, each somewhere else, gone in a second.
+vec3 meteor(vec3 d, float every, float own) {
+    float n = floor(u_time / every + own);
+    float t = fract(u_time / every + own) * every;
+    if (t > 1.3) return vec3(0.0);
+    float a = hash12(vec2(n, own * 7.0)) * 6.283;
+    float up = 0.45 + 0.4 * hash12(vec2(own * 3.0, n));
+    vec3 from = normalize(vec3(sin(a), up, cos(a)));
+    vec3 way = normalize(cross(from, vec3(cos(a * 3.0), 0.6, sin(a * 3.0))));
+    way *= way.y > 0.0 ? -1.0 : 1.0;
+    // Along its path, and across it.
+    float x = dot(d - from, way), y = length(cross(d - from, way));
+    float head = t * 0.42;
+    float tail = x < head ? exp(-(head - x) * 13.0) * step(0.0, x) : 0.0;
+    return vec3(0.85, 0.95, 1.0) * tail * smoothstep(0.0028, 0.0, y) * smoothstep(1.3, 0.5, t) * 1.6;
+}
+// The rainbow's colours across it, `x` from its inside (0) to its outside.
+vec3 bow_hue(float x) {
+    vec3 c = clamp(vec3(1.6 - abs(x - 0.92) * 4.0, 1.5 - abs(x - 0.55) * 4.4, 1.5 - abs(x - 0.2) * 4.4), 0.0, 1.0);
+    return c * smoothstep(0.0, 0.12, x) * smoothstep(1.12, 0.95, x);
+}
+
 void main() {
     vec4 a = u_inv_vp * vec4(v_ndc, -1.0, 1.0);
     vec4 b = u_inv_vp * vec4(v_ndc, 1.0, 1.0);
@@ -572,9 +598,12 @@ void main() {
         if (u_stars > 0.0) {
             // The Milky Way: a faint, dusty band of light across the sky.
             float off = dot(d, normalize(vec3(0.5, 0.45, -0.74))) * 4.0;
-            float band = exp(-off * off);
+            float band = exp(-off * off * (1.0 + 1.6 * max(u_stars - 1.0, 0.0)));
             float dust = fbm_hash(vec2(atan(d.x, d.z) * 6.0, d.y * 9.0));
-            c += vec3(0.5, 0.56, 0.75) * band * (0.35 + 0.9 * dust * dust) * 0.035 * u_stars * rise;
+            c += vec3(0.5, 0.56, 0.75) * band * (0.35 + 0.9 * dust * dust) * 0.035 * u_stars * (1.0 + 1.7 * max(u_stars - 1.0, 0.0)) * rise;
+            if (u_meteors > 0.0) {
+                c += (meteor(d, 5.3, 0.13) + meteor(d, 8.9, 0.57)) * u_meteors * rise;
+            }
             float st = star_layer(d, 150.0, 0.982) * 1.6 + star_layer(d, 310.0, 0.975 - 0.02 * band) * 0.55;
             vec3 tint = mix(vec3(1.0, 0.85, 0.7), vec3(0.75, 0.86, 1.0), hash12(floor(d.xz * 400.0)));
             c += tint * st * u_stars * rise * 0.9;
@@ -596,6 +625,14 @@ void main() {
             c += u_disk * 0.06 * pow(max(s, 0.0), 900.0);
         } else {
             c += u_disk * smoothstep(0.99955, 0.9998, s);
+        }
+        // Ice in the air: a ring round the sun, brightest level with it.
+        if (u_halo > 0.0) {
+            float off = acos(clamp(s, -1.0, 1.0));
+            vec3 ring = vec3(1.0, 0.86, 0.74) * exp(-pow((off - 0.384) * 58.0, 2.0))
+                      + vec3(0.62, 0.8, 1.0) * exp(-pow((off - 0.408) * 38.0, 2.0)) * 0.6;
+            float dogs = exp(-pow((d.y - u_sun.y) * 17.0, 2.0)) * exp(-pow((off - 0.4) * 22.0, 2.0));
+            c += (ring * 0.2 + vec3(1.0, 0.82, 0.62) * dogs * 1.1) * u_halo * length(u_sun_col) * 0.6;
         }
         // Clouds on a deck 1.4 km up, drifting with the wind.
         float t = 1400.0 / max(d.y, 0.02);
@@ -621,6 +658,17 @@ void main() {
             cc = mix(sky_color(normalize(vec3(d.x, 0.03, d.z))), cc, far);
             c = mix(c, cc, cov * smoothstep(0.0, 0.05, d.y));
         }
+    }
+    // Opposite the sun, in the rain: the bow, brighter sky inside it, and a
+    // second one outside, faint and the other way round. (A low sun lifts it
+    // clear of the hills; a high one is taken for lower than it is.)
+    if (u_bow > 0.0) {
+        vec3 low = normalize(vec3(u_sun.x, min(u_sun.y, 0.22), u_sun.z));
+        float off = degrees(acos(clamp(dot(d, -low), -1.0, 1.0)));
+        vec3 light = u_sun_col * 0.32 + vec3(0.05);
+        float foot = smoothstep(-0.05, 0.03, d.y);
+        c += (bow_hue((off - 39.6) / 2.8) * 0.62 + bow_hue((54.0 - off) / 3.6) * 0.17
+            + vec3(0.09) * smoothstep(41.0, 30.0, off)) * light * u_bow * foot;
     }
     frag = out_col(c);
 }
@@ -1393,7 +1441,7 @@ void main() {
     }
     if (a_mat > 7.5 && a_mat < 9.5) {
         float t = fract(u_obj_time * 0.07 + a_col.r);
-        float size = (0.7 + 1.7 * t) * (1.0 - smoothstep(0.65, 1.0, t));
+        float size = (1.05 + 1.5 * t) * (1.0 - smoothstep(0.65, 1.0, t));
         ap = a_nrm + vec3(1.2 * t * t, 6.0 * t, 0.5 * t) + a_pos * size;
         an = normalize(a_pos);
     }
@@ -1870,19 +1918,16 @@ void main() {
         lit = shade(col, n, 1.0, vis) + col * lamp;
     } else
     if (v_mat > 7.5) {
-        // Smoke: soft, lit mostly by the sky, a little by the sun; its rim,
-        // and all of it as it rises, melting into the sky behind.
+        // Smoke: soft, lit mostly by the sky, a little by the sun.
         lit = vec3(0.42) * (ambient(n) * 1.15 + u_sun_col * vis * max(dot(n, u_sun) * 0.5 + 0.5, 0.0) * 0.55);
+        // It thins to nothing: over dark land or a bright sky, a puff that
+        // was only the sky's own colour would show as a bead.
+        float thick = 0.62 * (1.0 - v_col.r) * smoothstep(0.05, 0.9, dot(n, view));
+        if (fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584)))) > thick) discard;
+        // (Near the sky's colour, so the grain it is cut with hardly shows.)
+        lit = mix(sky_color(-view), lit * mix(1.35, 0.75, u_clouds), 0.34);
 #ifdef MIDWINTER
-        // In air this cold it is white, and thins to nothing: over snow or
-        // the northern lights the sky's own colour would show as a bead.
-        float thick = 0.6 * (1.0 - v_col.r) * smoothstep(0.1, 0.9, dot(n, view));
-        if (fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584)))) > thick) discard;
-        lit = lit * 1.7 + aurora_glow(world_xz(v_pos)) * 0.6;
-#else
-        float thick = smoothstep(0.0, 0.5, dot(n, view));
-        if (fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584)))) > thick) discard;
-        lit = mix(sky_color(-view), lit, 0.62 * (1.0 - v_col.r) * smoothstep(0.15, 0.95, dot(n, view)));
+        lit += aurora_glow(world_xz(v_pos)) * 0.6;
 #endif
     } else if (v_mat > 6.5) {
         // Fabric: matt, with a soft sheen as it turns away from you. (By the
@@ -2665,6 +2710,7 @@ void main() {
 "#;
 
 pub const WATER_FS: &str = r#"
+uniform float u_blow;  // how hard the wind blows it white
 uniform sampler2D u_scene;
 uniform sampler2D u_depth;
 uniform mat4 u_inv_vp;
@@ -2781,6 +2827,18 @@ void main() {
 #else
     vec3 deep = mix(vec3(0.008, 0.045, 0.055), vec3(0.004, 0.035, 0.07), u_sea);
 #endif
+#endif
+    float caps = 0.0;
+#if !defined(JAPAN) && !defined(MIDWINTER)
+    if (u_blow > 0.0) {
+        // White horses: the crests of short seas, broken off by the wind.
+        vec2 run = vec2(dot(w, vec2(0.95, 0.32)), dot(w, vec2(-0.32, 0.95)));
+        run.x -= u_time * 2.6;
+        float sea = vnoise_hash(run * vec2(0.16, 0.045));
+        float crest = vnoise_hash(run * vec2(0.62, 0.17) + 9.0) * 0.6 + vnoise_hash(run * vec2(1.7, 0.9) - 4.0) * 0.4;
+        caps = smoothstep(0.6, 0.8, 0.5 * sea + 0.62 * crest) * u_blow * (0.35 + 0.65 * calm);
+        n = normalize(n + vec3(crest - 0.5, 0.0, sea - 0.5) * 0.3 * u_blow * calm);
+    }
 #endif
     vec3 body = deep * (0.35 + 1.3 * max(u_sun.y, 0.0) * length(u_sun_col) * 0.5 + 0.6 * length(u_sky_top));
     float foam = 0.0;
@@ -2906,7 +2964,7 @@ void main() {
     foam *= 0.25;
     col = mix(mix(col, foam_col, foam * 0.85), on, ice.x);
 #else
-    col = mix(col, foam_col, foam * 0.85);
+    col = mix(col, foam_col, max(foam, caps) * 0.85);
 #endif
     frag = out_col(apply_fog(col, v_pos));
 }
