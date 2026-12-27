@@ -150,6 +150,9 @@ const Sound = (() => {
     light: t => { catches(t, 0.3); run(harp, [2, 4, 7], t + 0.12, 0.11, 0.12); glass(hz(note(12)), t + 0.45, 0.06); },
     note: t => { paper(t, 0.09); for (let i = 0; i < 4; i++) hush(t + 0.16 + i * 0.07, 0.05, 0.05, r(3000, 4200), 2600, 2, 0.015); bell(hz(note(9)), t + 0.36, 0.11); bell(hz(note(7)), t + 0.48, 0.08); },
     // Things found.
+    dart: t => { tone(hz(note(9)), t, 0.16, 0.05, { slide: hz(note(13)), rise: 0.02 }); hush(t, 0.2, 0.05, 1800, 4200, 0.8, 0.03); },
+    snatched: t => { [9, 11, 13, 16].forEach((k, i) => bell(hz(note(k)), t + i * 0.06, 0.1)); hush(t, 0.25, 0.1, 3000, 1200); },
+    unlocked: t => { [0, 0.09, 0.2].forEach(d => { tone(1900, t + d, 0.03, 0.07, { type: "triangle" }); hush(t + d, 0.03, 0.12, 2400, 1500); }); [4, 9].forEach((k, i) => bell(hz(note(k + 2)), t + 0.32 + i * 0.12, 0.11)); },
     chest: t => { creak(t, 0.08); tone(150, t, 0.5, 0.08, { type: "triangle", slide: 270, rise: 0.12 }); hush(t, 0.12, 0.3, 420, 260); hush(t + 0.45, 0.16, 0.25, 500, 240); run(harp, [2, 4, 5, 7, 9], t + 0.52, 0.075, 0.14); run(glass, [10, 12, 14], t + 0.86, 0.09, 0.05); sing(hz(note(5)), t + 0.5, 1.8, 0.06); },
     dig: t => { [0, 0.24, 0.5].forEach(d => { hush(t + d, 0.2, 0.3, 900, 280, 0.7, 0.03); tone(85, t + d + 0.03, 0.1, 0.2, { slide: 50 }); }); kinds.chest(t + 0.55); },
     treasure: t => { bowl(hz(note(0)), t, 0.2); [0, 2, 4].forEach((k, i) => sing(hz(note(k)), t + 0.1, 3.4, 0.09, { pan: i * 0.4 - 0.4 })); run(harp, [0, 2, 4, 5, 7, 9, 10, 12], t + 0.1, 0.1, 0.14); run(glass, [14, 12, 15, 17], t + 1, 0.16, 0.07); },
