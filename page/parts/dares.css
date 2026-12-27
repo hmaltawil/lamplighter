@@ -39,7 +39,7 @@
 @media (max-width: 760px) { #dares-great { width: 80vw; } }
 /* (On a phone the clock stands under what else there is to count.) */
 @media (max-width: 760px) and (orientation: portrait) {
-  #dares-run { left: auto; right: var(--r); translate: none; top: calc(var(--t) + 104px + 3.4rem); text-align: right; padding: .2rem .6rem .35rem; }
+  #dares-run { left: auto; right: var(--r); translate: none; top: calc(var(--under, 150px) + 8px); text-align: right; padding: .2rem .6rem .35rem; }
   #dares-run b { font-size: 1.6rem; }
   #dares-run span { display: block; margin: 0; font-size: .92rem; }
 }

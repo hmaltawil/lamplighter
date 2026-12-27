@@ -12,12 +12,13 @@ compiled to WebAssembly and drawn with WebGL 2.
 
 | | Keyboard and mouse | Touch | Gamepad |
 |---|---|---|---|
-| Move | W A S D or arrows; X keeps going | thumb on the ring | left stick |
+| Move | W A S D or arrows; R keeps going | thumb on the ring | left stick |
 | Look | mouse (click the view, or drag); V looks ahead, the wheel goes nearer | drag on the other side | right stick, pressed to look ahead |
 | Jump; again in the air opens the glider | Space | Jump | A |
 | Run, sprint, spend a gust of wind | Shift | Fast | B or right trigger |
 | Light, take, write down | E, or click | Act | X |
 | Throw light, use what is in hand | Q, or right click | the button that comes up | either shoulder |
+| Bring out the next thing | X | in Finds | right on the cross |
 | Horse, on and off | F | the horseshoe | Y |
 | Map, quests, bag, finds | M, J, B, C | top right | the cross |
 | Trials, notebook, wardrobe, travel, settings | L, N, O, T, P or Escape | top right | Menu, then the shoulders |

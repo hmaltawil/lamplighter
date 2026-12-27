@@ -111,6 +111,14 @@
     partLeaves: () => Parts.all().flatMap(p => p.leaves || []),
     travel: k => { body.classList.add("travelling"); setTimeout(() => arrive(k), still() ? 0 : 700); },
     dark: () => { kept.lands[land] = { notes: progress(land).notes }; keep(); G.travel(land); },
+    // From light to light: any beacon that burns can be gone to. Why not, if not.
+    by_fire(k) {
+      const r = JSON.parse(play.does("fire", JSON.stringify(k)));
+      if (r.no) return r.no;
+      G.shut(); for (const e of r.events) happened(e); save();
+      // (Dark until the land about it is drawn.)
+      body.classList.add("travelling"); there = false; settled = -8; quiet = true;
+    },
     // Kept, and the page begun afresh with it.
     leave: () => { keep(); leaving = true; location.reload(); },
     changed: () => { G.over?.afresh(); },
@@ -245,7 +253,7 @@
     el, icon, glims, many, lettered, banner, got, tip, ask, pack, open: sheet.open, shut: sheet.shut, tabs: sheet.tabs, again, playing, glance: () => { once = true; },
     say: (text, ms) => say(text, ms), touching: () => hands.hand === "touch", told: () => told, land: () => land,
     items: CAT.items, works: CAT.works, ranks: CAT.ranks, opens: CAT.opens, lands: LANDS,
-    lacks: id => play.lacks(id), asks: id => play.asks(id), set, hud: $("hud"), sound: Sound,
+    lacks: id => play.lacks(id), asks: id => play.asks(id), set, hud: $("hud"), side: $("right"), sound: Sound,
   });
   for (const part of Parts.all()) {
     Object.assign(ICON, part.icons);
@@ -256,12 +264,13 @@
       if (live) sheet.lives.add(id);
       hands.page(id, name, key, button);
     }
+    for (const d of part.deeds || []) hands.deed(d);
   }
   sheet.shape();
   G.settled();
 
   // --- frames ---
-  let last = 0, there = false, settled = 0, once = false, failed = false;
+  let last = 0, there = false, quiet = false, settled = 0, once = false, failed = false;
   function frame(dt, w) {
     if (waiting.length) play.deliver(waiting.shift());
     told = JSON.parse(play.frame(dt, canvas.width, canvas.height, w));
@@ -270,8 +279,9 @@
     if (told.error && !failed) { failed = true; console.error(told.error); body.classList.add("title"); trouble("This graphics card could not draw the world: " + told.error.slice(0, 200)); }
     if (!there && told.ready && ++settled > 3) {
       there = true; at(1); body.classList.remove("loading", "travelling");
-      if (view === "title") front(); 
-      else welcome();
+      if (view === "title") front();
+      else if (!quiet) welcome();
+      quiet = false;
     }
     return told;
   }

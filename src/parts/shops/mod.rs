@@ -10,7 +10,8 @@ use crate::gfx::roam::character::Dress;
 use crate::gfx::roam::wares::{self, Looks};
 use crate::horse::{HorseLook, COATS};
 use crate::outfit::OUTFITS;
-use lamplighter_rules::{wants, work, Pack, Slot, Wardrobe};
+use lamplighter_rules::works::WORKS;
+use lamplighter_rules::{aims, wants, work, Aim, Pack, Slot, Wardrobe, Work};
 use serde_json::{json, Value};
 use traders::Trader;
 
@@ -25,8 +26,8 @@ pub struct Shops {
     at: Option<usize>,
     /// What is only being tried: a want, or the next step of a work.
     trying: Option<Trying>,
-    /// Whether it has been said that something can be made better.
-    told: bool,
+    /// What they chose to save for: a work's id or a ware's.
+    aim: Option<&'static str>,
 }
 
 #[derive(Clone, Copy)]
@@ -102,6 +103,7 @@ impl Shops {
         json!({
             "owned": self.wardrobe.owned,
             "worn": self.wardrobe.worn,
+            "aim": self.aim,
             "stall": trader.map(|t| json!({
                 "name": t.who.name,
                 "trade": t.who.trade,
@@ -122,6 +124,7 @@ fn catalogue() -> Value {
             json!({
                 "id": w.id, "slot": w.slot.id(), "name": w.name, "says": w.says,
                 "glims": w.glims, "land": w.land, "tint": tint(w.slot, w.look),
+                "from": traders::WHO[w.land][w.stall].name,
             })
         })
         .collect();
@@ -129,7 +132,13 @@ fn catalogue() -> Value {
         .iter()
         .map(|s| json!({ "id": s.id(), "own": s.own(), "tint": tint(*s, 0) }))
         .collect();
-    json!({ "wants": wants, "slots": slots })
+    // What each step of each work changes, for its bars.
+    let steps = |w: &Work| -> Vec<_> { (0..w.steps.len()).map(|n| aims::changes(w, n)).collect() };
+    let changes: serde_json::Map<_, _> = WORKS
+        .iter()
+        .map(|w| (w.id.to_string(), json!(steps(w))))
+        .collect();
+    json!({ "wants": wants, "slots": slots, "changes": changes })
 }
 
 /// Two or three colours to know a thing by on the page.
@@ -176,7 +185,7 @@ impl Part for Shops {
             .iter()
             .filter_map(|v| Some(v.as_u64()? as usize))
             .collect();
-        self.told = kept["told"].as_bool().unwrap_or(false);
+        self.aim = kept["aim"].as_str().and_then(Aim::find).map(|a| a.id());
     }
 
     fn save(&self) -> Value {
@@ -184,7 +193,7 @@ impl Part for Shops {
             "owned": self.wardrobe.owned,
             "worn": self.wardrobe.worn,
             "met": self.met,
-            "told": self.told,
+            "aim": self.aim,
         })
     }
 
@@ -214,20 +223,20 @@ impl Part for Shops {
             }
         }
         self.lamps.step(here);
-        // Said once: where the glims go.
-        if !self.told && here.on_ground() {
-            let can = ["boots", "satchel", "sail"]
-                .iter()
-                .find(|w| here.pack().lacks(w).is_none());
-            if let Some(w) = can.and_then(|w| work(w)) {
-                self.told = true;
-                let what = w.name.to_lowercase();
-                here.say(
-                    None,
-                    &format!("A trader could make your {what} better now. Look for the wagon with the lanterns."),
-                );
-                here.save();
-            }
+    }
+
+    /// A better sail or boat has somewhere to go.
+    fn heard(&mut self, here: &mut Here, event: &str) {
+        let mut said = event.split(':');
+        if said.next() != Some("improved") {
+            return;
+        }
+        let (Some(work), Some(step)) = (said.next(), said.next()) else {
+            return;
+        };
+        let step = step.parse().unwrap_or(0);
+        if self.lamps.new_reach(here, work, step) {
+            here.event(format!("shops:reach:{work}"));
         }
     }
 
@@ -283,6 +292,9 @@ impl Part for Shops {
             self.wardrobe.wear(slot, text("id"))?;
             self.trying = None;
             here.save();
+        } else if let Some(aim) = what.get("aim") {
+            self.aim = aim.as_str().and_then(Aim::find).map(|a| a.id());
+            here.save();
         } else if what.get("try").is_some() {
             self.trying = if let Some(w) = text("try").and_then(wants::find) {
                 Some(Trying::Want(w))
@@ -318,6 +330,26 @@ impl Part for Shops {
             t.draw(here, set);
         }
         self.lamps.draw(here, set);
+    }
+
+    /// What they are saving for, and what it still wants.
+    fn tell(&mut self, here: &mut Here) -> Value {
+        let (pack, owned) = (here.pack(), &self.wardrobe.owned);
+        let chosen = self.aim.and_then(Aim::find);
+        let chosen = chosen.filter(|a| a.short(pack, owned).is_some());
+        let Some(aim) = chosen.or_else(|| Aim::nearest(pack, owned)) else {
+            return Value::Null;
+        };
+        let short = aim.short(pack, owned).unwrap_or_default();
+        json!({
+            "id": aim.id(),
+            "name": aim.name(),
+            "kept": chosen.is_some(),
+            "ready": short.none(),
+            "glims": short.glims,
+            "items": short.items,
+            "rank": short.rank,
+        })
     }
 
     fn signs(&mut self, here: &mut Here) -> Vec<Sign> {

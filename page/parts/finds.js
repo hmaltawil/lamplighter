@@ -13,9 +13,26 @@ Parts.add("finds", game => {
     "A long way out, among trees.",
     "In the great chest, which opens once three beacons burn.",
   ];
-  const LIES = ["Lies all about.", "Takes some looking for.", "Seldom, and worth the walk."];
+  // Where each land's materials are, as `lying.rs` lays them out.
+  const LIES = [
+    ["Common, in open fields.", "Under oaks and maples.", "Seldom: in the woods, and on steep ground."],
+    ["Common on the shore, and some in the meadows.", "Under lindens and willows.", "Seldom: in the shallows."],
+    ["Common at the foot of larches and pines.", "By boulders, and on steep ground.", "Seldom: on steep ground, high up."],
+    ["Common on the shore, and some inland.", "On the shore and in the shallows.", "Seldom: under pines and cypresses, and on cliffs."],
+    ["Common under cherry trees, and some in the open.", "In bamboo groves, and among cedars.", "Seldom: on the shore and in the shallows."],
+    ["Common by birches, and in the woods.", "In the open and in the woods.", "Seldom: on steep ground, and now and then in the open."],
+  ];
   // What there is to use rather than keep, and may be kept at hand.
   const HANDY = ["gust", "needle", "cake"];
+  // The next step of each work that this rank may have, as something to
+  // gather for.
+  const steps = pack => game.works.map(w => ({ w, step: w.steps[pack.works[w.id] || 0] })).filter(n => n.step && n.step.rank <= game.told().rank);
+  // What a material goes into, soonest first.
+  function uses(id, pack) {
+    const made = makings.filter(m => m.needs.some(([i]) => i === id) && !(m.once && pack.bag[m.makes[0]])).map(m => game.items[m.makes[0]].name);
+    const works = game.works.filter(w => w.steps.slice(pack.works[w.id] || 0).some(s => s.needs.some(([i]) => i === id))).map(w => w.name.toLowerCase());
+    return [...new Set(made)].concat(works.length ? [`better ${works.join(", ")}`] : []).join(", ");
+  }
 
   // Pictures of things are drawn by the game from their models, once each.
   const SIDE = 128, drawn = {};
@@ -88,12 +105,33 @@ Parts.add("finds", game => {
       const row = el("ul", null, "finds-shelf three");
       materials[k].forEach((id, i) => {
         const n = pack.bag[id] || 0, item = game.items[id];
-        row.append(put(el("li", null, n ? "" : "none"), picture(id), put(el("b", item.name), el("small", ` × ${n}`)), el("p", item.says), el("p", LIES[i], "finds-lies")));
+        row.append(put(el("li", null, n ? "" : "none"), picture(id), put(el("b", item.name), el("small", ` × ${n}`)), put(el("div"), el("p", item.says), el("p", LIES[k][i], "finds-lies"), el("p", "For: " + (uses(id, pack) || "selling"), "finds-uses"))));
       });
       out.push(el("h2", land.name), row);
     });
     out.push(el("p", "What you gather grows back in a quarter of an hour, or washes up, or falls again.", "finds-chests"));
     return out;
+  }
+
+  // What something takes, with how much of it there is.
+  function needing(needs, pack) {
+    const row = el("div", null, "finds-needs");
+    for (const [i, want] of needs) row.append(put(el("span", null, (pack.bag[i] || 0) < want ? "short" : ""), picture(i), `${game.items[i].name} ${Math.min(pack.bag[i] || 0, want)} of ${want}`));
+    return row;
+  }
+  // Have what is missing shown in the land.
+  function aiming(id, name, needs, pack, told) {
+    const on = told.aim === id;
+    if (!on && needs.every(([i, want]) => (pack.bag[i] || 0) >= want)) return null;
+    const b = el("button", on ? "Gathering for this" : "Gather for this", "do"); b.setAttribute("aria-pressed", on);
+    b.setAttribute("aria-label", `Gather for ${name}`);
+    b.addEventListener("click", () => {
+      game.ask("finds", { aim: on ? "" : id });
+      const node = b.closest(".leaf"), top = node.scrollTop; game.again(); node.scrollTop = top;
+      node.querySelector(`[aria-label="Gather for ${name}"]`)?.focus({ preventScroll: true });
+      if (!on) game.tip("finds-aim", "What it still takes shines brighter in the lands, and the compass points to the nearest.");
+    });
+    return b;
   }
 
   function making(pack, told, node) {
@@ -107,8 +145,6 @@ Parts.add("finds", game => {
         const li = put(el("li"), picture(id)), words = el("div");
         put(words, put(el("b", item.name), n > 1 ? el("small", ` × ${n}`) : null, have && !m.once ? el("small", `, you have ${have}`) : null), el("p", item.says));
         if (!had) {
-          const needs = el("div", null, "finds-needs");
-          for (const [i, want] of m.needs) needs.append(put(el("span", null, (pack.bag[i] || 0) < want ? "short" : ""), picture(i), `${game.items[i].name} ${Math.min(pack.bag[i] || 0, want)} of ${want}`));
           const b = el("button", "Make", "do"); b.disabled = m.needs.some(([i, want]) => (pack.bag[i] || 0) < want);
           b.setAttribute("aria-label", `Make ${item.name}`); b.dataset.make = m.id;
           b.addEventListener("click", () => {
@@ -117,7 +153,7 @@ Parts.add("finds", game => {
             const top = node.scrollTop; game.again(); node.scrollTop = top;
             (node.querySelector(`[data-make="${m.id}"]:not(:disabled)`) || node.querySelector('.finds-tabs [aria-pressed="true"]')).focus({ preventScroll: true });
           });
-          put(words, needs, b);
+          put(words, needing(m.needs, pack), b, aiming(m.id, item.name, m.needs, pack, told));
         } else words.append(el("p", "Yours.", "finds-lies"));
         if (HANDY.includes(id) && have) {
           const b = el("button", told.hand === id ? "At hand" : "Keep at hand", "do"); b.disabled = told.hand === id;
@@ -130,7 +166,16 @@ Parts.add("finds", game => {
     };
     list("To use up", could.filter(m => !m.once));
     list("To keep", could.filter(m => m.once));
-    out.push(el("p", (game.touching() ? "What is kept at hand has a button of its own." : "What is kept at hand is used with " + (game.hands.named("tool") ?? "a key of its own") + ".") + (could.length < makings.length ? " There is more to make of what grows in lands not open yet." : ""), "finds-chests"));
+    const works = steps(pack);
+    if (works.length) {
+      const ul = el("ul", null, "shelf finds-making works");
+      for (const { w, step } of works) {
+        const words = put(el("div"), el("b", w.name), el("p", step.says + "."), needing(step.needs, pack), put(el("p", null, "finds-cost"), "And ", game.glims(step.glims), " glims."), aiming("work:" + w.id, w.name, step.needs, pack, told));
+        ul.append(put(el("li"), words));
+      }
+      out.push(el("h2", "For a trader to make better"), ul);
+    }
+    out.push(el("p", (game.touching() ? "What is kept at hand has a button of its own." : "What is kept at hand is used with " + (game.hands.named("tool") ?? "a key of its own") + ", and " + (game.hands.named("next") ?? "another") + " brings out the next.") + (could.length < makings.length ? " There is more to make of what grows in lands not open yet." : ""), "finds-chests"));
     return out;
   }
 
@@ -147,15 +192,39 @@ Parts.add("finds", game => {
   }
   const show = c => { queue.push(c); if (!busy) next(); };
 
+  // What is gathered for, under the purse: how much there is of what it takes.
+  const aim = el("div"); aim.id = "finds-aim"; aim.hidden = true; game.side.append(aim);
+  let aimed = "";
+
+  // Say, the first time, when there is enough of what something takes.
+  const cried = new Set();
+  function could() {
+    const pack = game.pack(), m = makings.find(m => !cried.has(m.id) && !(m.once && pack.bag[m.makes[0]]) && m.needs.every(([i, n]) => (pack.bag[i] || 0) >= n));
+    if (!m) return;
+    cried.add(m.id);
+    const name = game.items[m.makes[0]].name;
+    game.tip("finds-can-" + m.id, game.touching() ? `Enough for a new thing: ${name}. See Finds, then Making.` : `Enough for a new thing: ${name}. Press [C], then Making.`);
+  }
+
   return {
     icons: {
       chest: "M3 11a5 5 0 0 1 5-6h8a5 5 0 0 1 5 6h-7v-1h-4v1zM3 13h7v3h4v-3h7v7H3z",
       treasure: "M12 1.5 21 9.5 12 22.5 3 9.5zM12 6 8 9.8 12 15.6 16 9.8z",
       dig: "M5 2 12 9 19 2 22 5 15 12 22 19 19 22 12 15 5 22 2 19 9 12 2 5z",
+      gather: "M12 22V10M12 14C6 14 4 10 4 6c5 0 8 3 8 8zM12 11c0-5 3-8 8-8 0 5-3 8-8 8z",
       needle: "M12 1 17 12 12 23 7 12zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z",
     },
     leaves: [{ id: "finds", name: "Finds", nav: true, key: "KeyC", button: 14, draw }],
+    deeds: [{ id: "next", name: "Bring out the next thing", key: "KeyX", button: 15, does: () => game.ask("finds", { next: true }) }],
+    tell(mine) {
+      const now = mine ? JSON.stringify(mine) : "";
+      if (now !== aimed) {
+        aimed = now; aim.hidden = !mine;
+        if (mine) aim.replaceChildren(el("b", mine.name), ...mine.needs.map(([id, have, want]) => put(el("span", null, have < want ? "" : "whole"), picture(id, "small"), `${have} of ${want}`)));
+      }
+    },
     happened(what, rest) {
+      if (what === "got") could();
       // Beside each thing got, its picture.
       if (what === "got" || what === "given") return queueMicrotask(() => {
         for (const p of document.querySelectorAll("#got p:not([data-seen])")) {
@@ -173,7 +242,11 @@ Parts.add("finds", game => {
       } else if (kind === "set") {
         const i = game.items[id];
         show({ id, title: i.name, says: i.says, small: `For a full shelf in ${game.lands[i.land].name}` });
-      } else if (kind === "great") game.tip("finds-great-" + game.land(), "A great chest, a long way from anyone. It opens once three beacons burn.");
+      } else if (kind === "ready") {
+        const w = game.works.find(w => "work:" + w.id === rest.slice(6));
+        game.say(w ? `That is all it takes. A trader can see to it: ${w.name.toLowerCase()}.` : game.touching() ? "That is all it takes. Finds, then Making." : "That is all it takes: [C], then Making.", 8000);
+      } else if (kind === "run") game.tip("finds-run", "Six gathered, each soon after the last: the sixth comes double.");
+      else if (kind === "great") game.tip("finds-great-" + game.land(), "A great chest, a long way from anyone. It opens once three beacons burn.");
       else if (kind === "chest") game.tip("finds-make", game.touching() ? "What you gather can be made into things, under Finds." : "What you gather can be made into things: [C], then Making.");
     },
   };

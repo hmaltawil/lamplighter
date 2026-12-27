@@ -85,7 +85,7 @@ kbd { display: inline-block; font: 600 .82em/1.5 ui-sans-serif, system-ui, sans-
 #fps { margin-top: .5rem; font: 600 .88rem/1 ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 #tool { position: absolute; right: var(--r); bottom: var(--low); background: #0b1029d9; border-radius: 4px; padding: .4rem .8rem; }
 .fingers #tool { display: none; }
-#got { position: fixed; z-index: 5; right: var(--r); top: calc(var(--t) + 100px + 3.8rem); display: grid; justify-items: end; gap: .35rem; pointer-events: none; color: var(--cream); }
+#got { position: fixed; z-index: 5; right: var(--r); top: calc(var(--under, 190px) + 12px); display: grid; justify-items: end; gap: .35rem; pointer-events: none; color: var(--cream); }
 #got p { background: #0b1029d9; border-radius: 4px; padding: .35rem .75rem; display: flex; align-items: center; gap: .55em; animation: rise .3s ease-out; font-variant-numeric: tabular-nums; }
 #got p.go { opacity: 0; transition: opacity .5s; }
 #got svg, .glims svg { width: 15px; height: 15px; fill: #ffd27a; }
@@ -269,15 +269,16 @@ body:not(.leafing).lefty.fingers #got { right: calc(var(--r) + 150px); }
 }
 @media (max-width: 760px) and (orientation: portrait) {
   :root { --mid: max(25vh, calc(var(--t) + 170px)); }
-  #timer { left: auto; right: var(--r); translate: none; top: calc(var(--t) + 104px + 3.4rem); font-size: 1.7rem; }
+  #timer { left: auto; right: var(--r); translate: none; top: calc(var(--under, 150px) + 8px); font-size: 1.7rem; }
   #left { top: calc(var(--t) + 56px); width: calc(100vw - var(--l) - var(--r) - 145px); }
   /* What to do is read once, and then only its name stays. */
   #goal > span.read { display: none; }
   /* (Words begin under what stands at the right, and leave room for a clock.) */
-  #goal { min-height: calc(46px + 3.4rem); }
+  #goal { min-height: calc(var(--under, 150px) - var(--t) - 56px); }
   #left:has(.tip) #goal > span { display: none; }
   .fingers #says { max-width: min(21rem, 100vw - var(--l) - var(--r)); }
   #hud:has(#timer:not([hidden]), #dares-run:not([hidden])) #says { max-width: calc(100vw - var(--l) - var(--r) - 2rem - 6.2rem); }
+  :is(#finds-aim, #shops-aim) { max-width: 135px !important; }
   #menu label:not(.tick) { flex-wrap: wrap; gap: 0 1rem; }
   #menu label:not(.tick) > span { flex: 1 1 11rem; }
   #menu input[type=range] { flex: 1 1 9rem; }
@@ -303,6 +304,7 @@ body:not(.leafing).lefty.fingers #got { right: calc(var(--r) + 150px); }
   #goal > span.read { display: none; }
   #within.alone { display: none; }
   .bannered #says { opacity: 0; }
+  :is(#finds-aim, #shops-aim) { display: none !important; }
   .fingers #left { width: 32vw; }
   #banner { top: 26%; }
   #sheet { padding: 6px; }

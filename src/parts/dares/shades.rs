@@ -40,10 +40,15 @@ pub struct Shade {
     pub there: f64,
     pub burnt: f64,
     pub rear: f64,
+    /// About to strike, this very moment (0 to 1): its eyes flash.
+    pub glint: f64,
+    /// Caught as it struck: seconds it stands open, and light tells double.
+    pub caught: f64,
     pub stride: f64,
     /// Money taken.
     pub loot: i64,
     hp: f64,
+    full: f64,
     mood: Mood,
     /// Until it next strikes.
     wait: f64,
@@ -87,6 +92,16 @@ impl Kind {
         }
     }
 }
+
+impl Shade {
+    /// How much of the light it took is loose in it already (0 to 1).
+    pub fn worn(&self) -> f64 {
+        (1.0 - self.hp / self.full).clamp(0.0, 1.0)
+    }
+}
+
+/// How long before the blow a burst of light still catches it (s).
+const CATCH: f64 = 0.55;
 
 #[derive(Default)]
 pub struct Shades {
@@ -197,9 +212,12 @@ impl Shades {
             there: 0.0,
             burnt: 0.0,
             rear: 0.0,
+            glint: 0.0,
+            caught: 0.0,
             stride: 0.0,
             loot: 0,
             hp: kind.hp() * (1.0 + 0.26 * land as f64),
+            full: kind.hp() * (1.0 + 0.26 * land as f64),
             mood: Mood::Drift,
             wait,
             den,
@@ -241,6 +259,21 @@ impl Shades {
                 }
             }
         }
+    }
+
+    /// What the beam should bend to: the shade nearest to where you look, of
+    /// those it reaches.
+    pub fn mark(&self, here: &Now) -> Option<Place> {
+        let worth = |s: &Shade| {
+            let off = wrap(toward(here.at, s.at) - here.view).abs();
+            let d = flat(s.at, here.at);
+            let seen = off < 0.62 && d < here.power.throw + 1.5 && s.there > 0.3 && !s.leaving;
+            // (One that makes off with your money comes first.)
+            let first = if s.loot > 0 { 0.4 } else { 0.0 };
+            seen.then_some(off + 0.03 * d - first)
+        };
+        let all = self.all.iter().filter_map(|s| Some((worth(s)?, s.at)));
+        all.min_by(|a, b| a.0.total_cmp(&b.0)).map(|m| m.1)
     }
 
     /// Where the nearest to `p` is.
@@ -336,6 +369,7 @@ impl Shades {
                 push
             };
             let s = &mut self.all[i];
+            s.glint = ease(s.glint, 0.0, 6.0, dt);
             s.there = ease(s.there, if s.leaving { 0.0 } else { 1.0 }, 2.6, dt);
             s.burnt = ease(s.burnt, 0.0, 3.0, dt);
             if s.leaving {
@@ -345,11 +379,32 @@ impl Shades {
             let d = flat(s.at, you);
             let size = s.kind.size();
             // The light, first.
-            let took = lantern.burns(here, s.at, 0.5 * size, dt);
+            let mut took = lantern.burns(here, s.at, 0.5 * size, dt);
+            s.caught = (s.caught - dt).max(0.0);
             if took > 0.0 {
+                let striking = match s.mood {
+                    Mood::Wind(t) => t < CATCH,
+                    Mood::Dash(_, _, hit) => !hit,
+                    _ => false,
+                };
+                if lantern.burst && striking {
+                    // Just as it struck: it stands open, and what the burst
+                    // cost comes back.
+                    s.caught = 2.6;
+                    s.mood = Mood::Reel(2.6);
+                    out.caught = true;
+                    if !lantern.white {
+                        out.mend += FLARE_COST;
+                    }
+                    out.say(format!("caught:{}", s.kind.name()));
+                    out.say("sound:caught");
+                }
+                if s.caught > 0.0 {
+                    took *= 2.0;
+                }
                 s.hp -= took;
                 s.burnt = (s.burnt + 9.0 * dt + if lantern.burst { 1.0 } else { 0.0 }).min(1.0);
-                if lantern.burst && s.kind != Kind::Walker {
+                if lantern.burst && s.kind != Kind::Walker && s.caught <= 0.0 {
                     s.mood = match s.mood {
                         Mood::Flee(t) => Mood::Flee(t),
                         _ => Mood::Reel(1.3),
@@ -435,7 +490,14 @@ impl Shades {
                 }
                 Mood::Wind(t) => {
                     rear = 1.0;
+                    let was = t;
                     let t = t - dt * slowed;
+                    if was >= CATCH && t < CATCH && s.kind != Kind::Moth {
+                        out.say("sound:glint");
+                    }
+                    if t < CATCH {
+                        s.glint = 1.0;
+                    }
                     s.mood = Mood::Wind(t);
                     if t <= 0.0 {
                         if s.kind == Kind::Walker {
@@ -476,7 +538,7 @@ impl Shades {
                     };
                 }
                 Mood::Reel(t) => {
-                    if lantern.flared < 0.4 {
+                    if lantern.flared < 0.4 && s.caught <= 0.0 {
                         go = head(bearing + PI, 7.0);
                     }
                     s.mood = if t > dt {
@@ -535,6 +597,8 @@ impl Shades {
                     size: s.kind.size(),
                     age: 0.0,
                 });
+                // The light it held goes back to the lantern.
+                out.mend += 2.0 + 5.0 * s.kind.size();
                 out.released.push(s.kind);
                 out.say(format!("released:{}", s.kind.name()));
                 out.say("sound:release");
@@ -558,6 +622,33 @@ impl Shades {
 mod tests {
     use super::super::dark::tests::here;
     use super::*;
+
+    #[test]
+    fn a_burst_as_it_strikes_catches_it_and_costs_nothing() {
+        let mut shades = Shades::default();
+        let mut lantern = Lantern::default();
+        let mut h = here([0.0; 3]);
+        h.dark = 1.0;
+        shades.call(Kind::Shade, [0.0, 0.0, 6.0], 0);
+        let mut held = false;
+        for _ in 0..1200 {
+            let mut out = Out::default();
+            // Pressed as its eyes flash, and let go.
+            let press = shades.all[0].glint > 0.95 && !held;
+            held = press;
+            lantern.step(press, 0, &h, true, &mut out, 1.0 / 60.0);
+            shades.step(&h, &lantern, &[], 0, true, &mut out, 1.0 / 60.0);
+            let was = lantern.flame;
+            lantern.suffer(&h, &mut out);
+            if out.caught {
+                assert!(lantern.flame - was > FLARE_COST * 0.9);
+                assert!(shades.all.is_empty() || shades.all[0].caught > 2.0);
+                return;
+            }
+            assert!(out.hurt <= 0.0, "it struck first");
+        }
+        panic!("it never struck");
+    }
 
     #[test]
     fn who_never_throws_light_gets_to_every_beacon_in_the_end() {
