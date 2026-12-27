@@ -17,10 +17,11 @@ compiled to WebAssembly and drawn with WebGL 2.
 | Jump; again in the air opens the glider | Space | Jump | A |
 | Run, sprint, spend a gust of wind | Shift | Fast | B or right trigger |
 | Light, take, write down | E, or click | Act | X |
-| Throw light, use what is in hand | Q, or right click | the button that comes up | either shoulder |
+| Throw light, use what is in hand | Q, or right click | the button that comes up | right shoulder |
+| Bring out the next thing | R | in Finds | left shoulder |
 | Horse, on and off | F | the horseshoe | Y |
 | Map, quests, bag, finds | M, J, B, C | top right | the cross |
-| Trials, notebook, wardrobe, travel, settings | L, N, O, T, P or Escape | top right | Menu, then the shoulders |
+| Trials, notebook, what you wear, travel, settings | L, N, O, T, P or Escape | top right | Menu, then the shoulders |
 | Full screen | G | top right | |
 
 All keys and buttons can be changed in Settings, where there are also larger

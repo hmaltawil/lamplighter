@@ -1203,28 +1203,7 @@ pub fn lantern(m: &mut Mesh, from: V3, swing: V3, bright: f32, dress: &Dress) ->
     let burns = wares::FLAMES[looks.flame].burns;
     let down = norm(add([0.0, -1.0, 0.0], swing));
     let at = |d: f32| add(from, scale(down, d));
-    let brass = [0.42, 0.25, 0.07];
-    m.mat = MAT_GLOSS;
-    m.torus(at(0.05), [1.0, 0.0, 0.0], 0.05, 0.007, 10, 4, brass);
-    m.tube(at(0.1), at(0.15), 0.02, 0.085, 8, brass);
-    m.tube(at(0.31), at(0.335), 0.08, 0.075, 8, brass);
-    m.disc(at(0.335), 0.075, down, 8, brass);
-    for k in 0..4 {
-        let a = k as f32 / 4.0 * TAU + 0.4;
-        let o = [a.cos() * 0.068, 0.0, a.sin() * 0.068];
-        m.tube(add(at(0.15), o), add(at(0.31), o), 0.006, 0.006, 4, brass);
-    }
-    m.mat = MAT_LAMP;
-    let glow = scale(burns, 0.75 * bright);
-    m.ellipsoid_in(
-        at(0.235),
-        [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
-        [0.042, 0.07, 0.042],
-        6,
-        8,
-        glow,
-    );
-    m.mat = MAT_MATT;
+    wares::lamp(m, at, looks.lamp, scale(burns, 0.75 * bright));
     wares::lantern_fittings(m, at, looks.lantern, burns, looks.time);
     at(0.235)
 }

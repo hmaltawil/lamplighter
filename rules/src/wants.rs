@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub enum Slot {
     Cape,
     Hat,
+    Lamp,
     Flame,
     Sail,
     /// Which horse it is, and the cloth under its saddle.
@@ -19,10 +20,11 @@ pub enum Slot {
 }
 
 impl Slot {
-    pub const ALL: [Slot; 7] = [
+    pub const ALL: [Slot; 8] = [
         Slot::Cape,
         Slot::Clothes,
         Slot::Hat,
+        Slot::Lamp,
         Slot::Flame,
         Slot::Sail,
         Slot::Coat,
@@ -34,6 +36,7 @@ impl Slot {
         match self {
             Slot::Cape => "cape",
             Slot::Hat => "hat",
+            Slot::Lamp => "lamp",
             Slot::Flame => "flame",
             Slot::Sail => "sail",
             Slot::Coat => "coat",
@@ -46,6 +49,7 @@ impl Slot {
         match self {
             Slot::Cape => "Saffron, as issued",
             Slot::Hat => "Your own straw hat",
+            Slot::Lamp => "The brass one you were given",
             Slot::Flame => "Ember",
             Slot::Sail => "Saffron strips",
             Slot::Coat => "The bay you came with",
@@ -67,6 +71,9 @@ pub struct Want {
     pub stall: usize,
     /// Its place in the list of looks for its slot (`wares.rs`).
     pub look: usize,
+    /// Kept under the counter until this many of the land's traders'
+    /// orders are filled.
+    pub orders: u32,
 }
 
 const fn want(
@@ -85,6 +92,21 @@ const fn want(
         land,
         stall,
         look,
+        orders: 0,
+    }
+}
+
+/// A lantern of the land's own, for whoever has been of use there.
+const fn kept(
+    (id, look): (&'static str, usize),
+    name: &'static str,
+    says: &'static str,
+    glims: u32,
+    place: (usize, usize),
+) -> Want {
+    Want {
+        orders: 3,
+        ..want((id, Slot::Lamp, look), name, says, glims, place)
     }
 }
 
@@ -361,6 +383,49 @@ pub const WANTS: &[Want] = &[
         95,
         (5, 2),
     ),
+    // One in every land, kept under a counter.
+    kept(
+        ("lamp-gourd", 1),
+        "Harvest gourd",
+        "It grew that shape. All anybody did was let the light out.",
+        140,
+        (0, 1),
+    ),
+    kept(
+        ("lamp-float", 2),
+        "Net float lantern",
+        "Blown to hold up a net. It holds up very well on dry land.",
+        190,
+        (1, 1),
+    ),
+    kept(
+        ("lamp-larch", 3),
+        "Herder's box lantern",
+        "Larch, with a roof on it. The wind up there reads that as manners.",
+        240,
+        (2, 0),
+    ),
+    kept(
+        ("lamp-ship", 4),
+        "Ship's lantern",
+        "Ringed glass, to be seen from the next headland by someone tired.",
+        300,
+        (3, 2),
+    ),
+    kept(
+        ("lamp-paper", 5),
+        "Paper lantern",
+        "Weighs less than the light in it.",
+        360,
+        (4, 0),
+    ),
+    kept(
+        ("lamp-horn", 6),
+        "Horn lantern",
+        "Shed horn, scraped thin as a window. Snow does not bother it.",
+        450,
+        (5, 1),
+    ),
 ];
 
 /// What is owned, and what of it is worn.
@@ -433,7 +498,9 @@ mod tests {
     fn everything_together_costs_what_the_game_gives() {
         let works: u32 = WORKS.iter().flat_map(|w| w.steps).map(|s| s.glims).sum();
         assert!((6_500..=7_600).contains(&works), "works cost {works}");
-        let wants: u32 = WANTS.iter().map(|w| w.glims).sum();
+        // (What is kept under a counter is paid for by filling orders.)
+        let open = WANTS.iter().filter(|w| w.orders == 0);
+        let wants: u32 = open.map(|w| w.glims).sum();
         assert!((5_600..=7_100).contains(&wants), "wants cost {wants}");
     }
 

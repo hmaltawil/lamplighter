@@ -193,7 +193,7 @@ Parts.add("finds", game => {
   const show = c => { queue.push(c); if (!busy) next(); };
 
   // What is gathered for, under the purse: how much there is of what it takes.
-  const aim = el("div"); aim.id = "finds-aim"; aim.hidden = true; game.hud.append(aim);
+  const aim = el("div"); aim.id = "finds-aim"; aim.hidden = true; game.side.append(aim);
   let aimed = "";
 
   // Say, the first time, when there is enough of what something takes.
