@@ -7,6 +7,7 @@ use crate::gfx::roam::survey::Place;
 use crate::gfx::roam::wares::{self, Looks};
 use crate::gfx::roam::Mesh;
 use crate::parts::{Person, Set};
+use std::sync::Arc;
 
 pub struct Who {
     pub name: &'static str,
@@ -241,7 +242,7 @@ pub struct Trader {
     /// Which way the counter faces.
     pub facing: f64,
     /// As it is close by, and from far off.
-    wagon: [Mesh; 2],
+    wagon: [Arc<Mesh>; 2],
     grounded: std::cell::Cell<bool>,
 }
 
@@ -269,7 +270,7 @@ pub fn set_up(here: &mut Here) -> Vec<Trader> {
             at: s.at,
             front: beside(s.at, s.facing, 0.0, 2.6),
             facing: s.facing,
-            wagon: [true, false].map(|near| wares::wagon(land, near)),
+            wagon: [true, false].map(|near| Arc::new(wares::wagon(land, near))),
             grounded: false.into(),
         });
     }
@@ -286,7 +287,7 @@ impl Trader {
         self.grounded.set(true);
         // (Its counter is the model's south.)
         let model = &self.wagon[usize::from(away > 50.0)];
-        set.model(model, at, self.facing + std::f64::consts::PI, 1.0);
+        set.stand(model, at, self.facing + std::f64::consts::PI, 1.0);
         if away > 90.0 {
             return;
         }

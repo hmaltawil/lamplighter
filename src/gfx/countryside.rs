@@ -479,6 +479,17 @@ const BALLOONS: [[V3; 3]; 6] = [
     [[0.05, 0.3, 0.09], [0.85, 0.66, 0.08], [0.78, 0.74, 0.62]],
 ];
 
+thread_local! {
+    /// One of each colouring, about its own foot.
+    pub static BALLOON_KINDS: Vec<std::sync::Arc<Mesh>> = (0..BALLOONS.len())
+        .map(|k| {
+            let mut m = Mesh::default();
+            balloon(&mut m, [0.0; 3], 1.0, 0.0, k);
+            std::sync::Arc::new(m)
+        })
+        .collect();
+}
+
 /// A hot-air balloon added to `m`, its basket at `at` (m), `size` times
 /// 21 m tall, turned by `turn`; its envelope glows after dark.
 pub fn balloon(m: &mut Mesh, at: V3, size: f32, turn: f32, colours: usize) {

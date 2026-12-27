@@ -6,8 +6,9 @@ use crate::gfx::roam::character::{self as body, Dress, Moves};
 use crate::gfx::roam::hair;
 use crate::gfx::roam::math::V3;
 use crate::gfx::roam::survey::Place;
-use crate::gfx::roam::{Mesh, Someone};
+use crate::gfx::roam::{Mesh, Someone, Stood};
 use serde_json::Value;
+use std::sync::Arc;
 
 pub mod dares;
 mod finds;
@@ -92,6 +93,7 @@ pub struct Set {
     from: Place,
     you: Place,
     people: Vec<Someone>,
+    stood: Vec<Stood>,
 }
 
 /// Someone to draw.
@@ -111,11 +113,12 @@ impl Set {
             from,
             you,
             people: Vec::new(),
+            stood: Vec::new(),
         }
     }
 
-    pub fn done(self) -> (Vec<f32>, Vec<Someone>) {
-        (self.mesh.v, self.people)
+    pub fn done(self) -> (Vec<f32>, Vec<Someone>, Vec<Stood>) {
+        (self.mesh.v, self.people, self.stood)
     }
 
     pub fn rel(&self, p: Place) -> V3 {
@@ -130,7 +133,19 @@ impl Set {
         (p[0] - self.you[0]).hypot(p[2] - self.you[2])
     }
 
-    /// A model made beforehand, stood at `p`, turned to face `facing` (its
+    /// A model made once and kept (in the part, in an `Arc`), stood at `p`:
+    /// it lies ready on the graphics card and costs next to nothing, however
+    /// fine. For all that does not change shape from frame to frame.
+    pub fn stand(&mut self, m: &Arc<Mesh>, p: Place, facing: f64, size: f32) {
+        self.stood.push(Stood {
+            model: m.clone(),
+            at: p,
+            turn: facing as f32,
+            size,
+        });
+    }
+
+    /// Something made afresh this frame, stood at `p`, turned to face `facing` (its
     /// own front is north) and `size` times as large.
     pub fn model(&mut self, m: &Mesh, p: Place, facing: f64, size: f32) {
         let at = self.rel(p);

@@ -1307,7 +1307,7 @@ impl Game {
             self.figures(from, dt)
         };
         self.lantern = light;
-        let (loose, people, others) = self.set_out(dt);
+        let (loose, people, stood, others) = self.set_out(dt);
         horses.extend(others);
         self.pass_by(dt);
 
@@ -1364,6 +1364,7 @@ impl Game {
             near: if seen { near } else { Vec::new() },
             base: (base[0], base[2]),
             loose,
+            stood,
             lantern: light,
             fire,
             sky_to: clear(now),
@@ -1593,7 +1594,16 @@ impl Game {
     }
 
     /// Beacons, rings and wisps, about where you arrived.
-    fn set_out(&mut self, dt: f64) -> (Vec<f32>, Vec<roam::Someone>, Vec<roam::Horse>) {
+    #[allow(clippy::type_complexity)]
+    fn set_out(
+        &mut self,
+        dt: f64,
+    ) -> (
+        Vec<f32>,
+        Vec<roam::Someone>,
+        Vec<roam::Stood>,
+        Vec<roam::Horse>,
+    ) {
         let Some(plan) = self.plan.clone() else {
             return Default::default();
         };
@@ -1607,6 +1617,16 @@ impl Game {
                 y as f32,
                 -(q[2] - plan.start[2]) as f32,
             ]
+        };
+        let mut stones = Vec::new();
+        let mut stone = |at: Place, afloat: bool| {
+            let model = props::BEACONS.with(|b| b[usize::from(afloat)].clone());
+            stones.push(roam::Stood {
+                model,
+                at,
+                turn: 0.0,
+                size: 1.0,
+            });
         };
         let goal = self.goal();
         for (k, b) in plan.beacons.iter().enumerate() {
@@ -1622,7 +1642,8 @@ impl Game {
                 self.stands_on(*b)
             };
             if away < 1500.0 {
-                props::beacon(&mut m, rel(*b, foot), self.burning[k], afloat, t);
+                stone([b[0], foot, b[2]], afloat);
+                props::bowl(&mut m, rel(*b, foot), self.burning[k], t);
             }
             if !lit && away > 25.0 {
                 let strength = if goal == Some(k) { 1.0 } else { 0.35 };
@@ -1630,14 +1651,10 @@ impl Game {
             }
         }
         if !self.saved.lit[4] {
-            let foot = rel(plan.ember, self.stands_on(plan.ember));
-            props::beacon(
-                &mut m,
-                foot,
-                if self.carrying.is_some() { 0.3 } else { 0.6 },
-                false,
-                t,
-            );
+            let h = self.stands_on(plan.ember);
+            stone([plan.ember[0], h, plan.ember[2]], false);
+            let k = if self.carrying.is_some() { 0.3 } else { 0.6 };
+            props::bowl(&mut m, rel(plan.ember, h), k, t);
         }
         if !self.saved.lit[3] {
             for (k, r) in plan.rings.iter().enumerate() {
@@ -1701,8 +1718,9 @@ impl Game {
         let mut set = Set::new(m, plan.start, p, self.clock);
         self.with_parts(0.0, [false; 2], |part, here| part.draw(here, &mut set));
         let horses = self.set_travellers(&mut set);
-        let (mesh, people) = set.done();
-        (mesh, people, horses)
+        let (mesh, people, mut stood) = set.done();
+        stood.extend(stones);
+        (mesh, people, stood, horses)
     }
 
     /// How much of its reach the lantern has: little when it is nearly out.

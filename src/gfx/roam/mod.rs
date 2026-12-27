@@ -62,6 +62,8 @@ pub struct Roam {
     /// Triangles about `base` (east, north), with their true height.
     pub base: (f64, f64),
     pub loose: Vec<f32>,
+    /// Models made once and kept on the graphics card.
+    pub stood: Vec<Stood>,
     /// The light they carry, and the nearest fire.
     pub lantern: [f64; 3],
     pub fire: [f64; 3],
@@ -71,6 +73,25 @@ pub struct Roam {
     pub weather: (Weather, f32),
     pub flash: f32,
     pub turned: f32,
+}
+
+/// A model made once, standing in the land: only its place is sent each
+/// frame. (Its own front is north; `turn` is the way it faces, `size` how
+/// many times as large as it was made.)
+pub struct Stood {
+    pub model: Arc<Mesh>,
+    pub at: [f64; 3],
+    pub turn: f32,
+    pub size: f32,
+}
+
+/// A kept model and where it is drawn this frame.
+pub type Placed = (Arc<Mesh>, [f32; 9]);
+
+/// Kept model `m` at `at`, as an instance of it.
+pub fn placed(m: &Arc<Mesh>, at: V3, turn: f32, size: f32) -> Placed {
+    let one = [at[0], at[1], at[2], -turn, size, size, 1.0, 1.0, 1.0];
+    (m.clone(), one)
 }
 
 /// Someone standing or walking about, `joints` about their feet at `at`.
@@ -95,6 +116,7 @@ pub struct Drawn<'a> {
     pub horses: &'a mut Vec<Posed>,
     pub shadow: &'a mut Vec<f32>,
     pub loose: &'a mut Vec<f32>,
+    pub stood: &'a mut Vec<Placed>,
 }
 
 /// Add triangles moved by `by`.
@@ -116,6 +138,10 @@ impl Roam {
         let at = rp(self.at[0], self.at[1], self.at[2]);
         moved(&self.near, at, to.loose);
         moved(&self.loose, rp(self.base.0, 0.0, self.base.1), to.loose);
+        for s in &self.stood {
+            let at = rp(s.at[0], s.at[1], s.at[2]);
+            to.stood.push(placed(&s.model, at, s.turn, s.size));
+        }
         if let Some(j) = &self.walker {
             let mut bones = body::skinning(rest, j).to_vec();
             shift(&mut bones, at);
@@ -280,8 +306,8 @@ pub(super) fn lightning(l: &mut Look, k: f32) {
 pub struct Roads {
     from: Option<(String, i64, i64, u64, u64)>,
     fresh: bool,
-    road: Vec<f32>,
-    walls: Vec<f32>,
+    road: Arc<Vec<f32>>,
+    walls: Arc<Mesh>,
 }
 
 /// How far off roads are drawn (m).
@@ -339,14 +365,11 @@ impl Roads {
     }
 
     /// Keep what was just worked out, or give back what was kept.
-    pub(super) fn keep(&mut self, road: &mut Vec<f32>, walls: &mut Vec<f32>) {
+    pub(super) fn keep(&mut self, road: Vec<f32>, walls: Mesh) -> (Arc<Vec<f32>>, Arc<Mesh>) {
         if self.fresh {
-            self.road.clone_from(road);
-            self.walls.clone_from(walls);
-        } else {
-            road.clone_from(&self.road);
-            walls.clone_from(&self.walls);
+            (self.road, self.walls) = (Arc::new(road), Arc::new(walls));
         }
+        (self.road.clone(), self.walls.clone())
     }
 }
 

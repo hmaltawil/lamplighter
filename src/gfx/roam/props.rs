@@ -20,9 +20,18 @@ fn up(p: V3, y: f32) -> V3 {
 /// How high a beacon's flame starts over its foot.
 pub const BOWL: f32 = 3.1;
 
-/// A stone beacon standing at `p`: `lit` from 0 (cold) to 1 (burning).
-/// Afloat, it stands on a raft instead of steps.
-pub fn beacon(m: &mut Mesh, p: V3, lit: f32, afloat: bool, t: f32) {
+thread_local! {
+    /// The stone of a beacon, on its steps and afloat, made once.
+    pub static BEACONS: [std::sync::Arc<Mesh>; 2] = [false, true].map(|afloat| {
+        let mut m = Mesh::default();
+        beacon(&mut m, [0.0; 3], afloat);
+        std::sync::Arc::new(m)
+    });
+}
+
+/// A stone beacon standing at `p`, but for what is in its bowl. Afloat, it
+/// stands on a raft instead of steps.
+pub fn beacon(m: &mut Mesh, p: V3, afloat: bool) {
     m.mat = MAT_MATT;
     if afloat {
         let wood = [0.23, 0.13, 0.06];
@@ -89,6 +98,11 @@ pub fn beacon(m: &mut Mesh, p: V3, lit: f32, afloat: bool, t: f32) {
     }
     m.mat = MAT_MATT;
     m.disc(up(p, 2.92), 0.86, [0.0, 1.0, 0.0], 12, [0.03, 0.028, 0.026]);
+}
+
+/// What is in the bowl of a beacon at `p`: `lit` from 0 (cold) to 1
+/// (burning).
+pub fn bowl(m: &mut Mesh, p: V3, lit: f32, t: f32) {
     if lit > 0.01 {
         flame(m, up(p, BOWL - 0.15), 0.85 * lit, t);
     } else {

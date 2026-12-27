@@ -1066,10 +1066,11 @@ struct FrameData {
     snowy: bool,
     water: f32,
     snow: f32,
-    road: Vec<f32>,
-    /// Triangles worked out afresh each frame: retaining walls, banners'
-    /// lettering and birds.
+    road: Arc<Vec<f32>>,
+    /// Triangles worked out afresh each frame.
     loose: Vec<f32>,
+    /// Models kept on the graphics card, and where they stand.
+    stood: Vec<roam::Placed>,
     /// Each rider, yours first.
     riders: Vec<Posed>,
     /// Their horses, and those that stand alone; `mounted` if the first is
@@ -1944,11 +1945,11 @@ impl GpuWorld {
                 prev_s = s;
             }
         }
-        #[cfg(target_arch = "wasm32")]
-        self.roads.keep(&mut road, &mut walls.v);
+        let (road, walls) = self.roads.keep(road, walls);
+        let mut stood = vec![roam::placed(&walls, [0.0; 3], 0.0, 1.0)];
 
         // --- riders --------------------------------------------------------
-        let mut loose = walls.v;
+        let mut loose = Vec::new();
         let mut riders = Vec::new();
         let mut horses = Vec::new();
         let mut rider_shadow = Vec::new();
@@ -2042,6 +2043,7 @@ impl GpuWorld {
                 horses: &mut horses,
                 shadow: &mut rider_shadow,
                 loose: &mut loose,
+                stood: &mut stood,
             };
             scene.roam.place(&self.rest_inverse, &rp, &mut posed);
             own_centre = Some(rp(
@@ -2070,7 +2072,7 @@ impl GpuWorld {
         #[cfg(target_arch = "wasm32")]
         if let (Some(ways), Some(land)) = (roam::ways::shown(), &self.land) {
             let eye = (scene.roam.eye[0], scene.roam.eye[2]);
-            ways.boards(eye, |x, z| land.ground(x, z), &rp, &mut loose);
+            ways.boards(eye, |x, z| land.ground(x, z), &rp, &mut stood);
         }
 
         // --- fences along the fields -----------------------------------------
@@ -2163,7 +2165,7 @@ impl GpuWorld {
             } else {
                 1.0
             };
-            loose.extend(self.balloons(route, d, up, &rp));
+            self.balloons(route, d, up, &rp, &mut stood);
         }
 
         // --- birds wheeling over the road ahead ------------------------------
@@ -2325,6 +2327,7 @@ impl GpuWorld {
             snow,
             road,
             loose,
+            stood,
             riders,
             horses,
             mounted: scene.roam.mounted,
@@ -2405,8 +2408,8 @@ impl GpuWorld {
         d: f64,
         aloft: f32,
         rp: &dyn Fn(f64, f64, f64) -> V3,
-    ) -> Vec<f32> {
-        let mut m = mesh::Mesh::default();
+        out: &mut Vec<roam::Placed>,
+    ) {
         let here = route.at(d);
         for k in 0..2 * (route.length / 2200.0).ceil() as i64 {
             let pick = |n: i64| (terrain_hash(k, n, route.seed) % 1000) as f64 / 1000.0;
@@ -2426,9 +2429,9 @@ impl GpuWorld {
             }
             let up = 95.0 + 150.0 * pick(76) + 6.0 * (t * 7.0).sin();
             let turn = (self.time * 0.02) as f32 + 6.3 * pick(77) as f32;
-            countryside::balloon(&mut m, rp(x, p.ele + up, z), size, turn, k as usize);
+            let m = &countryside::BALLOON_KINDS.with(|b| b[k as usize % b.len()].clone());
+            out.push(roam::placed(m, rp(x, p.ele + up, z), turn, size));
         }
-        m.v
     }
 
     /// How thick petals fall at `d` along the road, and the two stretches
@@ -3118,6 +3121,10 @@ struct GlState {
     mountains_on_lattice: bool,
     /// Object meshes, indexed by the `OBJ_` constants.
     objects: Vec<Buffers>,
+    /// Models kept for as long as anything holds them, by where they are.
+    kept: HashMap<usize, (Arc<mesh::Mesh>, Buffers)>,
+    /// The road that is on the graphics card.
+    road_kept: Option<Arc<Vec<f32>>>,
     /// All instances of the current terrain window, per kind; split into
     /// near and far each frame.
     scattered: Vec<Vec<f32>>,
@@ -4595,12 +4602,7 @@ impl GlState {
         self.events.push("the grass".into());
         unsafe {
             for t in self.grass.drain(..).chain(self.grass_ring.drain(..)) {
-                let b = t.draw;
-                gl.delete_vertex_array(b.vao);
-                gl.delete_buffer(b.vbo);
-                for i in [b.ibo, b.ebo].into_iter().flatten() {
-                    gl.delete_buffer(i);
-                }
+                Self::forget(gl, &t.draw);
                 gl.delete_vertex_array(t.seeds_vao);
                 gl.delete_buffer(t.seeds);
             }
@@ -4783,6 +4785,56 @@ impl GlState {
             gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(data), glow::DYNAMIC_DRAW);
         }
         b.instances = (data.len() / stride) as i32;
+    }
+
+    /// Send kept models that are new, forget those nothing holds any longer,
+    /// and tell where each stands this frame.
+    unsafe fn set_kept(
+        &mut self,
+        gl: &glow::Context,
+        stood: &[roam::Placed],
+    ) -> Result<(), String> {
+        let mut places: HashMap<usize, Vec<f32>> = HashMap::new();
+        for (m, one) in stood {
+            if m.v.is_empty() {
+                continue;
+            }
+            let key = Arc::as_ptr(m) as usize;
+            places.entry(key).or_default().extend_from_slice(one);
+            if let std::collections::hash_map::Entry::Vacant(e) = self.kept.entry(key) {
+                let shape = [(4, 0), (2, 4), (3, 6)];
+                let b = unsafe { Self::model_buffers(gl, m, &shape)? };
+                e.insert((m.clone(), b));
+            }
+        }
+        self.kept.retain(|key, (m, b)| {
+            let held = Arc::strong_count(m) > 1 || places.contains_key(key);
+            if !held {
+                unsafe { Self::forget(gl, b) };
+            }
+            held
+        });
+        for (key, (_, b)) in &mut self.kept {
+            let at = places.get(key).map_or(&[][..], |p| p);
+            unsafe { Self::set_instances(gl, b, at, INSTANCE_STRIDE) };
+        }
+        Ok(())
+    }
+
+    unsafe fn draw_kept(&self, gl: &glow::Context) {
+        for (_, b) in self.kept.values() {
+            unsafe { Self::draw_object(gl, b, b.instances) };
+        }
+    }
+
+    unsafe fn forget(gl: &glow::Context, b: &Buffers) {
+        unsafe {
+            gl.delete_vertex_array(b.vao);
+            gl.delete_buffer(b.vbo);
+            for i in [b.ibo, b.ebo].into_iter().flatten() {
+                gl.delete_buffer(i);
+            }
+        }
     }
 
     /// Sort the scattered objects in and around the view into what is drawn
@@ -7101,6 +7153,7 @@ impl GlState {
                 self.draw_shadowed(gl, &far_objects(false), k);
                 self.draw_instanced(gl, &[OBJ_POST, OBJ_PLANK]);
                 self.draw_instanced(gl, &[OBJ_LOOSE]);
+                self.draw_kept(gl);
                 // The great things. (Near models only: the far ones stand further
                 // off than shadows are drawn.)
                 let casting: &[usize] = match f.world {
@@ -7678,13 +7731,21 @@ impl GlState {
 
             // Per-frame geometry.
             let road = self.road.as_mut().unwrap();
-            gl.bind_buffer(glow::ARRAY_BUFFER, Some(road.vbo));
-            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(&f.road), glow::STREAM_DRAW);
-            road.count = (f.road.len() / 5) as i32;
+            let same = |r: &Arc<Vec<f32>>| Arc::ptr_eq(r, &f.road);
+            if !self.road_kept.as_ref().is_some_and(same) {
+                gl.bind_buffer(glow::ARRAY_BUFFER, Some(road.vbo));
+                gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(&f.road), glow::STATIC_DRAW);
+                road.count = (f.road.len() / 5) as i32;
+                self.road_kept = Some(f.road.clone());
+            }
             let loose = &mut self.objects[OBJ_LOOSE];
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(loose.vbo));
             gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(&f.loose), glow::STREAM_DRAW);
             loose.count = (f.loose.len() / mesh::VERTEX_STRIDE) as i32;
+            if let Err(e) = self.set_kept(gl, &f.stood) {
+                self.error = Some(e);
+                return;
+            }
             self.ensure_card_textures(gl);
             self.split_scattered(gl, f);
             if f.world != World::Usual || f.sea {
@@ -7819,6 +7880,7 @@ impl GlState {
             let p = self.programs.get_mut("object").unwrap();
             p.f1(gl, "u_snowcap", 0.0);
             self.draw_instanced(gl, &[OBJ_LOOSE]);
+            self.draw_kept(gl);
             let p = self.programs.get_mut("object").unwrap();
             p.f1(gl, "u_snowcap", 1.0);
             let p = self.programs.get_mut("object").unwrap();

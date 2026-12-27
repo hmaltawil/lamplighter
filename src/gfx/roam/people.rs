@@ -994,7 +994,8 @@ pub fn lamp(m: &mut Mesh, p: V3, land: usize, lit: f32, t: f32) {
 /// Great Lantern hung over its bowl once it is `whole`.
 pub fn first_lamp(m: &mut Mesh, p: V3, whole: f32, lit: f32, t: f32) {
     let mut b = Mesh::default();
-    props::beacon(&mut b, [0.0; 3], 0.0, false, t);
+    props::beacon(&mut b, [0.0; 3], false);
+    props::bowl(&mut b, [0.0; 3], 0.0, t);
     set(m, &b, p, 0.0, 2.3);
     const STONES: usize = 6;
     for k in 0..STONES {

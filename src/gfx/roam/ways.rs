@@ -11,6 +11,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::f64::consts::{FRAC_PI_2, PI};
 use std::rc::Rc;
+use std::sync::Arc;
 
 /// A branch road: points about 3.5 m apart along its middle.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -189,11 +190,11 @@ impl Ways {
         eye: (f64, f64),
         ground: impl Fn(f64, f64) -> Option<f64>,
         to: &dyn Fn(f64, f64, f64) -> [f32; 3],
-        out: &mut Vec<f32>,
+        out: &mut Vec<super::Placed>,
     ) {
         // (Made as they come near, and kept: each about its post's foot.)
         thread_local! {
-            static MADE: RefCell<HashMap<(u64, usize), Vec<f32>>> = RefCell::default();
+            static MADE: RefCell<HashMap<(u64, usize), Arc<super::Mesh>>> = RefCell::default();
         }
         let stamp = HERE.with(|h| h.borrow().stamp);
         for (k, s) in self.signs.iter().enumerate() {
@@ -209,12 +210,9 @@ impl Ways {
                 let mesh = made.entry((stamp, k)).or_insert_with(|| {
                     let mut m = super::Mesh::default();
                     super::crafts::fingers(&mut m, [0.0; 3], &s.fingers);
-                    m.v
+                    Arc::new(m)
                 });
-                for v in mesh.chunks_exact(10) {
-                    out.extend_from_slice(&[v[0] + at[0], v[1] + at[1], v[2] + at[2]]);
-                    out.extend_from_slice(&v[3..]);
-                }
+                out.push(super::placed(mesh, at, 0.0, 1.0));
             });
         }
     }
