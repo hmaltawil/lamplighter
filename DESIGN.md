@@ -202,14 +202,22 @@ a list asks for it (a `Stat`, an item, a method in `here.rs`).
 
 | Part | Files |
 |---|---|
-| Core, balance, merging | `src/game.rs`, `src/game/here.rs`, `ways.rs`, `src/parts/mod.rs`, `rules/src/pack.rs`, `page/index.html`, `page/game.js`, `page/parts.js`, `page/style.css`, `DESIGN.md` |
+| Core: moving on foot, gliding, boats, saves, pace and balance, merging, the link | `src/game.rs`, `src/game/here.rs`, `ways.rs`, `src/parts/mod.rs`, `rules/src/pack.rs`, `page/parts.js`, `page/worker.js`, loading, saving and the frame loop in `page/game.js`, `tools/play/`, `DESIGN.md` |
+| Screens and controls | `page/index.html`, `page/style.css`, and in `page/game.js` the hands (keys, mouse, touch, gamepad), what is over the view, the map, bag, notebook, travel page and settings. A part's own leaves stay its thread's: tell them, or change a line or two |
+| Sound, music, atmosphere | `page/sound.js`, `src/sound.rs`, `src/sound/`, weather and small moving life that has no owner yet |
 | Horse and clothes | `src/game/ride.rs`, `src/horse.rs`, `src/outfit.rs`, `src/gfx/figure.rs`, `src/gfx/roam/character.rs` (`Dress`), the riding parts of `step`, `pose`, `figures` and `heard` in `game.rs` |
-| Roads and villages | `src/game/ground.rs`, `src/gfx/roam/survey.rs`, `src/lands.rs`, `src/gfx/terrain*`, the road's shaders, the map in `game.js` |
-| Midwinter, the sixth land | its entries in `src/lands.rs` and `src/scenery.rs`, its route in `src/route.rs`, its own model and shader files in `src/gfx/`, its colour in `TINT` in `game.js`, its three things in `COMMON` (tell finds) |
+| Roads and villages | `src/game/ground.rs`, `src/gfx/roam/survey.rs`, `src/lands.rs`, `src/gfx/terrain*`, the road's shaders |
+| Midwinter, and what makes each land its own | its entries in `src/lands.rs` and `src/scenery.rs`, its route in `src/route.rs`, its own model and shader files in `src/gfx/`, its colour in `TINT` in `game.js`, its three things in `COMMON` (tell finds) |
 | Shops and upgrades | `src/parts/shops/`, `page/parts/shops.*`, `rules/src/works.rs`, `SHOPS` in `goods.rs` |
 | Quests and characters | `src/parts/quests/`, `page/parts/quests.*`, `QUESTS` in `goods.rs` |
 | Finds and crafting | `src/parts/finds/`, `page/parts/finds.*`, `src/gfx/roam/finds.rs`, `hoard.rs`, `COMMON` and `FINDS` in `goods.rs` |
 | Dares and the dark | `src/parts/dares/`, `page/parts/dares.*`, `DARES` in `goods.rs` |
+
+Work goes in rounds. Send small branches often: one improvement or a few, each
+tried in the game, with `main` merged in first. Say what changed for the
+player, what was checked, and what is not known. Tell the core thread before
+changing a number in `rules/`, or how the player moves. A branch that is being
+waited for by others goes first.
 
 Merging goes horse, roads, the sixth land, finds, shops, quests, dares. Merge `main` into your
 branch before handing it over, and never rewrite what is pushed.
@@ -217,7 +225,8 @@ branch before handing it over, and never rewrite what is pushed.
 ## Trying it
 
 `QUICK=1 ./build.sh`, then `node tools/play/round.js 0 3` plays lands 0 and 3 by
-itself and says how it went; `tools/play/lib.js` is for tests of a part's own
+itself and says how it went; `node tools/play/story.js` plays the whole story
+from an empty save, going only where the game says, and tells where it is stuck; `tools/play/lib.js` is for tests of a part's own
 (`stage` on the page steps the game by hand: `?still`). Before handing over:
 `cargo fmt --all --check`, `cargo clippy --release --target
 wasm32-unknown-unknown -- -D warnings`, `cargo test -p lamplighter-rules`, a
