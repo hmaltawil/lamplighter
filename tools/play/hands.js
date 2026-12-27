@@ -31,7 +31,7 @@ const frames = async n => { while (n--) await new Promise(r => requestAnimationF
     await k.press("Escape"); ok("and back to it", await sheet() === null && /title/.test(await view()));
     await k.press("Enter"); await wait(300); ok("Enter begins", !/title/.test(await view()));
     let a = await at(); await k.down("w"); await wait(900); await k.up("w"); ok("W walks", far(a, await at()) > 1, far(a, await at()));
-    a = await at(); await k.press("r"); await wait(900); ok("R keeps going", far(a, await at()) > 1); await k.press("s"); await wait(500); a = await at(); await wait(400); ok("S stops it", far(a, await at()) < 0.6);
+    a = await at(); await k.press("x"); await wait(900); ok("X keeps going", far(a, await at()) > 1); await k.press("s"); await wait(500); a = await at(); await wait(400); ok("S stops it", far(a, await at()) < 0.6);
     for (const [key, leaf] of [["m", "map"], ["j", "errands"], ["b", "bag"], ["c", "finds"], ["l", "dares"], ["n", "notes"], ["o", "wardrobe"], ["t", "travel"], ["p", "menu"]]) { await k.press(key); const s = await sheet(); await k.press(key); ok(`${key} opens and shuts ${leaf}`, s === leaf && await sheet() === null, s); }
     await k.press("m"); await wait(200); await page.locator("#chart").click({ position: { x: 90, y: 90 } }); await wait(200);
     ok("a click on the map sets a mark", await E("stage.told.marks.some(m => m.kind === 'pin')")); ok("and it is kept", await E("!!JSON.parse(localStorage['lamplighter.1']).lands[0].pin"));

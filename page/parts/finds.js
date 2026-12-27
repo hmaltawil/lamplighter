@@ -175,7 +175,7 @@ Parts.add("finds", game => {
       }
       out.push(el("h2", "For a trader to make better"), ul);
     }
-    out.push(el("p", (game.touching() ? "What is kept at hand has a button of its own." : "What is kept at hand is used with " + (game.hands.named("tool") ?? "a key of its own") + ", and " + (game.hands.named("next") ?? "another") + " brings out the next.") + (could.length < makings.length ? " There is more to make of what grows in lands not open yet." : ""), "finds-chests"));
+    out.push(el("p", (game.touching() ? "What is kept at hand has a button of its own." : `What is kept at hand is used with ${game.hands.named("tool") ?? "a key of its own"}, and ${game.hands.named("swap") ?? "another"} brings out the next.`) + (could.length < makings.length ? " There is more to make of what grows in lands not open yet." : ""), "finds-chests"));
     return out;
   }
 
@@ -215,7 +215,6 @@ Parts.add("finds", game => {
       needle: "M12 1 17 12 12 23 7 12zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z",
     },
     leaves: [{ id: "finds", name: "Finds", nav: true, key: "KeyC", button: 14, draw }],
-    deeds: [{ id: "next", name: "Bring out the next thing", key: "KeyX", button: 15, does: () => game.ask("finds", { next: true }) }],
     tell(mine) {
       const now = mine ? JSON.stringify(mine) : "";
       if (now !== aimed) {

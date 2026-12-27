@@ -16,12 +16,13 @@ const makeHands = game => {
     fast: ["Run, gallop, spend a gust", ["ShiftLeft", "ShiftRight"], [1, 7, 10], "go"],
     jump: ["Jump, open the glider", ["Space"], [0], "go"],
     ride: ["Horse, on and off", ["KeyF"], [3], "go"],
-    on: ["Keep going by itself", ["KeyR"], [], "go"],
+    on: ["Keep going by itself", ["KeyX"], [], "go"],
     act: ["Light, take, talk", ["KeyE", "Enter", "Mouse0"], [2], "do"],
-    tool: ["Throw light, use what is in hand", ["KeyQ", "Mouse2"], [5, 4, 6], "do"],
+    tool: ["Throw light, use what is in hand", ["KeyQ", "Mouse2"], [5, 6], "do"],
+    swap: ["Bring out the next thing", ["KeyR"], [4], "do"],
     behind: ["Look ahead", ["KeyV", "Mouse1"], [11], "do"],
     map: ["Map", ["KeyM"], [8, 12], "page"],
-    bag: ["Bag", ["KeyB"], [], "page"],
+    bag: ["Bag", ["KeyB"], [15], "page"],
     notes: ["Notebook", ["KeyN"], [], "page"],
     travel: ["Travel", ["KeyT"], [], "page"],
     menu: ["Settings", ["KeyP"], [9], "page"],
@@ -30,10 +31,6 @@ const makeHands = game => {
   const PAGES = new Set(["map", "bag", "notes", "travel", "menu"]);
   // A part's page may have a key and a button too.
   function page(id, name, key, button) { if (!key) return; ACTS[id] = [name, [key], button == null ? [] : [button], "page"]; PAGES.add(id); sort(); }
-
-  // Something else a part has a key for, done as it is pressed.
-  const deeds = {};
-  function deed({ id, name, key, button, does }) { deeds[id] = does; ACTS[id] = [name, [key], button == null ? [] : [button], "do"]; sort(); }
 
   const keys = id => set.keys?.[id] ?? ACTS[id][1], buttons = id => set.pad?.[id] ?? ACTS[id][2];
   let byKey = {}, byButton = {};
@@ -100,7 +97,7 @@ const makeHands = game => {
   function press(id) {
     if (id === "on") { going = !going; if (going) game.tip("on", "You keep going by yourself. Back stops you, or the same again."); return; }
     if (id === "behind") return game.behind();
-    if (deeds[id]) return deeds[id]();
+    if (id === "swap") return game.swap();
     if (going && (id === "down" || id === "up")) going = false;
     if (id === "fast" && latches()) running = !running; else held.add(id);
     taps[id] = 1;
@@ -263,7 +260,7 @@ const makeHands = game => {
 
   // --- going through a page without a mouse ---
   const leafNow = () => document.querySelector(".leaf.on") || $("sheet");
-  const things = () => [...document.querySelectorAll('.paper :is(button, input, select, textarea, [tabindex="0"])')].filter(e => !e.disabled && e.getClientRects().length);
+  const things = () => [...document.querySelectorAll('.paper :is(button, input, select, textarea, summary, [tabindex="0"])')].filter(e => !e.disabled && e.getClientRects().length);
   // To the nearest thing that way. False where the key should do as it always
   // does (a slider or a list has its own use for some).
   function move(way, padded) {
@@ -326,7 +323,7 @@ const makeHands = game => {
   }
 
   return {
-    ACTS, page, deed, keys, buttons, give, reset, key, button, named, lettered, ask, wish, tick, clear, release, lock, locked, fingers, shake, held, taps, move, turnTo,
+    ACTS, page, keys, buttons, give, reset, key, button, named, lettered, ask, wish, tick, clear, release, lock, locked, fingers, shake, held, taps, move, turnTo,
     of: code => byKey[code], get hand() { return hand; }, padded: () => !!pad, stop: () => { asking = null; },
   };
 };

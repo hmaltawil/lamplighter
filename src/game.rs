@@ -92,12 +92,12 @@ pub struct Saved {
     pub rings: Vec<bool>,
     #[serde(default)]
     pub wisps: Vec<bool>,
-    /// The player's own mark on the map: east and north.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pin: Option<[f64; 2]>,
     /// Where they last stood on dry ground: they come back there.
     #[serde(default)]
     pub at: Option<[f64; 2]>,
+    /// The player's own mark on the map: east and north.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<[f64; 2]>,
 }
 
 /// Where the nearest road is, seen from a place: the main road or a lane.

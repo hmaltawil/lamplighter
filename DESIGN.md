@@ -168,8 +168,7 @@ on, with the figure as `Here::show` sets it.
 part, for players change them. Write a key as it is to begin with, "[E] Trade",
 and `lettered`, `say`, `tip` and prompts put in what the player has in hand (a
 key, a gamepad's button, or nothing by touch). A leaf's `key` and `button` open
-and shut it; `deeds: [{ id, name, key, button, does }]` are keys for anything else.
-Every button, slider and list in a leaf is reached by the arrow
+and shut it; a key for anything else goes in the `ACTS` table there. Every button, slider and list in a leaf is reached by the arrow
 keys and the gamepad without more work, if it is a real `button`, `input` or
 `select`. `game.hands.of(e.code)` says what a key does, for the few that must.
 

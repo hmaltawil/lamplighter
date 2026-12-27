@@ -107,18 +107,11 @@
     open: leaf => G.sheet.open(leaf), shut: () => G.sheet.shut(), leaf: () => G.sheet.leaf(), slid: (...a) => G.map.padded(...a),
     ask: (part, what) => ask(part, what), pack: () => pack(), save: () => save(), again: () => again(), tip: (...a) => G.over.tip(...a),
     begin: () => { if (!begin.disabled) begin.click(); }, wake: () => Sound.wake(), behind: () => play.behind(),
+    swap: () => ask("finds", { next: true }), by_fire: k => by_fire(k),
     fill, filled, canFill, rate: () => rate, sight: () => play.sight(set.far / 100, set.follow),
     partLeaves: () => Parts.all().flatMap(p => p.leaves || []),
     travel: k => { body.classList.add("travelling"); setTimeout(() => arrive(k), still() ? 0 : 700); },
     dark: () => { kept.lands[land] = { notes: progress(land).notes }; keep(); G.travel(land); },
-    // From light to light: any beacon that burns can be gone to. Why not, if not.
-    by_fire(k) {
-      const r = JSON.parse(play.does("fire", JSON.stringify(k)));
-      if (r.no) return r.no;
-      G.shut(); for (const e of r.events) happened(e); save();
-      // (Dark until the land about it is drawn.)
-      body.classList.add("travelling"); there = false; settled = -8; quiet = true;
-    },
     // Kept, and the page begun afresh with it.
     leave: () => { keep(); leaving = true; location.reload(); },
     changed: () => { G.over?.afresh(); },
@@ -245,6 +238,14 @@
 
   // Draw the open leaf afresh, with the game's numbers as they now are.
   function again() { frame(0, [0, 0, 0, 0, 0, 0, 0, 0, 0]); for (const e of told.events) happened(e); sheet.again(); }
+  // From light to light: to any beacon that burns. Says why not, if it cannot be.
+  function by_fire(k) {
+    const r = JSON.parse(play.does("fire", JSON.stringify(k)));
+    if (r.no) return r.no;
+    sheet.shut(); for (const e of r.events) happened(e); save();
+    // (Dark until the land about it is drawn.)
+    body.classList.add("travelling"); there = false; settled = -8; quiet = true;
+  }
 
   // --- the other parts ---
   Parts.start({
@@ -264,7 +265,6 @@
       if (live) sheet.lives.add(id);
       hands.page(id, name, key, button);
     }
-    for (const d of part.deeds || []) hands.deed(d);
   }
   sheet.shape();
   G.settled();
@@ -279,8 +279,7 @@
     if (told.error && !failed) { failed = true; console.error(told.error); body.classList.add("title"); trouble("This graphics card could not draw the world: " + told.error.slice(0, 200)); }
     if (!there && told.ready && ++settled > 3) {
       there = true; at(1); body.classList.remove("loading", "travelling");
-      if (view === "title") front();
-      else if (!quiet) welcome();
+      if (view === "title") front(); else if (!quiet) welcome();
       quiet = false;
     }
     return told;
