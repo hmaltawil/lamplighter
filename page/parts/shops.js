@@ -74,6 +74,33 @@ Parts.add("shops", game => {
   const land = k => game.lands[k].name.replace(/^The /, "the ");
   const where = id => { const k = game.items[id].land; return k == null ? "" : k === game.land() ? "found in this land" : `found in ${land(k)}`; };
 
+  // What the trader is asking for, for twice what it goes for over the counter.
+  function order(node, p) {
+    const o = now.stall.order, box = el("section", null, "shops-order"), needs = el("ul", null, "shops-needs");
+    let whole = true;
+    for (const [id, n] of o.needs) {
+      const has = p.bag[id] || 0; whole &&= has >= n;
+      const one = el("li", null, has < n ? "short" : ""); one.append(picture(id), el("span", `${game.items[id].name} ${Math.min(has, n)} of ${n}`)); needs.append(one);
+    }
+    const b = button(["Hand it over for ", glims(o.pays)], "fill", () => {
+      const r = ask({ fill: true }); done(r, node, draw);
+      if (!r.no) node.querySelector(".shops-no").textContent = news() || `Handed over, for ${o.pays} glims${o.renown ? ` and ${o.renown} renown` : ""}. There is something else already.`;
+    });
+    b.disabled = !whole;
+    const foot = el("div", null, "shops-foot"); foot.append(b);
+    if (o.renown) foot.append(el("small", `and ${o.renown} renown`));
+    box.append(el("h3", `${now.stall.name} is asking for`), needs, foot); return box;
+  }
+  // Said once, when what the land's traders keep back is brought out.
+  let out = null;
+  function news() {
+    if (!out) return "";
+    const w = out; out = null;
+    return `${w.from} has brought something out from under the counter: ${w.name.toLowerCase()}, for ${w.glims} glims.`;
+  }
+  const back = w => Math.max(0, w.orders - (now.orders[w.land] || 0));
+  const orders = n => n === 1 ? "one more order" : `${["", "", "two", "three"][n] || n} more orders`;
+
   // --- what can be made better ---
   // A bar for each number a step changes: as it is, and what is added.
   function bars(w, step) {
@@ -148,19 +175,20 @@ Parts.add("shops", game => {
   }
 
   // --- what is only for show ---
-  const WORDS = { coat: ["Back to the bay", "Ride this one"], cloth: ["Take off", "Put on"], sail: ["Take off", "Fit"], flame: ["Take out", "Fit"] };
+  const WORDS = { coat: ["Back to the bay", "Ride this one"], cloth: ["Take off", "Put on"], sail: ["Take off", "Fit"], lamp: ["Put away", "Carry"], flame: ["Take out", "Fit"] };
   function wear(node, p, draw) {
     const list = el("ul", null, "shops-list");
     for (const w of now.stall.wants.map(id => wants[id])) {
-      const mine = now.owned.includes(w.id), on = now.worn[w.slot] === w.id, li = el("li", null, "tries");
+      const mine = now.owned.includes(w.id), on = now.worn[w.slot] === w.id, kept = back(w), li = el("li", null, "tries");
       const head = el("h3", w.name); head.prepend(swatch(w.tint)); li.append(head, line(w.says));
+      if (!mine && kept) li.append(line(`Kept under the counter until the traders of this land have had ${orders(kept)} filled.`));
       const [off, put] = WORDS[w.slot] || ["Take off", "Wear"];
       const b = mine ? button(on ? off : put, "want-" + w.id, () => done(ask({ wear: w.slot, id: on ? null : w.id }), node, draw))
         : button(["Buy ", glims(w.glims)], "want-" + w.id, () => done(ask({ buy: w.id }), node, draw));
-      b.disabled = !mine && p.glims < w.glims;
+      b.disabled = !mine && (kept > 0 || p.glims < w.glims);
       const foot = el("div", null, "shops-foot"); foot.append(b);
       const t = button("Try it on", "try-" + w.id, () => look({ want: w.id }, w.id), "shops-try"); if (!mine) foot.append(t);
-      if (b.disabled) foot.append(el("small", `${w.glims - p.glims} glims short`), aim(w.id, node, draw));
+      if (b.disabled) { if (p.glims < w.glims) foot.append(el("small", `${w.glims - p.glims} glims short`)); foot.append(aim(w.id, node, draw)); }
       li.append(foot); tries(li, { want: w.id }, w.id); list.append(li);
     }
     return [list, el("p", "Every trader has something the others do not. Under Gear, What you wear says who has what.", "quiet")];
@@ -220,11 +248,11 @@ Parts.add("shops", game => {
     const tabs = el("div", null, "shops-tabs");
     for (const [id, name] of TABS) { const b = button(name, "tab-" + id, () => { tab = id; look({}); node.scrollTop = 0; draw(node); }, id === tab ? "on" : ""); b.setAttribute("aria-pressed", id === tab); tabs.append(b); }
     const no = el("p", null, "shops-no"); no.setAttribute("role", "status");
-    fill(node, head, tabs, no, ...TABS.find(t => t[0] === tab)[2](node, p, draw));
+    fill(node, head, order(node, p), tabs, no, ...TABS.find(t => t[0] === tab)[2](node, p, draw));
   }
 
   // --- the wardrobe: what they have, and what there is, wherever they are ---
-  const SLOTS = { clothes: "Clothes", cape: "Cape", hat: "Hat", flame: "Lantern flame", sail: "Sail", coat: "Horse", cloth: "Saddle cloth" };
+  const SLOTS = { clothes: "Clothes", cape: "Cape", hat: "Hat", lamp: "Lantern", flame: "Lantern flame", sail: "Sail", coat: "Horse", cloth: "Saddle cloth" };
   function wardrobe(node) {
     opened("wardrobe", {});
     const p = game.pack(), tabs = el("div", null, "shops-tabs");
@@ -250,7 +278,8 @@ Parts.add("shops", game => {
       for (const w of rest) {
         const li = el("li"), head = el("h3", w.name), foot = el("div", null, "shops-foot"); head.prepend(swatch(w.tint));
         foot.append(glims(w.glims), el("small", `${w.from}, in ${land(w.land)}`), aim(w.id, node, wardrobe));
-        li.append(head, foot); tries(li, { want: w.id }, w.id); list.append(li);
+        li.append(head, foot); if (back(w)) li.append(line(`Kept back until ${orders(back(w))} are filled there.`.replace("order are", "order is")));
+        tries(li, { want: w.id }, w.id); list.append(li);
       }
       out.push(more);
     }
@@ -271,6 +300,7 @@ Parts.add("shops", game => {
     if (!a || told.timer != null) { sight.className = ""; return; }
     const all = [];
     if (a.rank) all.push(`rank ${a.rank}`);
+    if (a.orders) all.push(orders(a.orders).replace(" more", ""));
     if (a.glims) all.push(glims(a.glims));
     for (const [id, n] of a.items.slice(0, 2)) all.push(`${n} ${game.items[id].name}`);
     if (a.items.length > 2) all.push("more");
@@ -295,7 +325,7 @@ Parts.add("shops", game => {
       if (g) {
         const b = k => !!g.buttons[k]?.pressed, y = g.axes[1] || 0, x = g.axes[0] || 0;
         const is = { next: b(13) || b(15) || y > 0.6 || x > 0.6, last: b(12) || b(14) || y < -0.6 || x < -0.6, take: b(0), shut: b(1) };
-        const all = [...$("sheet").querySelectorAll("button:not(:disabled)")].filter(e => e.offsetParent), at = all.indexOf(document.activeElement);
+        const all = [...$("sheet").querySelectorAll("button:not(:disabled), summary")].filter(e => e.offsetParent), at = all.indexOf(document.activeElement);
         const go = by => { const e = all[(at + by + all.length) % all.length]; e?.focus(); e?.scrollIntoView({ block: "nearest" }); };
         if (is.next && !was.next) go(1);
         if (is.last && !was.last) go(-1);
@@ -333,6 +363,7 @@ Parts.add("shops", game => {
       if (what !== "shops") return;
       const [did, id] = rest.split(":");
       if (did === "reach") reach = id;
+      else if (did === "filled") { known(); out = cat.wants.find(w => w.orders === +id && w.land === game.land()) || null; }
       else if (did === "open") { tab = "works"; setTimeout(() => { if (game.playing()) game.open("stall"); }); }
       else if (did === "lamp") game.tip("old-lamp", "Somebody lit these once, before the road. There are others.");
     },

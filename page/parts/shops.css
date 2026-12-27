@@ -3,6 +3,7 @@
 #sheet[data-leaf="stall"], #sheet[data-leaf="wardrobe"] { background: linear-gradient(90deg, #0b102900 34%, #0b102999 62%); place-items: center end; }
 #sheet[data-leaf="stall"] .paper, #sheet[data-leaf="wardrobe"] .paper { width: min(620px, 58%); height: min(760px, 100%); }
 #sheet[data-leaf="stall"] .paper nav button, #sheet[data-leaf="wardrobe"] .paper nav button { padding: .4rem .7rem; }
+#sheet[data-leaf="stall"] .paper nav button:focus-visible { outline-offset: -3px; }
 #sheet[data-leaf="stall"] .paper nav [data-open] { display: none; }
 #sheet[data-leaf="stall"] .paper nav { border: 0; padding: 4px 6px 0; justify-content: flex-end; }
 #stall { padding: 0 1.4rem 1.4rem; }
@@ -10,6 +11,9 @@
 #stall .shops-head p { font-style: italic; margin-top: .3rem; max-width: 34ch; }
 #stall .shops-head .shops-purse { font-style: normal; font-size: 1.35rem; margin: 0; }
 #stall .shops-purse svg { width: 20px; height: 20px; }
+.shops-order { border: 1.5px solid #1c214566; border-radius: 4px; background: var(--paper-2); padding: .6rem .9rem .75rem; margin-bottom: .8rem; }
+.shops-order h3 { font-size: 1.02rem; font-weight: 600; }
+.shops-order .shops-needs li { display: flex; align-items: center; gap: .4rem; line-height: 1.2; }
 #sheet .shops-tabs { display: flex; position: sticky; top: 0; background: var(--paper); border-bottom: 2px solid var(--ink); z-index: 1; }
 #sheet .shops-tabs button { flex: 1; padding: .3rem .4rem; min-height: 46px; }
 #sheet .shops-tabs button.on { background: var(--ink); color: var(--paper); }
@@ -59,6 +63,8 @@ body:has(#shops-aim.on) #got { top: calc(var(--t) + 182px); }
 #wardrobe > h3 small { font-weight: 400; font-size: .92rem; font-variant-numeric: tabular-nums; }
 /* Only the figure is wanted beside these pages. */
 body:has(#sheet:not([hidden]):is([data-leaf="stall"], [data-leaf="wardrobe"])) #hud { opacity: 0; }
+/* (What was given is said on the page itself.) */
+body:has(#sheet:not([hidden])[data-leaf="stall"]) #got { visibility: hidden; }
 #wardrobe .shops-row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .45rem; }
 #wardrobe .shops-row button { display: inline-flex; align-items: center; gap: .55rem; padding: .3rem .8rem .3rem .5rem; border: 1.5px solid #1c214566; border-radius: 4px; }
 #wardrobe .shops-row button:hover { background: var(--paper-2); }
@@ -67,6 +73,11 @@ body:has(#sheet:not([hidden]):is([data-leaf="stall"], [data-leaf="wardrobe"])) #
 @media (orientation: portrait) {
   #sheet[data-leaf="stall"], #sheet[data-leaf="wardrobe"] { background: linear-gradient(0deg, #0b102999 45%, #0b102900 66%); place-items: end center; }
   #sheet[data-leaf="stall"] .paper, #sheet[data-leaf="wardrobe"] .paper { width: 100%; height: 62%; }
+}
+@media (max-width: 480px) {
+  .shops-order { padding: .45rem .7rem .55rem; }
+  .shops-order .shops-pic { width: 26px; height: 26px; }
+  .shops-order .do { padding-inline: .7rem; }
 }
 @media (max-height: 480px) {
   #stall .shops-head { padding-top: .6rem; padding-right: 7rem; }
