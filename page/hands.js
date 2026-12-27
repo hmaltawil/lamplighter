@@ -19,7 +19,7 @@ const makeHands = game => {
     on: ["Keep going by itself", ["KeyX"], [], "go"],
     act: ["Light, take, talk", ["KeyE", "Enter", "Mouse0"], [2], "do"],
     tool: ["Throw light, use what is in hand", ["KeyQ", "Mouse2"], [5, 6], "do"],
-    next: ["Bring out what is next to hand", ["KeyR"], [4], "do"],
+    swap: ["Bring out the next thing", ["KeyR"], [4], "do"],
     behind: ["Look ahead", ["KeyV", "Mouse1"], [11], "do"],
     map: ["Map", ["KeyM"], [8, 12], "page"],
     bag: ["Bag", ["KeyB"], [15], "page"],
@@ -97,7 +97,7 @@ const makeHands = game => {
   function press(id) {
     if (id === "on") { going = !going; if (going) game.tip("on", "You keep going by yourself. Back stops you, or the same again."); return; }
     if (id === "behind") return game.behind();
-    if (id === "next") return game.ask("finds", { next: true });
+    if (id === "swap") return game.swap();
     if (going && (id === "down" || id === "up")) going = false;
     if (id === "fast" && latches()) running = !running; else held.add(id);
     taps[id] = 1;
@@ -260,7 +260,7 @@ const makeHands = game => {
 
   // --- going through a page without a mouse ---
   const leafNow = () => document.querySelector(".leaf.on") || $("sheet");
-  const things = () => [...document.querySelectorAll('.paper :is(button, input, select, textarea, [tabindex="0"])')].filter(e => !e.disabled && e.getClientRects().length);
+  const things = () => [...document.querySelectorAll('.paper :is(button, input, select, textarea, summary, [tabindex="0"])')].filter(e => !e.disabled && e.getClientRects().length);
   // To the nearest thing that way. False where the key should do as it always
   // does (a slider or a list has its own use for some).
   function move(way, padded) {

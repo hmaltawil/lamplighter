@@ -24,9 +24,6 @@ Parts.add("finds", game => {
   ];
   // What there is to use rather than keep, and may be kept at hand.
   const HANDY = ["gust", "needle", "cake"];
-  // The next step of each work that this rank may have, as something to
-  // gather for.
-  const steps = pack => game.works.map(w => ({ w, step: w.steps[pack.works[w.id] || 0] })).filter(n => n.step && n.step.rank <= game.told().rank);
   // What a material goes into, soonest first.
   function uses(id, pack) {
     const made = makings.filter(m => m.needs.some(([i]) => i === id) && !(m.once && pack.bag[m.makes[0]])).map(m => game.items[m.makes[0]].name);
@@ -167,16 +164,7 @@ Parts.add("finds", game => {
     };
     list("To use up", could.filter(m => !m.once));
     list("To keep", could.filter(m => m.once));
-    const works = steps(pack);
-    if (works.length) {
-      const ul = el("ul", null, "shelf finds-making works");
-      for (const { w, step } of works) {
-        const words = put(el("div"), el("b", w.name), el("p", step.says + "."), needing(step.needs, pack), put(el("p", null, "finds-cost"), "And ", game.glims(step.glims), " glims."), aiming("work:" + w.id, w.name, step.needs, pack, told));
-        ul.append(put(el("li"), words));
-      }
-      out.push(el("h2", "For a trader to make better"), ul);
-    }
-    out.push(el("p", (game.touching() ? "What is kept at hand has a button of its own." : `What is kept at hand is used with ${game.hands.named("tool") ?? "a key of its own"}${game.hands.named("next") ? `, and ${game.hands.named("next")} brings out the next` : ""}.`) + (could.length < makings.length ? " There is more to make of what grows in lands not open yet." : ""), "finds-chests"));
+    out.push(el("p", (game.touching() ? "What is kept at hand has a button of its own." : `What is kept at hand is used with ${game.hands.named("tool") ?? "a key of its own"}${game.hands.named("swap") ? `, and ${game.hands.named("swap")} brings out the next` : ""}.`) + (could.length < makings.length ? " There is more to make of what grows in lands not open yet." : ""), "finds-chests"));
     return out;
   }
 
@@ -195,7 +183,7 @@ Parts.add("finds", game => {
 
   // What is gathered for, under the purse: how much there is of what it takes.
   const aim = el("div"); aim.id = "finds-aim"; aim.hidden = true; game.hud.append(aim);
-  let aimed = "";
+  let aimed = "", also = "[]", saving = null;
 
   // Say, the first time, when there is enough of what something takes.
   const cried = new Set();
@@ -217,7 +205,13 @@ Parts.add("finds", game => {
       needle: "M12 1 17 12 12 23 7 12zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z",
     },
     leaves: [{ id: "finds", name: "Finds", nav: true, key: "KeyC", button: 14, draw }],
-    tell(mine) {
+    tell(mine, told) {
+      // What they chose to save for at the traders' is gathered for as well;
+      // the later choice of the two is the one that is shown.
+      const a = told.parts.shops, chosen = a?.kept ? a.id : "", short = JSON.stringify(chosen ? a.items.map(([id]) => id) : []);
+      if (short !== also) { also = short; game.ask("finds", { also: JSON.parse(short) }); }
+      if (saving !== null && chosen && chosen !== saving && mine) game.ask("finds", { aim: "" });
+      saving = chosen;
       const now = mine ? JSON.stringify(mine) : "";
       if (now !== aimed) {
         aimed = now; aim.hidden = !mine;
@@ -244,8 +238,7 @@ Parts.add("finds", game => {
         const i = game.items[id];
         show({ id, title: i.name, says: i.says, small: `For a full shelf in ${game.lands[i.land].name}` });
       } else if (kind === "ready") {
-        const w = game.works.find(w => "work:" + w.id === rest.slice(6));
-        game.say(w ? `That is all it takes. A trader can see to it: ${w.name.toLowerCase()}.` : game.touching() ? "That is all it takes. Finds, then Making." : "That is all it takes: [C], then Making.", 8000);
+        game.say(game.touching() ? "That is all it takes. Finds, then Making." : "That is all it takes: [C], then Making.", 8000);
       } else if (kind === "stray") game.tip("finds-stray", "Something bright skips over the grass. A stray spark: chase it, and catch it when it stops for breath.");
       else if (kind === "keyspark") game.tip("finds-keyspark", "The spark that keeps this lock has run for it. It will not go far from the chest.");
       else if (kind === "run") game.tip("finds-run", "Six gathered, each soon after the last: the sixth comes double.");

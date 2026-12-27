@@ -89,6 +89,8 @@ const Sound = (() => {
     // The dark, and the trials (src/dares).
     beam: t => { hush(t, 0.5, 0.16, 500, 2600, 0.8, 0.08); tone(hz(note(5)), t, 0.9, 0.06, { rise: 0.1 }); },
     flare: t => { hush(t, 0.6, 0.5, 300, 3200, 0.6, 0.02); [5, 7, 9].forEach((k, i) => bell(hz(note(k)), t + i * 0.03, 0.07)); tone(110, t, 0.4, 0.3, { slide: 55 }); },
+    glint: t => { tone(2350, t, 0.22, 0.07, { type: "triangle", slide: 3150 }); bell(3140, t, 0.05); },
+    caught: t => { hush(t, 0.22, 0.5, 2600, 500, 0.8, 0.01); tone(150, t, 0.3, 0.4, { slide: 50 }); [9, 11, 14].forEach((k, i) => bell(hz(note(k)), t + 0.03 + i * 0.05, 0.13)); },
     dull: t => tone(140, t, 0.16, 0.14, { type: "triangle", slide: 95 }),
     hurt: t => { hush(t, 0.35, 0.34, 900, 180); tone(hz(root - 12), t, 0.5, 0.2, { type: "triangle", slide: hz(root - 19) }); },
     hiss: t => hush(t, 0.85, 0.16, 5200, 2400, 1.6, 0.5),

@@ -143,6 +143,8 @@ pub struct Finds {
     /// whether any was still short when last looked.
     want: [bool; MATERIALS],
     nearest: Option<usize>,
+    /// What a trader still needs for what is being saved for.
+    also: Vec<&'static str>,
     short: bool,
     /// How many were gathered one soon after another, and when the last was.
     run: (u32, f64),
@@ -301,6 +303,12 @@ impl Part for Finds {
             here.save();
             return Ok(Value::Null);
         }
+        if let Some(all) = what["also"].as_array() {
+            let ids = all.iter().filter_map(|i| Some(item(i.as_str()?)?.id));
+            self.also = ids.collect();
+            self.look = 0.0;
+            return Ok(Value::Null);
+        }
         if what["book"].as_bool() == Some(true) {
             let lands: Vec<_> = self.kept.lands.iter().map(told).collect();
             return Ok(
@@ -308,16 +316,6 @@ impl Part for Finds {
             );
         }
         Err("Nothing to do".into())
-    }
-
-    fn heard(&mut self, _: &mut Here, event: &str) {
-        let made = event
-            .strip_prefix("improved:")
-            .and_then(|e| e.split(':').next());
-        if made.is_some() && made == self.kept.aim.strip_prefix("work:") {
-            self.kept.aim.clear();
-            self.look = 0.0;
-        }
     }
 
     /// What is being gathered for, and how much of it there is.
@@ -469,7 +467,7 @@ impl Finds {
                 .iter()
                 .any(|(i, n)| *i == id && here.pack().has(i) < *n)
         };
-        self.want = MATERIAL[self.land].map(short);
+        self.want = MATERIAL[self.land].map(|id| short(id) || self.also.contains(&id));
         let any = needs.iter().any(|n| short(n.0));
         self.nearest = (0..self.lying.len())
             .filter(|&k| self.want[self.lying[k].which] && self.lying[k].back <= now)
