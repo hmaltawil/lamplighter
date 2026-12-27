@@ -1018,6 +1018,8 @@ fn close_cascade(centre: V3, sun: V3, res: f32) -> (M4, f32) {
 struct Posed {
     bones: Vec<M4>,
     slots: figure::Slots,
+    /// Whose face and build: 0 its own, or one of `Figure::others`.
+    face: usize,
     lod: usize,
 }
 
@@ -2005,6 +2007,7 @@ impl GpuWorld {
             riders.push(Posed {
                 bones: body::skinning(&self.rest_inverse, &joints).to_vec(),
                 slots: roam::character::Dress::default().slots(),
+                face: 0,
                 lod,
             });
             if i == 0 {
@@ -2583,7 +2586,8 @@ struct Buffers {
 
 /// A figure on the graphics card.
 struct FigureBuffers {
-    vao: glow::VertexArray,
+    /// Its own, and then the others' (`Figure::others`).
+    vaos: Vec<glow::VertexArray>,
     /// Where each level of detail starts in the index buffer (bytes), and
     /// how many indices it has.
     lods: Vec<(i32, i32)>,
@@ -6573,7 +6577,9 @@ impl GlState {
         figures: &[Posed],
         least: usize,
     ) {
-        let Some((vao, lods, maps)) = model(self).map(|m| (m.vao, m.lods.clone(), m.maps)) else {
+        let Some((vaos, lods, maps)) =
+            model(self).map(|m| (m.vaos.clone(), m.lods.clone(), m.maps))
+        else {
             return;
         };
         let p = self.programs.get_mut(program).unwrap();
@@ -6591,8 +6597,8 @@ impl GlState {
                 p.i1(gl, name, unit as i32);
             }
             gl.active_texture(glow::TEXTURE0);
-            gl.bind_vertex_array(Some(vao));
             for f in figures {
+                gl.bind_vertex_array(Some(*vaos.get(f.face).unwrap_or(&vaos[0])));
                 let bones: Vec<f32> = f.bones.iter().flatten().copied().collect();
                 gl.uniform_matrix_4_f32_slice(p.loc(gl, "u_bones"), false, &bones);
                 let slots: Vec<f32> = f.slots.iter().flatten().copied().collect();
@@ -6609,28 +6615,32 @@ impl GlState {
         f: &figure::Figure,
     ) -> Result<FigureBuffers, String> {
         unsafe {
-            let vao = gl.create_vertex_array()?;
-            gl.bind_vertex_array(Some(vao));
-            let vbo = gl.create_buffer()?;
-            gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo));
-            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, &f.vertices, glow::STATIC_DRAW);
-            for (i, (n, ty, whole, at)) in [
-                (3, glow::FLOAT, false, 0),
-                (3, glow::SHORT, true, 12),
-                (4, glow::BYTE, true, 20),
-                (2, glow::UNSIGNED_SHORT, true, 24),
-                (4, glow::UNSIGNED_BYTE, false, 28),
-                (4, glow::UNSIGNED_BYTE, true, 32),
-                (2, glow::UNSIGNED_BYTE, false, 36),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                gl.enable_vertex_attrib_array(i as u32);
-                gl.vertex_attrib_pointer_f32(i as u32, n, ty, whole, figure::STRIDE as i32, at);
-            }
             let ebo = gl.create_buffer()?;
-            gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(ebo));
+            let mut vaos = Vec::new();
+            for vertices in std::iter::once(&f.vertices).chain(&f.others) {
+                let vao = gl.create_vertex_array()?;
+                gl.bind_vertex_array(Some(vao));
+                gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(ebo));
+                let vbo = gl.create_buffer()?;
+                gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo));
+                gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, vertices, glow::STATIC_DRAW);
+                for (i, (n, ty, whole, at)) in [
+                    (3, glow::FLOAT, false, 0),
+                    (3, glow::SHORT, true, 12),
+                    (4, glow::BYTE, true, 20),
+                    (2, glow::UNSIGNED_SHORT, true, 24),
+                    (4, glow::UNSIGNED_BYTE, false, 28),
+                    (4, glow::UNSIGNED_BYTE, true, 32),
+                    (2, glow::UNSIGNED_BYTE, false, 36),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    gl.enable_vertex_attrib_array(i as u32);
+                    gl.vertex_attrib_pointer_f32(i as u32, n, ty, whole, figure::STRIDE as i32, at);
+                }
+                vaos.push(vao);
+            }
             let all: Vec<u32> = f.lods.iter().flatten().copied().collect();
             gl.buffer_data_u8_slice(
                 glow::ELEMENT_ARRAY_BUFFER,
@@ -6681,7 +6691,7 @@ impl GlState {
                 Ok(tex)
             };
             Ok(FigureBuffers {
-                vao,
+                vaos,
                 lods,
                 maps: [
                     map(glow::SRGB8_ALPHA8, &f.maps.colour)?,

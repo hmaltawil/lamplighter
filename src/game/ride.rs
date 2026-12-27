@@ -2,6 +2,7 @@
 //! on theirs.
 
 use super::*;
+use crate::folk;
 use crate::gfx::roam::bones;
 use crate::gfx::roam::horse::{self as gait, Stance};
 use crate::gfx::roam::Horse;
@@ -1058,7 +1059,8 @@ impl Game {
             let heading = wrap(p.heading) as f32;
             let pitch = (self.route.grade(r.d) / 100.0).atan() as f32;
             let frame = body::pitched(&body::frame(heading, 0.0), pitch);
-            let (dress, cloth) = TRAVELLING[r.clothes].dress();
+            let (mut dress, cloth) = TRAVELLING[r.clothes].dress();
+            folk::stranger((self.land * 5 + n) as u32).wear(&mut dress);
             let on = body::Moves {
                 heading,
                 ride: 1.0,

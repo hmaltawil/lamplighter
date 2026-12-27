@@ -1,5 +1,6 @@
 //! Who trades where, and their wagons.
 
+use crate::folk;
 use crate::game::Here;
 use crate::gfx::roam::character::{Dress, Moves};
 use crate::gfx::roam::survey::Place;
@@ -298,7 +299,7 @@ impl Trader {
         let near = here.away(self.at) < 14.0;
         let turn = if near { off.clamp(-0.9, 0.9) } else { 0.0 };
         let dye = &wares::DYES[self.who.dye];
-        let dress = Dress {
+        let mut dress = Dress {
             cape: dye.cloth,
             trim: dye.trim,
             tunic: dye.lining,
@@ -310,6 +311,7 @@ impl Trader {
             },
             ..Dress::default()
         };
+        folk::someone(self.who.name).wear(&mut dress);
         set.person(&Person {
             at: stand,
             moves: Moves {

@@ -3,6 +3,7 @@
 
 use crate::game::Here;
 use crate::gfx::roam::character::{self as body, Dress, Moves};
+use crate::gfx::roam::hair;
 use crate::gfx::roam::math::V3;
 use crate::gfx::roam::survey::Place;
 use crate::gfx::roam::{Mesh, Someone};
@@ -158,6 +159,7 @@ impl Set {
         if p.hat {
             body::hat(&mut m, &joints, p.dress);
         }
+        hair::paint(&mut m, &joints, p.dress.worn, p.dress.hair);
         self.model(&m, p.at, 0.0, 1.0);
         self.people.push(Someone {
             at: p.at,

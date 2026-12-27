@@ -55,6 +55,7 @@ How the game fits together, its numbers and its look: [DESIGN.md](DESIGN.md).
 - `rules/`: money, what is carried, works and ranks, with their tests
   (`cargo test -p lamplighter-rules`)
 - `src/solid.rs`: what stands in the way, made from the models themselves
+- `src/folk.rs`: the face, skin, eyes and hair of everyone you meet, by name.
 - `src/horse.rs`, `src/outfit.rs`: the coats a horse can have, and the sets
   of clothes there are to wear
 - `src/lands.rs`: the six lands, their routes and notes

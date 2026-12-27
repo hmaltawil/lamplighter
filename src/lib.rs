@@ -21,6 +21,7 @@ mod scenery;
 
 #[allow(dead_code)]
 mod fit;
+mod folk;
 mod game;
 mod horse;
 mod lands;

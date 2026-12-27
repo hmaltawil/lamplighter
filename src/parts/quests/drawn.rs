@@ -3,6 +3,7 @@
 
 use super::story::{person, Hat, Task, Who};
 use super::{wrap, Quests};
+use crate::folk;
 use crate::game::Here;
 use crate::gfx::roam::character::{joints, Moves};
 use crate::gfx::roam::math::{add, cross, norm, scale};
@@ -80,10 +81,12 @@ impl Quests {
             let hr = norm(cross(hf, hu));
             j.head_axes = [hf, cross(hr, hf), hr];
             let mut worn = Mesh::default();
+            let looks = folk::someone(p.name);
             people::dress(
                 &mut worn,
                 &j,
                 &p.dress,
+                &looks,
                 if f.coming.is_some() {
                     Held::Lantern
                 } else {
@@ -111,7 +114,7 @@ impl Quests {
                 let (at, t) = (set.rel(up(f.at, over)), set.t);
                 people::beckon(&mut set.mesh, at, main, t);
             }
-            set.someone(people::figure(f.at, j, &p.dress));
+            set.someone(people::figure(f.at, j, &p.dress, &looks));
         }
     }
 

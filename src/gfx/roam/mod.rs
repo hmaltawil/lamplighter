@@ -9,6 +9,7 @@ pub mod courses;
 pub mod crafts;
 pub mod finds;
 pub mod gloom;
+pub mod hair;
 pub mod haunts;
 pub mod hoard;
 pub mod horse;
@@ -121,6 +122,7 @@ impl Roam {
             to.riders.push(Posed {
                 bones,
                 slots: self.dress.slots(),
+                face: self.dress.face,
                 lod: 0,
             });
         }
@@ -136,6 +138,7 @@ impl Roam {
             to.horses.push(Posed {
                 bones,
                 slots: h.slots,
+                face: 0,
                 lod: super::figure_lod(dot(off, off).sqrt() * 0.7),
             });
             to.shadow.extend_from_slice(&[
@@ -162,6 +165,7 @@ impl Roam {
             to.riders.push(Posed {
                 bones,
                 slots: s.dress.slots(),
+                face: s.dress.face,
                 lod: super::figure_lod(dot(off, off).sqrt()),
             });
             to.shadow

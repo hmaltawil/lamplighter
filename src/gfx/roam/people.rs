@@ -5,7 +5,8 @@
 use super::super::mesh::{Joints, Mesh, MAT_GLOSS, MAT_LAMP, MAT_MATT, MAT_PAPER, VERTEX_STRIDE};
 use super::super::{countryside, japanese, winter};
 use super::math::*;
-use super::{character, props, Someone};
+use super::{character, hair, props, Someone};
+use crate::folk::{Own, HAIRS};
 use crate::parts::quests::story::{Dress, Hat, Thing};
 use std::f32::consts::{PI, TAU};
 
@@ -27,14 +28,15 @@ pub enum Held {
 }
 
 /// The figure under someone's clothes, standing at `at` (east, up, north).
-pub fn figure(at: [f64; 3], joints: Joints, d: &Dress) -> Someone {
+pub fn figure(at: [f64; 3], joints: Joints, d: &Dress, own: &Own) -> Someone {
     let under = super::colour(d.sleeves);
     // (Those who work in an apron do it in their shirt sleeves.)
     let shirt = match d.apron {
         Some(_) => under,
         None => scale(d.coat, 0.94),
     };
-    let own = character::Dress::default();
+    let mut wears = character::Dress::default();
+    own.wear(&mut wears);
     Someone {
         at,
         joints,
@@ -43,10 +45,9 @@ pub fn figure(at: [f64; 3], joints: Joints, d: &Dress) -> Someone {
             trim: d.trim,
             shirt,
             trousers: scale(under, 0.6),
-            scarf: None,
-            hair: d.hair.map(|h| h.0).or(d.beard).unwrap_or(own.hair),
+            scarf: d.shawl.is_none().then_some(d.trim),
             gloves: None,
-            ..own
+            ..wears
         },
         tall: d.tall,
     }
@@ -116,7 +117,7 @@ fn skin(
 
 /// Dress a figure, about its feet; `time` moves what hangs. From `afar` it
 /// is made of less.
-pub fn dress(m: &mut Mesh, j: &Joints, d: &Dress, held: Held, time: f32, afar: bool) {
+pub fn dress(m: &mut Mesh, j: &Joints, d: &Dress, own: &Own, held: Held, time: f32, afar: bool) {
     let from = m.v.len();
     let round = if afar { 12 } else { 22 };
     m.mat = MAT_MATT;
@@ -131,6 +132,12 @@ pub fn dress(m: &mut Mesh, j: &Joints, d: &Dress, held: Held, time: f32, afar: b
 
     // The coat's skirts, in folds, to `long` of the way to the ground.
     let drop = 0.16 + 0.70 * d.long;
+    // (Cut wider for a stout one.)
+    let girth = if own.face == character::STOUT {
+        1.13
+    } else {
+        1.0
+    };
     let n = round;
     const ROWS: usize = 5;
     let skirt = |i: usize, k: usize| -> V3 {
@@ -139,8 +146,8 @@ pub fn dress(m: &mut Mesh, j: &Joints, d: &Dress, held: Held, time: f32, afar: b
         let (s, c) = a.sin_cos();
         let fold = 1.0 + 0.055 * v * (a * 7.0 + 0.4 * (time * 0.9 + v).sin()).sin();
         let sway = 0.012 * v * d.long * (time * 1.1 + a).sin();
-        let wide = (0.172 + (0.07 + 0.085 * d.long) * v.powf(0.8)) * fold;
-        let deep = (0.142 + (0.06 + 0.10 * d.long) * v.powf(0.8)) * fold;
+        let wide = (0.172 * girth + (0.07 + 0.085 * d.long) * v.powf(0.8)) * fold;
+        let deep = (0.142 * girth + (0.06 + 0.10 * d.long) * v.powf(0.8)) * fold;
         add(
             add(j.hips, [0.0, 0.13 - (0.13 + drop) * v, 0.0]),
             add(scale(right, s * wide + sway), scale(fwd, 0.012 + c * deep)),
@@ -153,35 +160,6 @@ pub fn dress(m: &mut Mesh, j: &Joints, d: &Dress, held: Held, time: f32, afar: b
             scale(d.coat, 1.05 - 0.05 * k as f32)
         }
     });
-    // And its body, loose, up over the shoulders to the neck.
-    let across = scale(sub(j.shoulder[0], j.shoulder[1]), 0.5);
-    let across_n = norm(across);
-    const BODY: [(f32, f32, f32); 9] = [
-        (0.10, 0.174, 0.150),
-        (0.20, 0.174, 0.164),
-        (0.30, 0.180, 0.180),
-        (0.38, 0.186, 0.184),
-        (0.44, 0.190, 0.176),
-        (0.49, 0.192, 0.166),
-        (0.525, 0.174, 0.146),
-        (0.555, 0.128, 0.114),
-        (0.59, 0.078, 0.076),
-    ];
-    let coat = |i: usize, k: usize| -> V3 {
-        let (up, wide, deep) = BODY[k];
-        let (s, c) = (i as f32 / n as f32 * TAU).sin_cos();
-        // (Squarer than an oval across the chest.)
-        let full = 1.0 + 0.07 * (2.0 * (i as f32 / n as f32 * TAU)).sin().powi(2);
-        let side = lerp(right, across_n, smoothstep(0.3, 0.5, up));
-        add(
-            add(j.hips, scale(spine, up)),
-            add(
-                scale(side, s * wide * full),
-                scale(fwd, 0.004 + c * deep * full),
-            ),
-        )
-    };
-    skin(m, (n, BODY.len() - 1), false, coat, |_| d.coat);
     // A belt.
     for i in 0..n {
         let p = |i: usize| {
@@ -200,11 +178,11 @@ pub fn dress(m: &mut Mesh, j: &Joints, d: &Dress, held: Held, time: f32, afar: b
             let v = k as f32 / 10.0 * 1.25 - 0.32;
             let half = if v < 0.0 { 0.095 } else { 0.135 + 0.05 * v };
             let (wide, deep, y) = if v < 0.0 {
-                (0.174, 0.150 - 0.125 * v, 0.13 - v * 0.75)
+                (0.174 * girth, 0.150 * girth - 0.125 * v, 0.13 - v * 0.75)
             } else {
                 let g = v.powf(0.8);
-                let wide = 0.172 + (0.07 + 0.085 * d.long) * g;
-                let deep = 0.142 + (0.06 + 0.10 * d.long) * g;
+                let wide = 0.172 * girth + (0.07 + 0.085 * d.long) * g;
+                let deep = 0.142 * girth + (0.06 + 0.10 * d.long) * g;
                 (wide * 1.05, deep * 1.05, 0.13 - (0.13 + drop) * v)
             };
             let s = (x * half / wide).clamp(-1.0, 1.0);
@@ -249,96 +227,38 @@ pub fn dress(m: &mut Mesh, j: &Joints, d: &Dress, held: Held, time: f32, afar: b
             }
         }
     }
-    // A collar, or a shawl over the shoulders.
-    let (reach, colour) = match d.shawl {
-        Some(c) => (0.27, c),
-        None => (0.095, d.trim),
-    };
+    // A shawl over the shoulders: close round the neck, over the points of
+    // the shoulders and hanging in folds, to a point before and behind.
+    const FALL: usize = 8;
     let wrap = |i: usize, k: usize| -> V3 {
-        let v = k as f32 / 5.0;
-        let a = i as f32 / n as f32 * TAU;
-        let (s, c) = a.sin_cos();
-        let hang = v * v * (0.7 + 0.3 * c.max(0.0));
-        let fold = 1.0 + 0.05 * v * (a * 6.0).sin();
-        let wide = (0.066 + (0.215 * (reach / 0.27) + 0.02) * (v * PI * 0.5).sin()) * fold;
-        let deep = (0.078 + (0.125 * (reach / 0.27) + 0.012) * (v * PI * 0.5).sin()) * fold;
+        let v = k as f32 / FALL as f32;
+        let (s, c) = (i as f32 / n as f32 * TAU).sin_cos();
+        // Out along the shoulder, then down.
+        let out = (v * 1.9).min(1.0);
+        let out = (out * PI * 0.5).sin();
+        let down = ((v - 0.30) / 0.70).max(0.0);
+        let point = c.abs().powi(3);
+        let fold = 1.0 + 0.055 * down * (s * 11.0 + 0.6 * c).sin();
+        let wide = (0.068 + 0.168 * out + 0.030 * down) * fold;
+        let deep = (0.080 + (0.074 + 0.022 * c.max(0.0)) * out + 0.042 * down) * fold * girth;
+        let low = 0.100 - 0.075 * out * s.abs() - 0.055 * out - (0.11 + 0.17 * point) * down;
         add(
-            add(
-                j.shoulders,
-                scale(spine, 0.105 - reach * 0.3 * v - reach * 0.75 * hang),
-            ),
+            add(j.shoulders, scale(spine, low)),
             add(scale(right, s * wide), scale(fwd, 0.006 + c * deep)),
         )
     };
-    skin(m, (n, 5), d.shawl.is_some(), wrap, |k| {
-        if d.shawl.is_some() && k == 4 {
-            d.trim
-        } else {
-            scale(colour, 1.0 - 0.04 * k as f32)
-        }
-    });
+    if let Some(c) = d.shawl {
+        skin(m, (n, FALL), true, wrap, |k| {
+            if k == FALL {
+                d.trim
+            } else {
+                scale(c, 1.0 - 0.025 * k as f32)
+            }
+        });
+    }
 
     hat(m, j, d, round);
-    if let Some((c, put_up)) = d.hair {
-        let [f, u, r] = j.head_axes;
-        // Close about the back of the head, and down to the neck.
-        let back = add(j.head, add(scale(f, -0.048), scale(u, -0.012)));
-        m.ellipsoid_in(back, [r, u, f], [0.086, 0.098, 0.078], 9, 14, c);
-        if put_up {
-            let bun = add(j.head, add(scale(f, -0.128), scale(u, -0.055)));
-            m.ellipsoid_in(bun, [r, u, f], [0.046, 0.043, 0.04], 7, 12, scale(c, 1.1));
-        } else {
-            // Down over the shoulders, a braid to each side of the back.
-            for side in [-1.0f32, 1.0] {
-                let mut from = add(
-                    j.head,
-                    add(
-                        scale(r, side * 0.055),
-                        add(scale(f, -0.06), scale(u, -0.07)),
-                    ),
-                );
-                for k in 0..7 {
-                    let v = k as f32;
-                    let by = [0.0, -0.045, 0.0];
-                    let to = add(from, add(by, scale(f, if k < 2 { -0.02 } else { 0.0 })));
-                    let mid = lerp(from, to, 0.5);
-                    let w = 0.03 - 0.0022 * v;
-                    m.ellipsoid_in(
-                        mid,
-                        [r, u, f],
-                        [w, 0.034, w],
-                        5,
-                        8,
-                        scale(c, 1.0 + 0.12 * (k % 2) as f32),
-                    );
-                    from = to;
-                }
-            }
-        }
-    }
-    if let Some(c) = d.beard {
-        let [f, u, r] = j.head_axes;
-        let chin = add(j.head, add(scale(u, -0.098), scale(f, 0.066)));
-        let axes = [
-            r,
-            norm(add(u, scale(f, -0.22))),
-            norm(add(f, scale(u, 0.22))),
-        ];
-        m.ellipsoid_in(chin, axes, [0.066, 0.062, 0.05], 7, 12, c);
-        let tip = add(chin, add(scale(u, -0.065), scale(f, -0.004)));
-        m.ellipsoid_in(tip, axes, [0.042, 0.062, 0.034], 6, 10, scale(c, 0.92));
-        // The moustache.
-        for side in [-1.0, 1.0] {
-            let at = add(
-                j.head,
-                add(
-                    scale(u, -0.052),
-                    add(scale(f, 0.108), scale(r, side * 0.024)),
-                ),
-            );
-            m.ellipsoid_in(at, [r, u, f], [0.03, 0.011, 0.013], 5, 8, scale(c, 1.1));
-        }
-    }
+    hair::paint(m, j, own.worn, super::colour(HAIRS[own.hair]));
     hold(m, j, held, time);
     // All of it as tall as they are.
     if d.tall != 1.0 {
