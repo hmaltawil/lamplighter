@@ -229,6 +229,10 @@ pub struct Game {
     kept_dark: [usize; 6],
     benighted: bool,
     thrown: Option<Place>,
+    /// Air that goes up here (m/s), this frame; and the nearest thing
+    /// still hidden.
+    rising: f64,
+    scent: Option<Place>,
     far_view: bool,
     pressing: Option<&'static str>,
     /// Where they are to be put down when the land is there.
@@ -426,6 +430,8 @@ impl Game {
             kept_dark: [0; 6],
             benighted: false,
             thrown: None,
+            rising: 0.0,
+            scent: None,
             far_view: false,
             pressing: None,
             back_to: None,
@@ -1129,6 +1135,7 @@ impl Game {
         ];
         if !self.arrived {
             self.arrived = true;
+            self.scent = None;
             self.with_parts(0.0, [false; 2], |p, here| p.arrive(here));
         }
         self.with_parts(dt, act, |p, here| p.step(here));
@@ -1329,7 +1336,7 @@ impl Game {
             self.figures(from, dt)
         };
         self.lantern = light;
-        let (loose, people, stood, others) = self.set_out(dt);
+        let (loose, people, stood, shades, others) = self.set_out(dt);
         horses.extend(others);
         self.pass_by(dt);
 
@@ -1381,6 +1388,7 @@ impl Game {
             horses,
             dress: self.dress,
             people,
+            shades,
             shine: self.shine(),
             flame: wares::FLAMES[self.dress.fit.flame].falls,
             near: if seen { near } else { Vec::new() },
@@ -1624,7 +1632,13 @@ impl Game {
     fn set_out(
         &mut self,
         dt: f64,
-    ) -> (Mesh, Vec<roam::Someone>, Vec<roam::Stood>, Vec<roam::Horse>) {
+    ) -> (
+        Mesh,
+        Vec<roam::Someone>,
+        Vec<roam::Stood>,
+        Vec<crate::parts::Shade>,
+        Vec<roam::Horse>,
+    ) {
         let Some(plan) = self.plan.clone() else {
             return Default::default();
         };
@@ -1755,10 +1769,10 @@ impl Game {
         self.with_parts(0.0, [false; 2], |part, here| part.draw(here, &mut set));
         let mut horses = self.set_travellers(&mut set);
         horses.append(&mut set.horses);
-        let (mut mesh, people, mut stood) = set.done();
+        let (mut mesh, people, mut stood, shades) = set.done();
         self.set_alight(&mut mesh, &plan, &|p| rel(p, p[1]));
         stood.extend(stones);
-        (mesh, people, stood, horses)
+        (mesh, people, stood, shades, horses)
     }
 
     /// How much of its reach the lantern has: little when it is nearly out.

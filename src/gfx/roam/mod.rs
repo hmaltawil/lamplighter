@@ -22,6 +22,7 @@ pub mod wares;
 pub mod ways;
 #[allow(clippy::approx_constant)]
 mod ways_table;
+pub mod wild;
 
 pub(crate) use super::math;
 pub use super::mesh::{Frame, Joints, Mesh, MAT_GLOSS, MAT_LAMP, MAT_MATT};
@@ -55,6 +56,9 @@ pub struct Roam {
     pub dress: character::Dress,
     /// Everyone else on foot.
     pub people: Vec<Someone>,
+    /// The dark under whatever else stands about: where, how far across,
+    /// and which way it is long (east and south, m).
+    pub shades: Vec<([f64; 3], f32, [f32; 2])>,
     /// How far the lantern shines, 1 as it comes.
     pub shine: f32,
     /// The colour of its light.
@@ -191,6 +195,11 @@ impl Roam {
                 along[0] * 1.1,
                 along[1] * 1.1,
             ]);
+        }
+        for (at, r, long) in &self.shades {
+            let at = rp(at[0], at[1], at[2]);
+            to.shadow
+                .extend_from_slice(&[at[0], at[1] + 0.03, at[2], *r, long[0], long[1]]);
         }
         for s in &self.people {
             let at = rp(s.at[0], s.at[1], s.at[2]);

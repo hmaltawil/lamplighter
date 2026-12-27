@@ -160,6 +160,7 @@ On the page:
 Parts.add("shops", game => ({
   icons: { trader: "M4 10 6 4h12l2 6z" },               // for signs and goals
   leaves: [{ id: "stall", name: "Stall", nav: false, key: "KeyK", button: 14, draw(node) { ... } }],
+  book: { id: "wild", name: "Creatures", draw(node) { ... } }, // pages in the notebook, added to `node`
   tell(mine, told) {},                                   // each frame; `mine` is the part's own `tell`
   happened(what, rest, whole) {},                        // each event
 }));
@@ -249,6 +250,21 @@ plays with keys, touch and gamepad and finds what lies over what.
   with what is made better, `ONLY=trials` for a part of it, `MEEK=1` for one
   who never throws light).
 
+## Creatures
+
+Three kinds a land (`LANDS` in `src/parts/wild/mod.rs`), drawn by
+`src/gfx/roam/wild.rs`. Land is looked over in squares of 128 m and a band is
+settled where its kind would live, away from roads, villages and beacons.
+Moving near them wears on their nerves: heads up at a third, gone when it is
+full. Whoever stands still close by is come up to. Each kind is got to know
+once, for 10 glims and 4 renown (20 and 8 more for a land's three), and then
+does not mind walking. Foxes lead to what is hidden (`Here::scent`), air goes
+up under an eagle (`warm_air`), dolphins speed a boat, otters bring things.
+
+They call as `sound:<name>`, with `-left` or `-right`: deer, hooves, marmot,
+fox, wings, swan, heron, flamingo, crane, gull, owl, eagle, dolphin, whale,
+splash, plop, friend. `node tools/play/wild.js 0:Hare 4:Sika` walks up to some.
+
 ## Weather
 
 Each land has two or three kinds of its own, listed in `src/game/skies.rs`:
@@ -274,7 +290,7 @@ a list asks for it (a `Stat`, an item, a method in `here.rs`).
 | Horse and clothes | `src/parts/horse.rs`, `page/parts/horse.*`, `src/game/ride.rs`, `src/horse.rs`, `src/outfit.rs`, `src/gfx/figure.rs`, `src/folk.rs` (what each person looks like in themselves), `src/gfx/roam/hair.rs`, `src/gfx/roam/character.rs` (`Dress`), the riding parts of `step`, `pose`, `figures` and `heard` in `game.rs` |
 | Villagers | `src/parts/villagers/` (`day.rs` what there is to do and where, `lines.rs` names, clothes and what is said), `Doing` in `character.rs`; `tools/play/village.js` watches them |
 | Roads and villages | `src/game/ground.rs`, `src/gfx/roam/survey.rs`, `src/lands.rs`, `src/gfx/terrain*`, the road's shaders |
-| Midwinter, and what makes each land its own | the weather and how it is drawn (`src/game/skies.rs`, `look` in `src/gfx/mod.rs`, the sky's shaders), its entries in `src/lands.rs` and `src/scenery.rs`, its route in `src/route.rs`, its own model and shader files in `src/gfx/`, its colour in `TINT` in `game.js`, its three things in `COMMON` (tell finds) |
+| Midwinter, and what makes each land its own | the weather and how it is drawn (`src/game/skies.rs`, `look` in `src/gfx/mod.rs`, the sky's shaders), the creatures (`src/parts/wild/`, `page/parts/wild.*`, `src/gfx/roam/wild.rs`), its entries in `src/lands.rs` and `src/scenery.rs`, its route in `src/route.rs`, its own model and shader files in `src/gfx/`, its colour in `TINT` in `game.js`, its three things in `COMMON` (tell finds) |
 | Shops and upgrades | `src/parts/shops/`, `page/parts/shops.*`, `rules/src/works.rs`, `SHOPS` in `goods.rs` |
 | Quests and characters | `src/parts/quests/`, `page/parts/quests.*`, `QUESTS` in `goods.rs` |
 | Finds and crafting | `src/parts/finds/`, `page/parts/finds.*`, `src/gfx/roam/finds.rs`, `hoard.rs`, `COMMON` and `FINDS` in `goods.rs` |

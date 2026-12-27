@@ -330,6 +330,27 @@ impl<'a> Here<'a> {
         g.view = [heading, -0.14];
         g.let_be = 9.0;
     }
+    /// Air that goes up, for a glider, at `v` (m/s): lasts a frame.
+    pub fn warm_air(&mut self, v: f64) {
+        self.game.rising = self.game.rising.max(v);
+    }
+    /// The nearest thing still hidden, as the finds tell of it, for whoever
+    /// can smell it out.
+    pub fn scent(&self) -> Option<Place> {
+        self.game.scent
+    }
+    pub fn set_scent(&mut self, at: Option<Place>) {
+        self.game.scent = at;
+    }
+    /// Their hand held out before them.
+    pub fn hold_hand_out(&mut self) {
+        let r = &mut self.game.you.reach;
+        *r = r.max(0.9);
+    }
+    /// They bow.
+    pub fn bow(&mut self) {
+        self.game.you.crouch = 1.0;
+    }
     /// Quicker by `v` (m/s) the way they are going.
     pub fn spur(&mut self, v: f64) {
         let y = &mut self.game.you;
