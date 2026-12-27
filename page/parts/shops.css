@@ -10,11 +10,11 @@
 #stall .shops-head p { font-style: italic; margin-top: .3rem; max-width: 34ch; }
 #stall .shops-head .shops-purse { font-style: normal; font-size: 1.35rem; margin: 0; }
 #stall .shops-purse svg { width: 20px; height: 20px; }
-#stall .shops-tabs { display: flex; position: sticky; top: 0; background: var(--paper); border-bottom: 2px solid var(--ink); z-index: 1; }
-#stall .shops-tabs button { flex: 1; padding: .3rem .4rem; min-height: 46px; }
-#stall .shops-tabs button.on { background: var(--ink); color: var(--paper); }
-#stall .shops-tabs button:not(.on):hover { background: var(--paper-2); }
-#stall .shops-no:not(:empty) { color: #8c340c; padding-top: .7rem; }
+#sheet .shops-tabs { display: flex; position: sticky; top: 0; background: var(--paper); border-bottom: 2px solid var(--ink); z-index: 1; }
+#sheet .shops-tabs button { flex: 1; padding: .3rem .4rem; min-height: 46px; }
+#sheet .shops-tabs button.on { background: var(--ink); color: var(--paper); }
+#sheet .shops-tabs button:not(.on):hover { background: var(--paper-2); }
+#sheet .shops-no:not(:empty) { color: #8c340c; padding-top: .7rem; }
 .shops-list { list-style: none; padding: 0; }
 .shops-list li { padding: .85rem 0 .95rem; border-bottom: 1px solid #1c214540; }
 .shops-list li:last-child { border: 0; }
@@ -24,9 +24,30 @@
 .shops-pips { display: inline-flex; gap: 5px; }
 .shops-pips i { width: 9px; height: 13px; border: 1.5px solid var(--ink); border-radius: 60% 60% 50% 50% / 75% 75% 40% 40%; }
 .shops-pips i.on { background: var(--ember); border-color: var(--ember); }
-.shops-needs { display: flex; flex-wrap: wrap; gap: .1rem 1.1rem; font-variant-numeric: tabular-nums; }
+.shops-needs { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: .3rem 1.3rem; margin-top: .45rem; font-variant-numeric: tabular-nums; }
+.shops-list .shops-needs li { display: flex; align-items: center; gap: .4rem; padding: 0; border: 0; line-height: 1.2; }
+.shops-needs small { display: block; font-size: .85rem; }
 .shops-needs .short { color: #8c340c; }
-.shops-needs .short::after { content: ", short"; }
+.shops-pic { width: 34px; height: 34px; flex: none; }
+.shops-bars { display: grid; grid-template-columns: max-content minmax(60px, 11rem); gap: .2rem .8rem; align-items: center; margin: .4rem 0 0; font-size: .92rem; }
+.shops-bars dd { margin: 0; height: 8px; border-radius: 4px; background: #1c214526; overflow: hidden; display: flex; }
+.shops-bars i { height: 100%; background: #1c2145b3; }
+.shops-bars i.more { background: var(--ember); }
+.shops-aim { text-decoration: underline; text-underline-offset: 3px; padding: 0 .2rem; }
+.shops-aim[aria-pressed="true"] { text-decoration: none; font-style: italic; color: #8c340c; }
+#stall > h2, #wardrobe > h2 { margin-top: 1.2rem; }
+.shops-brief { list-style: none; padding: 0; }
+.shops-brief li { padding: .55rem 0; }
+.shops-brief p { font-size: .95rem; }
+.shops-spare { padding: .9rem 0; border-bottom: 1px solid #1c214540; }
+.shops-more summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-size: .97rem; text-decoration: underline; text-underline-offset: 3px; }
+/* What they are saving for: under the purse, for a moment or until they have it */
+#shops-aim { position: absolute; top: calc(var(--t) + 134px); right: var(--r); text-align: right; font-size: .92rem; line-height: 1.25; max-width: min(17rem, 44vw); opacity: 0; transition: opacity .6s; }
+#shops-aim.on { opacity: 1; }
+#shops-aim b { display: block; font-weight: 600; }
+#shops-aim.ready b { color: #ffd27a; }
+#fps:not([hidden]) ~ #shops-aim { top: calc(var(--t) + 158px); }
+body:has(#shops-aim.on) #got { top: calc(var(--t) + 182px); }
 .shops-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; margin-top: .55rem; }
 .shops-foot small { font-size: .93rem; }
 .shops-foot .do:hover:not(:disabled) svg { fill: #ffd27a; }
@@ -34,7 +55,10 @@
 .shops-tint { display: inline-flex; width: 30px; height: 20px; border-radius: 3px; overflow: hidden; flex: none; box-shadow: 0 0 0 1px #1c214566; }
 .shops-tint i { flex: 1; }
 .shops-tint i:first-child { flex: 2; }
-#wardrobe h3 { margin-top: 1.1rem; }
+#wardrobe > h3 { margin-top: 1.1rem; }
+#wardrobe > h3 small { font-weight: 400; font-size: .92rem; font-variant-numeric: tabular-nums; }
+/* Only the figure is wanted beside these pages. */
+body:has(#sheet:not([hidden]):is([data-leaf="stall"], [data-leaf="wardrobe"])) #hud { opacity: 0; }
 #wardrobe .shops-row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .45rem; }
 #wardrobe .shops-row button { display: inline-flex; align-items: center; gap: .55rem; padding: .3rem .8rem .3rem .5rem; border: 1.5px solid #1c214566; border-radius: 4px; }
 #wardrobe .shops-row button:hover { background: var(--paper-2); }
