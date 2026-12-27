@@ -688,28 +688,42 @@ pub fn ray(m: &mut Mesh, from: V3, at: &[V3], t: f32) {
     // Threads of it, from its lamp down.
     for k in 0..4 {
         let to = at[(n * (k + 1)) / 4];
-        m.tube(from, up(to, 0.42), 0.05, 0.02, 4, scale(COLD, 0.30));
+        m.tube(from, up(to, 0.42), 0.016, 0.016, 3, scale(COLD, 0.12));
     }
     m.mat = MAT_MATT;
 }
 
 /// The dark closing in: `at` is the ground under each corner, the last the
-/// first again.
+/// first again. Tongues of it, to be seen between from outside.
 pub fn dusk(m: &mut Mesh, at: &[V3], t: f32) {
     let n = at.len() - 1;
-    let high = |k: usize| {
-        let a = (k % n) as f32 / n as f32 * TAU;
-        3.4 + 0.7 * (a * 7.0 + t * 2.0).sin() + 0.4 * (a * 13.0 - t * 3.1).sin()
-    };
+    let ink = [0.004, 0.006, 0.016];
     for k in 0..n {
         let (p, q) = (at[k], at[k + 1]);
-        let (pt, qt) = (up(p, high(k)), up(q, high(k + 1)));
         m.mat = MAT_LAMP;
-        // (Black by night too, with a cold edge to it.)
-        m.quad(p, q, qt, pt, [0.004, 0.012, 0.030]);
-        m.quad(q, p, pt, qt, [0.004, 0.012, 0.030]);
-        m.tube(pt, qt, 0.07, 0.07, 4, scale(COLD, 0.9));
-        m.tube(up(p, 0.15), up(q, 0.15), 0.05, 0.05, 4, scale(COLD, 0.6));
+        m.tube(up(p, 0.15), up(q, 0.15), 0.06, 0.06, 4, scale(COLD, 0.55));
+        m.mat = MAT_FABRIC;
+        let low = |k: usize| 0.75 + 0.2 * ((k % n) as f32 * 1.9 + t * 3.0).sin();
+        let (pt, qt) = (up(p, low(k)), up(q, low(k + 1)));
+        m.quad(p, q, qt, pt, ink);
+        m.quad(q, p, pt, qt, ink);
+        // Each leans in, and licks at what it is coming for.
+        let kf = k as f32;
+        let along = scale(sub(q, p), 1.0 / len(sub(q, p)).max(0.01));
+        let sway = 0.7 * (t * 2.3 + kf * 1.7).sin();
+        let high = 3.2 + 1.3 * (kf * 2.1).sin() + 0.5 * (t * 3.7 + kf).sin();
+        let mid = up(add(p, scale(along, 0.3 * sway)), high * 0.55);
+        let tip = up(add(p, scale(along, sway)), high);
+        m.tube(up(p, -0.2), mid, 0.62, 0.34, 7, ink);
+        m.tube(mid, tip, 0.34, 0.01, 7, ink);
+        m.mat = MAT_LAMP;
+        let u = (t * 0.7 + kf * 0.37).fract();
+        speck(
+            m,
+            up(lerp(p, q, 0.5), 0.3 + 3.0 * u),
+            0.07 * (1.0 - u),
+            COLD,
+        );
     }
     m.mat = MAT_MATT;
 }

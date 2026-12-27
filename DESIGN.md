@@ -186,8 +186,11 @@ on, with the figure as `Here::show` sets it.
   makes both stronger.
 - **The great ones**: once six beacons burn, one stands on its own ground
   (`Dares::arena`). It never puts the light out for good: near nothing, it lets
-  you be. The first three can be seen off with nothing bought; the later ones
-  want a better lantern.
+  you be. Each has one way of fighting that no other has (`Attack` in
+  `night.rs`): crows, a dive under the ground, a dark flock, a light swung
+  round low, a flight overhead, the dark closing in. Each is explained the
+  first time. With the lantern a player can afford by then each takes about a
+  minute; with nothing bought the last one wins.
 - `Here` has for this: `using`, `keep_dark`, `throw_light`, `benight`,
   `stand_back`, `press`, `set_off`, `havens`.
 - `node tools/play/dares.js 0 3` runs the trials, drives off shades and meets

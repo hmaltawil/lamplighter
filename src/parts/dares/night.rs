@@ -106,7 +106,7 @@ fn ways(land: usize) -> Ways {
     match land {
         0 => w(
             &[Toll, Crows, Grasp, Crows],
-            85.0,
+            110.0,
             3.6,
             1.5,
             1,
@@ -117,7 +117,7 @@ fn ways(land: usize) -> Ways {
         ),
         1 => w(
             &[Toll, Dive, Fan, Toll, Dive],
-            115.0,
+            165.0,
             3.2,
             1.4,
             3,
@@ -128,7 +128,7 @@ fn ways(land: usize) -> Ways {
         ),
         2 => w(
             &[Flock, Grasp, Fan, Flock, Toll],
-            150.0,
+            200.0,
             3.0,
             1.3,
             1,
@@ -139,7 +139,7 @@ fn ways(land: usize) -> Ways {
         ),
         3 => w(
             &[Ray, Fan, Snuff, Ray, Call, Toll],
-            185.0,
+            290.0,
             2.8,
             1.2,
             2,
@@ -150,7 +150,7 @@ fn ways(land: usize) -> Ways {
         ),
         4 => w(
             &[Flight, Fan, Call, Flight, Snuff, Grasp],
-            225.0,
+            330.0,
             2.6,
             1.15,
             2,
@@ -161,7 +161,7 @@ fn ways(land: usize) -> Ways {
         ),
         _ => w(
             &[Toll, Fan, Dusk, Snuff, Grasp, Dusk, Call],
-            270.0,
+            440.0,
             2.3,
             1.05,
             3,
@@ -853,10 +853,10 @@ mod tests {
             let plain = fought(land, Power::default());
             // What may have been made better by then.
             let better = match land {
-                0 | 1 => Power::of(100.0, 1.0),
-                2 => Power::of(130.0, 1.0),
-                3 | 4 => Power::of(170.0, 1.35),
-                _ => Power::of(230.0, 1.75),
+                0 => Power::default(),
+                1 | 2 => Power::of(130.0, 1.2),
+                3 | 4 => Power::of(170.0, 1.55),
+                _ => Power::of(230.0, 1.95),
             };
             let bought = fought(land, better);
             println!("land {land}: plain {plain:?}, bought {bought:?}");

@@ -853,7 +853,10 @@ impl Dares {
                         set.rel([x, here.ground(x, z).unwrap_or(at[1]).max(water), z])
                     };
                     let along: Vec<V3> = (0..=16).map(on).collect();
-                    let from = set.rel([at[0], at[1] + 6.4, at[2]]);
+                    // (From the lamp on its crook.)
+                    let (hs, hc) = self.fight.as_ref().map_or(0.0, |f| f.heading).sin_cos();
+                    let (x, z) = (2.85 * hc + 2.3 * hs, 2.3 * hc - 2.85 * hs);
+                    let from = set.rel([at[0] + x, at[1] + 6.7, at[2] + z]);
                     haunts::ray(&mut set.mesh, from, &along, t);
                 }
                 Hazard::Dusk { at, r, safe, .. } => {
