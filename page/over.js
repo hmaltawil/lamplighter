@@ -132,9 +132,11 @@ const makeOver = game => {
       tipNow.gone(); tipNow = null; quietUntil = played + 3; return;
     }
     if (played < quietUntil || bannerOn || body.classList.contains("quests-talking")) return;
-    const next = queue.find(q => danger() ? q.key.startsWith("dares") : true);
+    // (Nor over what somebody is saying, unless it is about what is after you.)
+    const spoken = $("says").querySelector("p:not(.tip):not(.go)");
+    const next = queue.find(q => q.key.startsWith("dares") || !danger() && !spoken);
     if (next) return begin(queue.splice(queue.indexOf(next), 1)[0]);
-    if (danger() || t.timer != null || played < quietUntil + 9 && played > 20) return;
+    if (spoken || danger() || t.timer != null || played < quietUntil + 9 && played > 20) return;
     // (Whoever has played before knows how to walk.)
     if (told_once.start) for (const k of ["walk", "marks", "run"]) told_once[k] = 1;
     const g = t.marks.find(m => m.goal);

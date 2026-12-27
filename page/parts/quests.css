@@ -4,7 +4,7 @@
 .quests-talk header b { font-weight: 600; font-size: 1.2rem; }
 .quests-talk header span { font-size: .95rem; font-style: italic; opacity: .85; }
 .quests-talk p { font-size: 1.16rem; line-height: 1.42; min-height: 3.3rem; text-wrap: pretty; animation: quests-say .4s ease-out; }
-.quests-talk > small { display: block; min-height: 1.4em; text-align: right; font-size: .92rem; opacity: .85; }
+.quests-talk > small { display: block; min-height: 1.4em; text-align: right; font-size: .92rem; position: sticky; bottom: -.95rem; margin-bottom: -.95rem; padding: .3rem 0 .95rem; background: inherit; }
 .quests-talk .answers { display: grid; margin-top: .4rem; }
 .quests-talk .answers:not(:empty) + small { display: none; }
 .quests-talk .answers button { text-align: left; padding: .45rem .8rem; border-top: 1px solid #1c214540; font-size: 1.05rem; line-height: 1.25; min-height: 46px; }
@@ -18,7 +18,12 @@
 .quests-talk.letter { bottom: auto; top: 50%; translate: -50% -50%; width: min(33rem, calc(100vw - 28px)); max-height: calc(100vh - 28px); max-height: calc(100dvh - 28px); padding: 1.7rem 2.1rem 1.1rem; }
 .quests-talk.letter p { white-space: pre-line; font-size: 1.2rem; line-height: 1.5; text-wrap: wrap; }
 .quests-talk.letter header { margin-bottom: 1rem; }
-.quests-talk.letter > small { margin-top: .9rem; }
+.quests-talk.letter > small { margin-top: .6rem; }
+@media (max-width: 760px) and (orientation: portrait) {
+  .quests-talk.letter { padding: 1.1rem 1.25rem .95rem; }
+  .quests-talk.letter p { font-size: 1.06rem; line-height: 1.42; }
+  .quests-talk.letter header { margin-bottom: .7rem; }
+}
 .quests-talk.chalk { background: #1b2130; color: #f1e8d3; }
 .quests-talk.chalk header { border-color: #f1e8d340; }
 .quests-talk.chalk header b { font-size: 1.05rem; }

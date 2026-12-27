@@ -6,7 +6,7 @@ exports.start=async(q,size=[960,540],opts={})=>{
   const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
   const page=await b.newPage({viewport:{width:size[0],height:size[1]},...(opts.page||{})});
   page.on('console',m=>{const t=m.text();if(!/GPU stall|swiftshader|GL Driver/i.test(t))console.log('['+m.type()+']',t.slice(0,600))});
-  page.on('pageerror',e=>console.log('PAGEERR',e.message.slice(0,600)));
+  page.on('pageerror',e=>console.log('PAGEERR',(e.stack||e.message).slice(0,600)));
   const t0=Date.now();
   await page.addInitScript(k=>{localStorage.setItem('lamplighter.1',JSON.stringify(k))},opts.kept||{});
   await page.goto(`http://localhost:${s.address().port}/?still&${q}`);
