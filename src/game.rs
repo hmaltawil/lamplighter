@@ -26,6 +26,7 @@ use std::rc::Rc;
 mod ground;
 mod here;
 mod ride;
+mod skies;
 mod ways;
 pub use here::{Here, Show};
 
@@ -266,6 +267,7 @@ pub struct Game {
     carrying: Option<f64>,
     hour: TimeOfDay,
     turned: f64,
+    pub skies: skies::Skies,
     freed: Option<f64>,
     others: Vec<ride::Traveller>,
     steed: Steed,
@@ -377,6 +379,7 @@ impl Game {
             carrying: None,
             hour,
             turned: 1.0,
+            skies: skies::Skies::default(),
             freed: None,
             others,
             steed: Steed::new(beside, p.heading - 0.6),
@@ -428,6 +431,7 @@ impl Game {
         *self = Game {
             solids,
             detail,
+            skies: self.skies.afresh(),
             pack: std::mem::take(&mut self.pack),
             stats: self.stats.clone(),
             parts: std::mem::take(&mut self.parts),
@@ -1295,6 +1299,15 @@ impl Game {
         horses.extend(others);
         self.pass_by(dt);
 
+        // The weather comes and goes; not in the middle of a trial, or while
+        // a flame is carried.
+        let hour = self.hour_now();
+        let fair = self.pressing.is_some() || self.carrying.is_some() || self.held;
+        let mut told = Vec::new();
+        self.skies
+            .step(self.land, hour, fair, dt, &mut |e| told.push(e));
+        self.events.extend(told);
+
         // The sky turns from one hour to the next.
         let now = self.hour_due();
         if self.turned < 1.0 {
@@ -1342,6 +1355,11 @@ impl Game {
             lantern: light,
             fire,
             sky_to: clear(now),
+            weather: (self.skies.weather, {
+                let k = self.skies.much as f32;
+                k * k * (3.0 - 2.0 * k)
+            }),
+            flash: self.skies.flash as f32,
             turned: (t * t * (3.0 - 2.0 * t)) as f32,
         };
         let scene = Scene {
@@ -1443,7 +1461,8 @@ impl Game {
             (y.at[1] - from[1]) as f32,
             -(y.at[2] - from[2]) as f32,
         ];
-        let wind = [0.7, 0.15, 0.4];
+        let blow = 1.0 + 0.3 * self.skies.blows() as f32;
+        let wind = [0.7 * blow, 0.15 * blow, 0.4 * blow];
         let mut m = Mesh {
             mat: MAT_MATT,
             ..Default::default()
@@ -1842,7 +1861,7 @@ impl Game {
 
     /// What there is to hear, as `sound::Ears::hear` has it, then how high
     /// and fast they fly and whether at a gallop, for the music.
-    pub fn heard(&self) -> [f32; 9] {
+    pub fn heard(&self) -> [f32; 11] {
         let y = &self.you;
         // To the right of the view (1) or the left (-1).
         let side = |a: f64| wrap(a - self.view[0]).sin();
@@ -1899,6 +1918,8 @@ impl Game {
             village as f32,
             near(d, 3.0, 42.0).powi(2) as f32,
             fire_side as f32,
+            self.skies.rain() as f32,
+            self.skies.blows() as f32,
             soar as f32,
             gallop as f32,
         ]

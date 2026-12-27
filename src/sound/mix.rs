@@ -45,7 +45,10 @@ pub struct Heard {
     pub sounds: &'static Sounds,
     /// Day, sunset or night: 0 to 2.
     pub hour: usize,
-    pub rain: bool,
+    /// How hard it rains, 0 to 1.
+    pub rain: f32,
+    /// How hard it blows, metres a second, whether or not you move.
+    pub blow: f32,
     /// The water beside the road, how near it is (0 to 1) and on which
     /// side (-1 left, 1 right).
     pub water: Option<(Shore, f32, f32)>,
@@ -239,6 +242,8 @@ pub struct Mixer {
     wind_loud: Ease,
     land: Ease,
     speed: Ease,
+    blow: Ease,
+    wet: Ease,
     water: Ease,
     water_side: Ease,
     gust: Drift,
@@ -274,6 +279,8 @@ impl Mixer {
             wind_loud: Ease(0.0),
             land: Ease(0.0),
             speed: Ease(0.0),
+            blow: Ease(0.0),
+            wet: Ease(0.0),
             water: Ease(0.0),
             water_side: Ease(0.0),
             gust: Drift::new(1.7),
@@ -349,7 +356,8 @@ impl Mixer {
         let speed = self.speed.to(h.speed * on, 0.25);
         // Louder and brighter the faster it comes.
         let gust = self.gust.step(&mut self.r);
-        let air = speed * (0.88 + 0.24 * gust);
+        let blow = self.blow.to(h.blow, 1.5);
+        let air = (speed * (0.88 + 0.24 * gust)).max(blow * (0.35 + gust));
         let push = (air / 11.0).powf(1.35).min(2.4);
         let hollow = 260.0 + 34.0 * air;
         let pan = 0.25 * (gust - 0.5);
@@ -381,7 +389,7 @@ impl Mixer {
             2600.0,
             0.45,
             6500.0,
-            land * 0.045 * s.leaves * sway,
+            land * 0.045 * s.leaves * sway * (1.0 + 0.16 * h.blow),
             0.5 * breeze - 0.25,
         );
 
@@ -424,8 +432,10 @@ impl Mixer {
         self.lap
             .add(out, 420.0 + 520.0 * v, 1.6, 2600.0, lake, side);
 
-        let wet = land * f32::from(u8::from(h.rain));
-        self.rain.add(out, 5200.0, 0.4, 9000.0, wet * 0.08, 0.0);
+        // Rain: a hiss that thickens as it sets in.
+        let wet = land * self.wet.to(h.rain, 1.0);
+        self.rain
+            .add(out, 5200.0 - 1400.0 * wet, 0.4, 9000.0, wet * 0.09, 0.0);
         self.drops.add(out, wet, &mut self.r);
 
         self.fire.add(out, land * h.fire.0, h.fire.1, &mut self.r);
@@ -449,7 +459,7 @@ impl Mixer {
             let (who, every, left) = &mut self.waiting[i];
             let who = *who;
             // Rain sends most of them under cover.
-            *left -= if h.rain && who != Caller::Frogs {
+            *left -= if h.rain > 0.3 && who != Caller::Frogs {
                 BLOCK_SECS * 0.2
             } else {
                 BLOCK_SECS
@@ -525,7 +535,8 @@ impl Mixer {
             speed: 0.0,
             sounds: self.place.map_or(&NOWHERE, |p| p.0),
             hour: self.place.map_or(0, |p| p.1),
-            rain: false,
+            rain: 0.0,
+            blow: 0.0,
             water: None,
             village: 0.0,
             land_no: 0,
@@ -569,8 +580,8 @@ impl Drops {
         if self.level.silent() {
             return;
         }
-        // Forty or so a second.
-        if r.within(0.0, 1.0) < 40.0 * BLOCK_SECS {
+        // Forty or so a second when it pours.
+        if r.within(0.0, 1.0) < 40.0 * loud.min(1.0) * BLOCK_SECS {
             self.falling.push((
                 r.within(1500.0, 4200.0),
                 -r.within(0.0, BLOCK_SECS),

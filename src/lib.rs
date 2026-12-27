@@ -282,7 +282,24 @@ impl Play {
         self.game.error()
     }
 
-    /// For looking at the game while building it: be at (x, z).
+    /// No flashes of lightning, for whoever asks for less motion.
+    pub fn gentle(&mut self, on: bool) {
+        self.game.skies.gentle = on;
+    }
+
+    /// For looking at the game while building it: this weather, and no
+    /// other, until told again ("" lets it come and go).
+    pub fn weather(&mut self, name: &str) {
+        use world::Weather::*;
+        let all = [
+            Clear, Cloudy, Fog, Rain, Mist, Shower, Storm, Gale, Blossom, Snow, Glitter,
+        ];
+        self.game.skies.held = all
+            .into_iter()
+            .find(|w| format!("{w:?}").eq_ignore_ascii_case(name));
+    }
+
+    /// The same: be at (x, z).
     pub fn put(&mut self, x: f64, z: f64) {
         self.game.put(x, z);
     }

@@ -173,6 +173,7 @@ const Sound = (() => {
     great: t => { tone(deep(5), t, 4.5, 0.3, { type: "sawtooth", rise: 1.4 }); tone(deep(6.1), t + 0.4, 4, 0.14, { type: "sawtooth", rise: 1.6 }); hush(t, 3.6, 0.4, 120, 420, 0.7, 1.6); [0, 0.9, 1.8, 2.4, 2.8].forEach((d, i) => drum(t + d, 0.4 + 0.1 * i, 0.85)); },
     torn: t => { hush(t, 1.1, 0.45, 3600, 500, 0.7, 0.02); run(harp, [3, 5, 7, 9], t + 0.1, 0.08, 0.15); sing(hz(note(5)), t + 0.1, 1.6, 0.09); },
     ended: t => { busy = t + 3; hush(t, 3.5, 0.3, 240, 2600, 0.6, 1.2); drum(t + 0.4, 0.5); run(harp, [0, 2, 4, 5, 7, 9, 10, 12], t + 0.6, 0.24, 0.15); [0, 2, 4, 5, 7].forEach((k, i) => sing(hz(note(k)), t + 0.8, 5.4, 0.1, { pan: i / 4 - 0.5 })); run(glass, [14, 15, 17, 19], t + 2.6, 0.2, 0.08); bowl(hz(note(0)), t + 2.5, 0.2); },
+    thunder: t => { const v = r(0.55, 1); for (let i = 0; i < 6; i++) hush(t + i * r(0.16, 0.42), r(1, 2.2), 0.5 * v / (1 + i * 0.4), r(130, 260), 60, 0.6, r(0.03, 0.25)); tone(46, t, 2.4, 0.3 * v, { rise: 0.12, slide: 30 }); },
     page: t => paper(t, 0.09),
     quest: t => { paper(t, 0.09); run(harp, [5, 7, 9, 12], t + 0.12, 0.14, 0.14); sing(hz(note(5)), t + 0.3, 2, 0.07); bell(hz(note(14)), t + 0.7, 0.06); },
     sheep: t => { const f = r(300, 380); for (let i = 0; i < 5; i++) tone(f * (i % 2 ? 1.05 : 1), t + i * 0.085, 0.13, 0.085, { type: "triangle", slide: f * 0.93 }); },
@@ -281,7 +282,7 @@ const Sound = (() => {
     hour = now[1];
     if (page) now[0] = 0;
     if (wants) { p.due = true; worker.postMessage({ job: "hear", now, blocks: 20, visit }); }
-    if (sings) { m.due = true; worker.postMessage({ job: "tune", mood: [lit, hour, now[4], page ? 0 : dread, +hurry, now[7], now[8]], blocks: 25, land }); }
+    if (sings) { m.due = true; worker.postMessage({ job: "tune", mood: [lit, hour, now[4], page ? 0 : dread, +hurry, now[9], now[10]], blocks: 25, land }); }
   }
   function join(data, k) {
     const line = streams[k], n = data.length / 2, b = ctx.createBuffer(2, n, 48000), [l, rt] = [b.getChannelData(0), b.getChannelData(1)];
