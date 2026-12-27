@@ -197,6 +197,18 @@ work. What is always counted goes in `game.side`, under the purse, one below the
 other. `.tabs` is the row for pages within a leaf. `node tools/play/hands.js`
 plays with keys, touch and gamepad and finds what lies over what.
 
+## Finds
+
+- What is found is **set out on a shelf** (`finds/shelf.rs`) by the street of
+  each land's first village, `stands[2]`: leave that place clear. The village
+  gives something for two and for four, and the land's keepsake for all six.
+- One treasure in each land **does something** (`TOOLS` in `making.rs`, what it
+  does in `finds/tools.rs`) and is used from what is at hand, with a rest
+  between. Nothing in the game may need one of them.
+- Chests 4, 5, 6 and 8 of a land have a lock to work out (`finds/keepers.rs`):
+  a script that opens every chest must do so too.
+- Every treasure has a sound, `touch-<id>` (`TOUCH` in `sound.js`).
+
 ## Dares and the dark
 
 - **Trials** (`courses.rs` lays them out, `trials.rs` times them): in each

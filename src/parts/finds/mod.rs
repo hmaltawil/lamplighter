@@ -11,17 +11,21 @@ use crate::gfx::roam::survey::{Place, Plan};
 use crate::gfx::roam::terrain::TerrainData;
 use crate::gfx::roam::{props, Mesh, MAT_LAMP, MAT_MATT};
 use crate::rules::goods::item;
-use crate::rules::making::{self, CAKE, GUST, KEEPSAKES, MATERIAL, NEEDLE, TREASURE};
+use crate::rules::making::{self, CAKE, GUST, MATERIAL, NEEDLE, TOOLS, TREASURE};
 use crate::rules::{Reward, Stat};
 use keepers::{keeper, Keeper, Lock, Ran, Spark};
 use lying::{chance, lay_out, Lying};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use shelf::Shelf;
 use std::sync::Arc;
+use tools::Glass;
 use wasm_bindgen::prelude::wasm_bindgen;
 
 mod keepers;
 mod lying;
+mod shelf;
+mod tools;
 
 /// What is kept of one land.
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -32,6 +36,8 @@ struct Found {
     /// The scraps of map held, and those followed to their end.
     scraps: [bool; BURIED],
     dug: [bool; BURIED],
+    /// The treasures set out on the village's shelf.
+    out: [bool; TREASURES],
     /// Chests, then treasures, come close enough to that the map has them.
     seen: Vec<usize>,
     /// The lights gathered of each chest's trail, a bit each.
@@ -55,6 +61,8 @@ struct Kept {
     cake: f64,
     /// Stray sparks caught.
     sparks: u32,
+    /// Seconds until each of `TOOLS` can be used again.
+    rest: [f64; TOOLS.len()],
 }
 
 /// Seconds until a material is there again.
@@ -70,7 +78,15 @@ const WANTED: f64 = 165.0;
 const RUN: u32 = 6;
 const RUN_GAP: f64 = 12.0;
 /// What may be kept at hand.
-const HANDY: [&str; 3] = [NEEDLE, GUST, CAKE];
+const HANDY: [&str; 3 + TOOLS.len()] = {
+    let mut all = [NEEDLE, GUST, CAKE, "", "", "", "", "", ""];
+    let mut k = 0;
+    while k < TOOLS.len() {
+        all[3 + k] = TOOLS[k].0;
+        k += 1;
+    }
+    all
+};
 /// From how far off a chest or a treasure is put on the map.
 const NOTED: f64 = 32.0;
 const NEEDLE_LASTS: f64 = 150.0;
@@ -114,7 +130,6 @@ const CHEST: [Reward; CHESTS] = {
 const STRAY: Reward = glims(6, 0);
 const BURIAL: Reward = glims(10, 3);
 const FOUND: Reward = glims(0, 3);
-const WHOLE: Reward = glims(38, 16);
 
 /// Something on its way to whoever took it.
 struct Flying {
@@ -154,6 +169,13 @@ pub struct Finds {
     spark: Option<Spark>,
     /// Seconds until another stray comes by.
     stray: f64,
+    shelf: Option<Shelf>,
+    /// What the spyglass is on.
+    glass: Option<Glass>,
+    /// Seconds that everything answers the bell for.
+    ringing: f64,
+    /// And that the horse runs on for, once it has heard the other one.
+    running: f64,
 }
 
 fn far(a: Place, b: Place) -> f64 {
@@ -206,6 +228,8 @@ impl Part for Finds {
         self.flying.clear();
         self.locks.clear();
         (self.freed, self.spark, self.stray) = ([false; CHESTS], None, 75.0);
+        (self.glass, self.ringing, self.running) = (None, 0.0, 0.0);
+        self.put_up_shelf(here);
         let f = &self.kept.lands[self.land];
         for (l, on) in self.lids.iter_mut().zip(f.chests.iter().chain(&f.dug)) {
             *l = if *on { 1.0 } else { 0.0 };
@@ -266,6 +290,8 @@ impl Part for Finds {
             self.open(here, &plan);
             self.dig(here, &plan);
         }
+        self.set_out(here);
+        self.look_through(here);
         self.sparks(here);
         self.pick_treasures(here, &plan);
         self.sense(here, &plan);
@@ -311,15 +337,20 @@ impl Part for Finds {
         }
         if what["book"].as_bool() == Some(true) {
             let lands: Vec<_> = self.kept.lands.iter().map(told).collect();
-            return Ok(
-                json!({ "lands": lands, "hand": self.kept.hand, "aim": self.kept.aim, "sparks": self.kept.sparks }),
-            );
+            return Ok(json!({
+                "lands": lands, "hand": self.kept.hand, "aim": self.kept.aim,
+                "sparks": self.kept.sparks, "village": self.shelf.as_ref().map(|s| &s.village),
+            }));
         }
         Err("Nothing to do".into())
     }
 
-    /// What is being gathered for, and how much of it there is.
+    /// What is being gathered for, and how much of it there is; and whether
+    /// the spyglass is up.
     fn tell(&mut self, here: &mut Here) -> Value {
+        if self.glass.is_some() {
+            return json!({ "glass": true });
+        }
         let Some((name, needs)) = making::takes(here.pack(), &self.kept.aim) else {
             return Value::Null;
         };
@@ -342,6 +373,7 @@ impl Part for Finds {
         let v = View {
             you,
             eye: [you[0] - 5.0 * s, you[1], you[2] - 5.0 * c],
+            glass: self.glass.as_ref().map(|g| g.on),
             lit: here.lit().iter().filter(|l| **l).count(),
             t: set.t,
             rel: &rel,
@@ -353,6 +385,7 @@ impl Part for Finds {
         self.draw_buried(m, &v, &plan.hoard);
         self.draw_treasures(m, &v, &plan.hoard);
         self.draw_flying(m, &v);
+        self.draw_shelf(m, &v);
         for l in &self.locks {
             let c = plan.hoard.chests[l.chest].at;
             if far(v.you, c) < 120.0 {
@@ -379,6 +412,12 @@ impl Part for Finds {
             at: s.at,
             name: None,
         });
+        let shelf = self.shelf.as_ref().filter(|_| f.to_set_out() > 0);
+        let shelf = shelf.map(|s| Sign {
+            kind: "shelf",
+            at: s.at,
+            name: Some("The shelf for what you find".into()),
+        });
         hidden(f, &plan.hoard)
             .filter_map(|(what, at)| {
                 let (kind, name) = match what {
@@ -398,6 +437,7 @@ impl Part for Finds {
             })
             .chain(wanted)
             .chain(spark)
+            .chain(shelf)
             .collect()
     }
 
@@ -427,6 +467,7 @@ fn told(f: &Found) -> Value {
         "treasures": f.treasures,
         "scraps": f.scraps,
         "dug": f.dug,
+        "out": f.out,
         "been": f.time > 0.0,
     })
 }
@@ -450,7 +491,7 @@ impl Finds {
     }
 
     fn glimpsed(&self, which: usize) -> f64 {
-        if self.want[which] {
+        if self.want[which] || self.ringing > 0.0 {
             WANTED
         } else {
             GLIMPSED[which]
@@ -469,8 +510,13 @@ impl Finds {
         };
         self.want = MATERIAL[self.land].map(|id| short(id) || self.also.contains(&id));
         let any = needs.iter().any(|n| short(n.0));
+        // (The bell is answered by what is seldom found, first of all.)
+        let rare = self.ringing > 0.0 && !self.want.contains(&true);
         self.nearest = (0..self.lying.len())
-            .filter(|&k| self.want[self.lying[k].which] && self.lying[k].back <= now)
+            .filter(|&k| {
+                let l = &self.lying[k];
+                (self.want[l.which] || rare && l.which == 2) && l.back <= now
+            })
             .min_by(|&a, &b| {
                 let away = |k: usize| here.away(self.lying[k].at);
                 away(a).total_cmp(&away(b))
@@ -734,10 +780,9 @@ impl Finds {
         let n = self.found().treasures.iter().filter(|t| **t).count();
         here.sound("treasure");
         here.event(format!("finds:treasure:{id}:{n}"));
-        let key = self.key("set", 0);
-        if n == TREASURES && here.give_once(&key, &WHOLE, "A shelf filled") {
-            here.pack_mut().put(KEEPSAKES[self.land], 1);
-            here.event(format!("finds:set:{}", KEEPSAKES[self.land]));
+        if let Some(k) = TOOLS.iter().position(|t| t.0 == id) {
+            self.kept.hand = id.into();
+            here.event(format!("finds:tool:{}", TOOLS[k].0));
         }
         here.save();
     }
@@ -777,58 +822,6 @@ impl Finds {
             }
         }
     }
-
-    /// What is kept at hand, on [Q].
-    fn use_hand(&mut self, here: &mut Here) {
-        self.kept.needle = (self.kept.needle - here.dt).max(0.0);
-        if here.pack().has(&self.kept.hand) == 0 {
-            self.next_hand(here);
-        }
-        let id = self.kept.hand.clone();
-        let n = here.pack().has(&id);
-        if n == 0 {
-            return;
-        }
-        let more = HANDY.iter().filter(|h| here.pack().has(h) > 0).count() > 1;
-        let of = |name: &str| format!("{name} ({n}){}", if more { "  [R] next" } else { "" });
-        #[allow(clippy::collapsible_match)]
-        match id.as_str() {
-            GUST if here.way() != Way::Boat => {
-                if here.tool(of("Bottled gust")) && here.take(GUST, 1) {
-                    here.lift(30.0);
-                    here.gust(1.0);
-                    here.sound("gust");
-                    here.save();
-                }
-            }
-            NEEDLE if self.kept.needle <= 0.0 => {
-                if here.tool(of("Straw needle")) {
-                    if self.nearest(here).is_none() {
-                        here.say(
-                            None,
-                            "The needle lies still. This land has no more to show it.",
-                        );
-                    } else if here.take(NEEDLE, 1) {
-                        self.kept.needle = NEEDLE_LASTS;
-                        here.sound("note");
-                        here.save();
-                    }
-                }
-            }
-            CAKE if self.kept.cake <= 0.0 => {
-                if here.tool(of("Linden cake")) && here.take(CAKE, 1) {
-                    self.kept.cake = CAKE_LASTS;
-                    here.say(
-                        None,
-                        "Honey, and something of the tree. For a while, two of all you gather.",
-                    );
-                    here.sound("note");
-                    here.save();
-                }
-            }
-            _ => {}
-        }
-    }
 }
 
 /// Where everything is drawn from.
@@ -836,11 +829,22 @@ struct View<'a> {
     you: Place,
     /// About where it is looked at from, behind them.
     eye: Place,
+    /// What the spyglass is on, if it is.
+    glass: Option<Place>,
     lit: usize,
     t: f32,
     /// A place in the mesh's own terms, as it is and brought to the ground.
     rel: &'a dyn Fn(Place) -> V3,
     stand: &'a dyn Fn(Place) -> V3,
+}
+
+impl View<'_> {
+    /// How far off a place is from where they stand, or are looking.
+    fn away(&self, p: Place) -> f64 {
+        self.glass
+            .map_or(f64::MAX, |g| far(g, p))
+            .min(far(self.you, p))
+    }
 }
 
 impl Finds {
@@ -888,7 +892,7 @@ impl Finds {
                 let size = ((far(v.eye, *q) - 1.0) / 4.0).clamp(0.0, 1.0) as f32;
                 props::speck(m, p, size * (0.1 + 0.02 * (v.t * 3.0 + s).sin()), c);
             }
-            if far(v.you, c.at) > 170.0 {
+            if v.away(c.at) > 170.0 {
                 continue;
             }
             let yaw = yaw_of(c.at);

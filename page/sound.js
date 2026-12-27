@@ -235,6 +235,39 @@ const Sound = (() => {
     wood: (t, v, p) => { const f = r(165, 205); tone(f, t, 0.09, 0.17 * v, { slide: f * 0.72, rise: 0.003 }); hush(t, 0.03, 0.1 * v, 1300, 700, 1, 0.002, p); hush(t + 0.06, 0.04, 0.04 * v, 900, 600, 1, 0.005, p); },
     water: (t, v, p) => { hush(t, 0.28, 0.16 * v, r(1300, 1700), 500, 0.7, 0.015, p); for (let i = 0; i < 3; i++) { const f = r(420, 900); tone(f, t + 0.04 + i * r(0.03, 0.06), 0.06, 0.03 * v, { slide: f * 1.5 }); } },
   };
+  // What each treasure says when it is touched: how it is struck, how high
+  // (in half notes from the A below the middle C), and how loud.
+  const TOUCH = {
+    spoon: ["knock", 14], weathercock: ["squeak", 12], handbell: ["rung", 19, 3], owljug: ["blown", 2], millstone: ["grind", -20], goldear: ["rustle", 5200],
+    goblet: ["glass", 22], oldkey: ["clink", 26, 3], swan: ["glass", 27], signet: ["clink", 31, 1], mirror: ["glass", 24, 2], lakecrown: ["chord", 14],
+    cowbell: ["cow", 5], marmot: ["knock", 9, 2], alphorn: ["horn", -5], frostflask: ["glass", 33, 3], cuckoo: ["cuckoo", 15], summitstar: ["chord", 19],
+    bottleship: ["pour", 420], spyglass: ["click", 1500], spiral: ["sea", 500], compass: ["click", 2600], anchor: ["toll", -17], firstlens: ["glass", 17, 2],
+    teabowl: ["clink", 21, 1], fan: ["flap", 2100], papercrane: ["rustle", 3600], spintop: ["spin", 7], foxmask: ["knock", 5, 3], goldkoi: ["chord", 12],
+    horncup: ["blown", -3], boneskate: ["scrape", 2600], runestick: ["knock", 0, 4], brooch: ["clink", 29, 2], sledgebell: ["jingle", 31], northjar: ["sky", 7],
+  };
+  const struck = {
+    knock: (t, n, k = 1) => { for (let i = 0; i < k; i++) { tone(hz(n), t + i * 0.13, 0.09, 0.2, { type: "triangle", slide: hz(n - 5), rise: 0.002 }); hush(t + i * 0.13, 0.03, 0.12, 1800, 900, 1, 0.002); } },
+    clink: (t, n, k = 1) => { for (let i = 0; i < k; i++) { bell(hz(n + (i % 2) * 3), t + i * 0.11, 0.13); tone(hz(n + 19), t + i * 0.11, 0.12, 0.03); } },
+    glass: (t, n, k = 1) => { for (let i = 0; i < k; i++) tone(hz(n + i * 5), t + i * 0.16, 1.9, 0.09, { rise: 0.012 }); tone(hz(n + 12.1), t, 1.1, 0.03); },
+    rung: (t, n, k) => { for (let i = 0; i < k * 2; i++) bell(hz(n + (i % 2 ? 0 : 0.3)), t + i * 0.19, 0.17 - i * 0.015); },
+    cow: (t, n) => [0, 0.34, 0.58].forEach(d => { tone(hz(n), t + d, 0.5, 0.13, { type: "triangle", rise: 0.003 }); tone(hz(n + 7.6), t + d, 0.3, 0.08, { type: "square", rise: 0.002 }); }),
+    jingle: (t, n) => { for (let i = 0; i < 11; i++) bell(hz(n + r(-0.4, 0.4) + (i % 3) * 2), t + i * 0.105 + (i % 2) * 0.03, 0.1); },
+    blown: (t, n) => { tone(hz(n), t, 1.1, 0.16, { rise: 0.16, slide: hz(n - 0.6) }); hush(t, 1, 0.06, 700, 600, 1.4, 0.15); },
+    horn: (t, n) => [[0, 0, 0.75], [0.7, 7, 0.6], [1.25, 12, 0.5], [1.7, 7, 1.7]].forEach(([d, up, len]) => { tone(hz(n + up), t + d, len, 0.13, { type: "triangle", rise: 0.09 }); tone(hz(n + up + 12), t + d, len * 0.8, 0.045, { rise: 0.12 }); tone(hz(n + up + 19), t + d, len * 0.6, 0.02, { rise: 0.12 }); }),
+    cuckoo: (t, n) => [0, 0.9].forEach(d => { hush(t + d, 0.04, 0.1, 1700, 900); tone(hz(n), t + d + 0.05, 0.26, 0.13, { rise: 0.03 }); tone(hz(n - 4), t + d + 0.38, 0.4, 0.13, { rise: 0.03 }); }),
+    chord: (t, n) => [0, 4, 7, 12].forEach((k, i) => bell(hz(n + k), t + i * 0.07, 0.1)),
+    toll: (t, n) => { tone(hz(n), t, 2.4, 0.18, { rise: 0.004 }); tone(hz(n + 17.6), t, 1.2, 0.08); hush(t, 0.08, 0.2, 700, 300); },
+    grind: (t, n) => { for (let i = 0; i < 7; i++) hush(t + i * 0.11, 0.13, 0.14, r(240, 380), 190, 1.6, 0.04); tone(hz(n), t, 0.9, 0.16, { rise: 0.2 }); },
+    squeak: (t, n) => { tone(hz(n), t, 0.3, 0.1, { type: "sawtooth", slide: hz(n + 7), rise: 0.06 }); tone(hz(n + 6), t + 0.36, 0.42, 0.09, { type: "sawtooth", slide: hz(n - 2), rise: 0.06 }); },
+    rustle: (t, f) => { for (let i = 0; i < 6; i++) hush(t + i * r(0.05, 0.08), 0.07, r(0.2, 0.4), f * r(0.8, 1.2), f * 0.7, 1, 0.012); },
+    flap: (t, f) => { for (let i = 0; i < 8; i++) hush(t + i * 0.022, 0.025, 0.3, f + i * 160, f, 3, 0.002); hush(t + 0.2, 0.4, 0.4, 500, 1300, 0.7, 0.08); },
+    pour: (t, f) => { for (let i = 0; i < 6; i++) tone(f * r(0.8, 1.3), t + i * 0.09, 0.08, 0.12, { slide: f * r(1.5, 2), rise: 0.01 }); hush(t, 0.6, 0.12, 900, 700, 0.8, 0.1); },
+    sea: (t, f) => { hush(t, 2.2, 0.36, f, f * 2, 0.7, 0.9); hush(t + 1.7, 2.2, 0.3, f * 1.8, f * 0.8, 0.7, 0.7); },
+    click: (t, f) => [0, 0.09, 0.2].forEach((d, i) => { hush(t + d, 0.02, 0.6, f * (1 + i * 0.2), f, 3, 0.002); tone(f * 0.7, t + d, 0.04, 0.14, { type: "triangle", rise: 0.002 }); }),
+    spin: (t, n) => { tone(hz(n), t, 1.7, 0.09, { type: "triangle", slide: hz(n - 9), rise: 0.1 }); for (let i = 0; i < 5; i++) hush(t + 1.4 + i * 0.07, 0.03, 0.12, 1500, 900, 2, 0.002); },
+    scrape: (t, f) => { hush(t, 0.45, 0.32, f, f * 1.7, 2, 0.12); hush(t + 0.5, 0.55, 0.28, f * 0.9, f * 1.6, 2, 0.14); },
+    sky: (t, n) => [0, 7, 14, 16].forEach((k, i) => { tone(hz(n + k), t + i * 0.25, 2.6, 0.055, { rise: 0.8 }); tone(hz(n + k) * 1.004, t + i * 0.25, 2.6, 0.045, { rise: 0.9 }); }),
+  };
   let trod = 0;
   function play(name, much) {
     if (!ctx || ctx.state !== "running") return;
@@ -247,6 +280,7 @@ const Sound = (() => {
       const k = n + (m[1] === "ring" ? 4 : 2);
       harp(hz(note(k)), t, 0.16); glass(hz(note(k + 5)), t + 0.05, 0.07); hush(t, 0.35, 0.1, 900, 2600, 0.8, 0.05);
     } else if (/^pick\d-\d$/.test(name)) gathered(t, +name[4], +name[6]);
+    else if (name.startsWith("touch-")) { const [how, ...more] = TOUCH[name.slice(6)] || ["knock", 5]; struck[how](t, ...more); }
     else if (name.startsWith("hoof-")) {
       const [, on, v] = name.split("-");
       // (Those of one frame are spread over it.)

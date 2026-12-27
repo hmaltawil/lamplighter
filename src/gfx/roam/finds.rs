@@ -45,6 +45,8 @@ pub enum Find {
     Mound,
     /// One of those that keep a chest shut.
     Candle,
+    /// The village's shelf, and whether its lantern burns.
+    Shelf(bool),
 }
 
 /// What is made or given rather than found, by its id in the pack: only
@@ -2177,6 +2179,11 @@ pub fn model(what: Find) -> Rc<Mesh> {
                     candle(&mut m);
                     m
                 }
+                Find::Shelf(lit) => {
+                    let mut m = Mesh::default();
+                    shelf(&mut m, lit);
+                    m
+                }
                 Find::Mound => {
                     let mut m = Mesh::default();
                     mound(&mut m);
@@ -2186,6 +2193,134 @@ pub fn model(what: Find) -> Rc<Mesh> {
         });
         made.clone()
     })
+}
+
+/// Where each treasure stands on the shelf, from its foot, the front to +z.
+pub const SHELF: [V3; TREASURES] = [
+    [-0.58, 1.31, 0.02],
+    [0.0, 1.31, 0.02],
+    [0.58, 1.31, 0.02],
+    [-0.58, 0.72, 0.04],
+    [0.0, 0.72, 0.04],
+    [0.58, 0.72, 0.04],
+];
+
+/// How large `what` is made to be `tall` high and `wide` round at most, and
+/// where its foot is.
+pub fn fits(what: Find, tall: f32, wide: f32) -> (f32, f32) {
+    let m = model(what);
+    let (mut lo, mut hi, mut r) = (f32::MAX, f32::MIN, 0.0f32);
+    for v in m.v.chunks_exact(VERTEX_STRIDE) {
+        (lo, hi) = (lo.min(v[1]), hi.max(v[1]));
+        r = r.max(v[0].hypot(v[2]));
+    }
+    ((tall / (hi - lo)).min(0.5 * wide / r), lo)
+}
+
+/// An open cupboard under a little roof, two boards of three places.
+fn shelf(m: &mut Mesh, lit: bool) {
+    let oak = [0.27, 0.165, 0.085];
+    let shade = |k: usize| scale(oak, 0.84 + 0.3 * ((k * 37 + 11) % 17) as f32 / 16.0);
+    m.mat = MAT_MATT;
+    for x in [-0.96f32, 0.96] {
+        for z in [-0.24f32, 0.24] {
+            m.cuboid(
+                [x - 0.05, -0.4, z - 0.05],
+                [x + 0.05, 1.98, z + 0.05],
+                shade(4),
+            );
+        }
+        m.cuboid([x - 0.025, 0.3, -0.19], [x + 0.025, 1.98, 0.19], shade(9));
+    }
+    // Boards behind, a little lighter within so that what stands there shows.
+    for k in 0..7 {
+        let x = -0.91 + 0.26 * k as f32;
+        let c = scale(shade(k * 5 + 2), 1.35);
+        m.cuboid([x, 0.3, -0.25], [x + 0.25, 1.98, -0.21], c);
+    }
+    for (k, y) in [0.3f32, 0.68, 1.27].into_iter().enumerate() {
+        m.cuboid(
+            [-0.93, y, -0.21],
+            [0.93, y + 0.04, 0.27],
+            scale(shade(k * 3), 1.2),
+        );
+        m.cuboid(
+            [-0.93, y - 0.05, 0.27],
+            [0.93, y + 0.05, 0.295],
+            shade(k * 7 + 1),
+        );
+    }
+    // Two doors to the cupboard under it.
+    for (k, x) in [-0.9f32, 0.02].into_iter().enumerate() {
+        m.cuboid([x, 0.34, 0.2], [x + 0.88, 0.63, 0.235], shade(k * 9 + 3));
+        m.ball(
+            [if k == 0 { -0.08 } else { 0.08 }, 0.49, 0.25],
+            0.022,
+            [0.46, 0.27, 0.07],
+        );
+    }
+    // The roof, in three courses of shingles to a side.
+    for side in [-1.0f32, 1.0] {
+        for row in 0..3 {
+            let (a, b) = (row as f32 / 3.0, (row + 1) as f32 / 3.0 + 0.05);
+            let at = |t: f32, up: f32| [2.36 - 0.36 * t + up, side * 0.5 * t];
+            for k in 0..10 {
+                let x = -1.2 + 0.24 * k as f32;
+                let c = scale(
+                    [0.17, 0.125, 0.09],
+                    0.75 + 0.5 * ((k * 7 + row * 5) % 9) as f32 / 9.0,
+                );
+                let ([y0, z0], [y1, z1]) = (at(a, 0.0), at(b, 0.03));
+                m.sheet(
+                    &[
+                        [x, y0, z0],
+                        [x + 0.23, y0, z0],
+                        [x + 0.23, y1, z1],
+                        [x, y1, z1],
+                    ],
+                    c,
+                );
+            }
+        }
+    }
+    for x in [-0.98f32, 0.98] {
+        m.sheet(
+            &[[x, 1.96, -0.46], [x, 1.96, 0.46], [x, 2.33, 0.0]],
+            shade(6),
+        );
+    }
+    m.tube(
+        [-1.22, 2.37, 0.0],
+        [1.22, 2.37, 0.0],
+        0.035,
+        0.035,
+        5,
+        shade(1),
+    );
+    // A lantern under the eaves, lit from the first thing set out.
+    m.mat = MAT_GLOSS;
+    let brass = [0.46, 0.27, 0.07];
+    m.tube([0.0, 2.12, 0.42], [0.0, 2.02, 0.42], 0.006, 0.006, 4, brass);
+    m.lathe(
+        [0.0, 1.8, 0.42],
+        &[(0.0, 0.24), (0.075, 0.19), (0.08, 0.17)],
+        6,
+        brass,
+    );
+    m.lathe(
+        [0.0, 1.8, 0.42],
+        &[(0.07, 0.02), (0.07, 0.0), (0.0, 0.0)],
+        6,
+        brass,
+    );
+    let glass = if lit {
+        [1.0, 0.56, 0.19]
+    } else {
+        [0.05, 0.06, 0.08]
+    };
+    m.mat = if lit { MAT_LAMP } else { MAT_GLOSS };
+    m.lathe([0.0, 1.8, 0.42], &[(0.05, 0.02), (0.06, 0.17)], 6, glass);
+    m.mat = MAT_MATT;
 }
 
 /// A candle on a worn stone, a metre high in all.
