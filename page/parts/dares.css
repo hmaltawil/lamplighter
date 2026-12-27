@@ -13,6 +13,7 @@
 #dares-run { position: absolute; top: var(--mid); left: 50%; translate: -50% 0; text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #dares-run b { display: block; font-weight: 500; font-size: 2rem; line-height: 1.05; }
 #dares-run span { font-size: 1rem; margin: 0 .45em; }
+#dares-run .dares-flame { color: #ff9a62; }
 #dares-run .dares-gold { color: #ffc65c; }
 #dares-run .dares-silver { color: #d5e0ea; }
 #dares-run .dares-bronze { color: #eba274; }
@@ -33,6 +34,8 @@
 #dares .dares-medal { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 2px dashed #1c214580; }
 #dares .dares-medal.dares-bronze { background: #a5592c; border: 4px double var(--paper); }
 #dares .dares-medal.dares-silver { background: #8b96a3; border: 4px double var(--paper); }
+#dares .dares-medal.dares-flame { background: #c8431c; border: 4px double #ffd98a; }
+#dares .dares-round { padding: .6rem .9rem; border-left: 4px solid var(--ember); }
 #dares .dares-medal.dares-gold { background: #d6951f; border: 4px double var(--paper); }
 #dares h2 + p { margin-top: .3rem; max-width: 62ch; }
 #dares p + h2 { margin-top: 1.3rem; }

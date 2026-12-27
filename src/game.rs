@@ -1652,7 +1652,8 @@ impl Game {
         }
         let mut set = Set::new(m, plan.start, p, self.clock);
         self.with_parts(0.0, [false; 2], |part, here| part.draw(here, &mut set));
-        let horses = self.set_travellers(&mut set);
+        let mut horses = self.set_travellers(&mut set);
+        horses.append(&mut set.horses);
         let (mesh, people) = set.done();
         (mesh, people, horses)
     }

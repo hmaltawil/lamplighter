@@ -168,6 +168,14 @@ impl Default for Dice {
 }
 
 impl Dice {
+    /// Others, but the same for the same `seed`.
+    pub fn seeded(seed: u64) -> Dice {
+        let mut dice = Dice((seed + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+        for _ in 0..4 {
+            dice.roll();
+        }
+        dice
+    }
     pub fn roll(&mut self) -> f64 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;

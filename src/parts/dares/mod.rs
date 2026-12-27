@@ -12,11 +12,14 @@
 
 mod dark;
 pub mod night;
+mod pace;
+mod rival;
 mod shades;
 pub mod trials;
 
 use super::{Goal, Part, Set, Sign};
 use crate::game::{Here, Way};
+use crate::gfx::roam::character::Boat;
 use crate::gfx::roam::gloom::{self, Bearing, GateIs, GateKind, Great};
 use crate::gfx::roam::haunts;
 use crate::gfx::roam::math::{norm, V3};
@@ -26,12 +29,13 @@ use dark::{flat, Going, Hazard, Lantern, Now, Out, Place, Power, FLARE_LASTS, SH
 use lamplighter_rules::pack::Reward;
 use lamplighter_rules::Stat;
 use night::{Fight, Stands};
+use rival::Rival;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use shades::{Kind, Shades};
 use std::collections::BTreeMap;
 use std::f64::consts::TAU;
-use trials::{Best, By, Do, Trials};
+use trials::{Best, By, Do, Trials, Twist};
 
 const ID: &str = "dares";
 
@@ -44,13 +48,16 @@ const fn pays(glims: u32, renown: u32, items: &'static [(&'static str, u32)]) ->
         items,
     }
 }
-/// Bronze, silver and gold, the first time each is had; a gold does not
-/// leave out the others.
-const MEDALS: [Reward; 3] = [
+/// Bronze, silver, gold and the flame, the first time each is had; a gold
+/// does not leave out the others.
+const MEDALS: [Reward; 4] = [
     pays(15, 4, &[]),
     pays(15, 4, &[("flare", 1)]),
     pays(20, 6, &[("oil", 1)]),
+    pays(30, 6, &[("oil", 1), ("flare", 1)]),
 ];
+/// The day's round, in any medal's time.
+const ROUND: Reward = pays(24, 2, &[("flare", 1)]);
 /// A medal had again.
 const AGAIN: Reward = pays(8, 0, &[]);
 /// The great ones, first and again. (What each leaves is in `DARES`, in
@@ -85,6 +92,8 @@ const HOLD: f64 = 6.0;
 #[serde(default)]
 struct Kept {
     best: Vec<Best>,
+    /// The last day whose round was finished.
+    round: u64,
     /// Whether its great one has been met and has gone.
     won: bool,
     /// Glims spilt where the light last went out: how many, and where.
@@ -99,6 +108,12 @@ pub struct Dares {
     power: Power,
     shades: Shades,
     trials: Trials,
+    /// Who goes against them in the trial now on.
+    rival: Option<Rival>,
+    /// The boat Pim has.
+    boat: Option<Boat>,
+    /// Which day it is where the player is, once the page has told it.
+    today: u64,
     fight: Option<Fight>,
     arena: Place,
     /// Where they were a frame ago (they are elsewhere once put out).
@@ -144,6 +159,15 @@ impl Dares {
         here.lit().iter().all(|l| *l) && !self.won()
     }
 
+    /// The day's round here, if it has still to be gone.
+    fn round(&self) -> Option<(usize, Twist)> {
+        let done = self.kept.get(&self.land).map_or(0, |k| k.round);
+        if self.today == 0 || done == self.today {
+            return None;
+        }
+        trials::round(&self.trials.courses, self.land, self.today)
+    }
+
     fn end_fight(&mut self, here: &mut Here) {
         self.fight = None;
         self.shades.clear();
@@ -152,8 +176,20 @@ impl Dares {
 
     fn trial(&mut self, here: &mut Here, did: Do) {
         match did {
-            Do::Hold(k) => {
-                let c = &self.trials.courses[k];
+            Do::Hold(_) => {
+                let Some(run) = &self.trials.on else {
+                    return;
+                };
+                let c = &run.course;
+                if self.rival.is_none() || run.ready > 2.99 {
+                    // At the pace of the next medal to be had.
+                    let next = match run.twist {
+                        Some(_) => 1,
+                        None => usize::from(self.trials.best[run.k].medal).min(3),
+                    };
+                    let time = trials::times(c, self.land)[next];
+                    self.rival = Some(Rival::new(c, time - 0.3));
+                }
                 let [x, y, z] = here.grounded(c.start);
                 let (way, at) = match c.by {
                     By::Glider => (Way::Glide, [x, y + 5.0, z]),
@@ -177,7 +213,27 @@ impl Dares {
                 }
                 _ => here.spur(2.2 * k),
             },
-            Do::Finished { k, medal, .. } => {
+            Do::Finished {
+                k,
+                medal,
+                before,
+                twist,
+            } => {
+                self.rival = None;
+                let words = match twist {
+                    None if before == 4 => 5,
+                    _ => usize::from(medal),
+                };
+                here.say(Some(rival::NAME), rival::WORDS[words]);
+                if twist.is_some() {
+                    let today = self.today;
+                    if medal > 0 && self.mine().round != today {
+                        self.mine().round = today;
+                        here.give(&ROUND, "The day's round");
+                        here.save();
+                    }
+                    return;
+                }
                 let best = self.trials.best.clone();
                 self.mine().best = best;
                 let by = self.trials.courses[k].by;
@@ -195,7 +251,7 @@ impl Dares {
                 }
                 here.save();
             }
-            Do::Over => {}
+            Do::Over => self.rival = None,
         }
     }
 
@@ -440,9 +496,18 @@ impl Dares {
                 let t = trials::times(c, self.land);
                 format!("[E] {name}: bronze in {}", trials::clock(t[0]))
             };
-            if !here.carrying() && here.offer(text) {
+            if here.carrying() {
+                return;
+            }
+            // The day's own way of going, on [Q].
+            let round = self.round().filter(|(of, _)| *of == k).map(|r| r.1);
+            let twist = round.filter(|_| here.tool("Today's round"));
+            if twist.is_some() || here.offer(text) {
                 let mut out = Out::default();
-                self.trials.begin(k, &mut out);
+                self.trials.begin(k, twist, &mut out);
+                if let Some(t) = twist {
+                    out.say(format!("round:{}", t.name()));
+                }
                 tell_on(here, &mut out.say);
                 self.shades.scatter();
                 self.trial(here, Do::Hold(k));
@@ -579,14 +644,26 @@ impl Part for Dares {
                     })
                 })
                 .collect();
+            let round = trials::round(&self.trials.courses, self.land, self.today);
+            let round = round.filter(|_| self.today > 0).map(|(k, twist)| {
+                json!({
+                    "k": k, "how": twist.name(), "pays": ROUND.glims,
+                    "done": self.round().is_none(),
+                })
+            });
             let (name, line) = night::NAMES[self.land];
             let lit = here.lit().iter().filter(|l| **l).count();
             return Ok(json!({
-                "trials": all,
+                "trials": all, "round": round,
                 "great": { "name": name, "line": line, "met": self.won(), "lit": lit },
             }));
         }
+        if let Some(day) = what.get("day").and_then(Value::as_u64) {
+            self.today = day;
+            return Ok(Value::Null);
+        }
         if what.get("leave").is_some() {
+            self.rival = None;
             let mut out = Out::default();
             self.trials.give_up(&mut out);
             tell_on(here, &mut out.say);
@@ -651,6 +728,16 @@ impl Part for Dares {
         self.draw_hazards(here, set);
         self.draw_night(here, set);
         self.draw_trials(here, set);
+        if let (Some(run), Some(rival)) = (&self.trials.on, &mut self.rival) {
+            let water = here.water().unwrap_or(f64::MIN);
+            let ground = |x: f64, z: f64| here.ground(x, z).unwrap_or(you[1]).max(water);
+            let boat = self.boat.get_or_insert_with(|| {
+                let mut boat = Boat::default();
+                boat.fit(&rival::clothes());
+                boat
+            });
+            rival.draw(set, run.clock, &ground, boat);
+        }
         if let Some((_, at)) = self.mine().spilt {
             if set.away(at) < 500.0 {
                 let at = set.rel(at);
@@ -700,14 +787,21 @@ impl Part for Dares {
         if self.trials.on.is_some() || self.fight.is_some() {
             return Vec::new();
         }
+        let round = self.round();
         let mut all: Vec<Sign> = self
             .trials
             .courses
             .iter()
-            .map(|c| Sign {
+            .enumerate()
+            .map(|(k, c)| Sign {
                 kind: "trial",
                 at: [c.start[0], c.start[1] + 4.4, c.start[2]],
-                name: Some(trials::name(c.by).into()),
+                name: Some(match round {
+                    Some((of, _)) if of == k => {
+                        format!("{}, and today's round", trials::name(c.by))
+                    }
+                    _ => trials::name(c.by).into(),
+                }),
             })
             .collect();
         if here.lit().iter().all(|l| *l) {
@@ -737,7 +831,7 @@ impl Part for Dares {
             })
         };
         if let Some(run) = &self.trials.on {
-            let c = &self.trials.courses[run.k];
+            let c = &run.course;
             let how = match c.by {
                 By::Glider => "Through the rings, high and low. The middle of one lifts you.",
                 By::Horse => "Between the posts. The middle carries you on.",
@@ -802,8 +896,10 @@ impl Part for Dares {
             })
         });
         let run = self.trials.on.as_ref().map(|r| {
-            let c = &self.trials.courses[r.k];
+            let c = &r.course;
             json!({
+                "best": self.trials.best[r.k].medal, "round": r.twist.is_some(),
+                "ahead": self.rival.as_ref().is_some_and(|p| p.pace.through(r.clock)),
                 "name": trials::name(c.by), "gate": r.gate, "gates": c.gates.len(),
                 "clock": r.clock, "ready": r.ready.max(0.0), "missed": r.missed,
                 "times": trials::times(c, self.land),
@@ -949,7 +1045,9 @@ impl Dares {
             if self.fight.is_some() {
                 return;
             }
-            for (c, best) in self.trials.courses.iter().zip(&self.trials.best) {
+            let round = self.round().map(|r| r.0);
+            let all = self.trials.courses.iter().zip(&self.trials.best);
+            for (k, (c, best)) in all.enumerate() {
                 if set.away(c.start) > 320.0 {
                     continue;
                 }
@@ -962,10 +1060,13 @@ impl Dares {
                 let at = set.rel([x, y, z]);
                 let facing = c.heading as f32;
                 gloom::post(&mut set.mesh, at, facing, best.medal, afloat, t);
+                if round == Some(k) {
+                    gloom::today(&mut set.mesh, at, t);
+                }
             }
             return;
         };
-        let c = &self.trials.courses[run.k];
+        let c = &run.course;
         let kind = match c.by {
             By::Glider => GateKind::Sky,
             By::Horse => GateKind::Road,

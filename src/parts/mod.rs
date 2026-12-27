@@ -5,7 +5,7 @@ use crate::game::Here;
 use crate::gfx::roam::character::{self as body, Dress, Moves};
 use crate::gfx::roam::math::V3;
 use crate::gfx::roam::survey::Place;
-use crate::gfx::roam::{Mesh, Someone};
+use crate::gfx::roam::{Horse, Mesh, Someone};
 use serde_json::Value;
 
 pub mod dares;
@@ -89,6 +89,8 @@ pub struct Set {
     from: Place,
     you: Place,
     people: Vec<Someone>,
+    /// Horses besides the player's own.
+    pub horses: Vec<Horse>,
 }
 
 /// Someone to draw.
@@ -108,6 +110,7 @@ impl Set {
             from,
             you,
             people: Vec::new(),
+            horses: Vec::new(),
         }
     }
 

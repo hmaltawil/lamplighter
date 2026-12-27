@@ -5,8 +5,9 @@ use super::dark::*;
 use serde::{Deserialize, Serialize};
 
 /// The most a medal may take, as shares of a trial's par: bronze, silver,
-/// gold.
-const SHARES: [f64; 3] = [1.6, 1.25, 1.0];
+/// gold, and the flame, which wants a better horse, boat or glider than
+/// anyone sets out with.
+const SHARES: [f64; 4] = [1.6, 1.25, 1.0, 0.9];
 /// Each land asks a little more.
 const HARDER: f64 = 0.02;
 /// Seconds added for a gate gone by.
@@ -56,8 +57,71 @@ pub struct Best {
     pub trail: Vec<[i32; 3]>,
 }
 
+/// What is asked besides in the round that changes every day.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Twist {
+    /// From the last gate to the first.
+    Back,
+    /// Gates half as wide.
+    Narrow,
+    /// The first gate missed ends it.
+    Clean,
+}
+
+impl Twist {
+    pub fn name(self) -> &'static str {
+        match self {
+            Twist::Back => "the wrong way round",
+            Twist::Narrow => "through narrow gates",
+            Twist::Clean => "without missing a gate",
+        }
+    }
+
+    fn on(self, c: &Course) -> Course {
+        let mut c = c.clone();
+        match self {
+            Twist::Back => {
+                let mut last = c.gates[0];
+                last.at = c.start;
+                c.start = c.gates[c.gates.len() - 1].at;
+                c.gates.pop();
+                c.gates.reverse();
+                for g in c.gates.iter_mut().chain([&mut last]) {
+                    g.heading = wrap(g.heading + std::f64::consts::PI);
+                    g.climb = -g.climb;
+                }
+                last.heading = toward(c.gates.last().map_or(c.start, |g| g.at), last.at);
+                c.gates.push(last);
+                c.heading = toward(c.start, c.gates[0].at);
+            }
+            Twist::Narrow => {
+                for g in &mut c.gates {
+                    g.r *= 0.55;
+                }
+            }
+            Twist::Clean => {}
+        }
+        c
+    }
+}
+
+/// Which trial of a land is the day's own, and what is asked in it.
+pub fn round(courses: &[Course], land: usize, day: u64) -> Option<(usize, Twist)> {
+    let mut dice = Dice::seeded(day.wrapping_mul(31).wrapping_add(land as u64));
+    let mut pick = |n: usize| (dice.roll() * n as f64) as usize;
+    let k = pick(courses.len().max(1));
+    let c = courses.get(k)?;
+    let twists = [Twist::Narrow, Twist::Clean, Twist::Back];
+    // (Rings hang as they are flown: from high to low.)
+    let n = if c.by == By::Glider { 2 } else { 3 };
+    Some((k, twists[pick(n)]))
+}
+
 pub struct Run {
     pub k: usize,
+    /// As it is run today.
+    pub course: Course,
+    pub twist: Option<Twist>,
     pub gate: usize,
     pub clock: f64,
     /// Seconds to the start.
@@ -90,6 +154,7 @@ pub enum Do {
         medal: u8,
         /// The medal had before.
         before: u8,
+        twist: Option<Twist>,
     },
     Over,
 }
@@ -112,8 +177,8 @@ pub fn name(by: By) -> &'static str {
     }
 }
 
-/// The times to beat for bronze, silver and gold.
-pub fn times(c: &Course, land: usize) -> [f64; 3] {
+/// The times to beat for bronze, silver, gold and the flame.
+pub fn times(c: &Course, land: usize) -> [f64; 4] {
     SHARES.map(|s| (c.par * (s - HARDER * land as f64) * 10.0).round() / 10.0)
 }
 
@@ -136,9 +201,12 @@ impl Trials {
         })
     }
 
-    pub fn begin(&mut self, k: usize, out: &mut Out) {
+    pub fn begin(&mut self, k: usize, twist: Option<Twist>, out: &mut Out) {
+        let course = &self.courses[k];
+        let course = twist.map_or_else(|| course.clone(), |t| t.on(course));
         self.on = Some(Run {
             k,
+            twist,
             gate: 0,
             clock: 0.0,
             ready: 3.0,
@@ -146,7 +214,8 @@ impl Trials {
             clean: 0,
             trail: Vec::new(),
             stray: 0.0,
-            was: self.courses[k].start,
+            was: course.start,
+            course,
         });
         out.say(format!("begun:{k}"));
         out.say("sound:count");
@@ -160,10 +229,10 @@ impl Trials {
 
     pub fn step(&mut self, here: &Now, again: bool, out: &mut Out, dt: f64) -> Option<Do> {
         let run = self.on.as_mut()?;
-        let c = &self.courses[run.k];
+        let c = &run.course;
         if again && run.clock > 1.0 {
-            let k = run.k;
-            self.begin(k, out);
+            let (k, twist) = (run.k, run.twist);
+            self.begin(k, twist, out);
             return Some(Do::Hold(k));
         }
         if run.ready > 0.0 {
@@ -213,8 +282,13 @@ impl Trials {
                 } else {
                     run.missed += 1;
                     run.clean = 0;
-                    out.say("missed");
                     out.say("sound:dull");
+                    if run.twist == Some(Twist::Clean) {
+                        out.say("spoilt");
+                        self.on = None;
+                        return Some(Do::Over);
+                    }
+                    out.say("missed");
                 }
             }
         }
@@ -222,19 +296,24 @@ impl Trials {
             let k = run.k;
             let time = run.clock + MISSED * run.missed as f64;
             let won = medal(c, here.land, time);
+            let twist = run.twist;
             let best = &mut self.best[k];
             let before = best.medal;
             let first = best.time <= 0.0;
-            if first || time < best.time {
-                best.time = (time * 100.0).round() / 100.0;
-                best.trail = std::mem::take(&mut run.trail);
+            // (The day's round is not the trial itself.)
+            if twist.is_none() {
+                if first || time < best.time {
+                    best.time = (time * 100.0).round() / 100.0;
+                    best.trail = std::mem::take(&mut run.trail);
+                }
+                best.medal = before.max(won);
             }
-            best.medal = before.max(won);
             out.say(format!(
-                "done:{k}:{won}:{:.2}:{}:{}",
+                "done:{k}:{won}:{:.2}:{}:{}:{}",
                 time,
-                u8::from(first || time <= best.time),
-                run.missed
+                u8::from(twist.is_none() && (first || time <= best.time)),
+                run.missed,
+                u8::from(twist.is_some()),
             ));
             out.say(if won > 0 { "sound:medal" } else { "sound:note" });
             self.on = None;
@@ -242,12 +321,13 @@ impl Trials {
                 k,
                 medal: won,
                 before,
+                twist,
             });
         }
         // Too far off, or not going as it is to be gone.
         let off = flat(g.at, here.at) > 40.0 + 1.6 * flat(g.at, self.last(run_gate(&self.on)));
         let run = self.on.as_mut()?;
-        let c = &self.courses[run.k];
+        let c = &run.course;
         let wrong = here.going != going(c.by) && !(c.by == By::Glider && run.clock < 1.0);
         run.stray = if off || wrong { run.stray + dt } else { 0.0 };
         if run.stray > 6.0 || run.clock > c.par * 4.0 {
@@ -262,7 +342,7 @@ impl Trials {
         let Some(run) = &self.on else {
             return [0.0; 3];
         };
-        let c = &self.courses[run.k];
+        let c = &run.course;
         if n > 0 {
             c.gates[n - 1].at
         } else {
@@ -275,6 +355,9 @@ impl Trials {
         let Some(run) = &self.on else {
             return Vec::new();
         };
+        if run.twist.is_some() {
+            return Vec::new();
+        }
         let trail = &self.best[run.k].trail;
         let start = self.courses[run.k].start;
         let at = |t: f64| -> Option<Place> {
@@ -323,7 +406,7 @@ mod tests {
                 start: [0.0; 3],
                 heading: 0.0,
                 gates,
-                par: 21.0,
+                par: 20.5,
             }],
             best: vec![Best::default()],
             on: None,
@@ -332,7 +415,7 @@ mod tests {
 
     fn run(t: &mut Trials, speed: f64, off: f64) -> Option<Do> {
         let mut out = Out::default();
-        t.begin(0, &mut out);
+        t.begin(0, None, &mut out);
         let mut h = here([off, 0.0, 0.0]);
         for _ in 0..20_000 {
             let did = t.step(&h, false, &mut out, 0.01);
@@ -361,6 +444,16 @@ mod tests {
         assert_eq!((medal, before), (1, 3));
         assert!((t.best[0].time - 20.0).abs() < 0.1);
         assert_eq!(t.best[0].medal, 3);
+        // The day's round goes back over it, and leaves the best alone.
+        let c = Twist::Back.on(&t.courses[0]);
+        assert_eq!((c.start[2], c.gates[3].at[2]), (200.0, 0.0));
+        assert!(c.heading.abs() > 3.0 && c.gates.len() == 4);
+        let mut seen = std::collections::BTreeSet::new();
+        for day in 0..40 {
+            let (_, twist) = round(&t.courses, 2, day).expect("there is a course");
+            seen.insert(twist.name());
+        }
+        assert_eq!(seen.len(), 3);
         assert_eq!(clock(83.46), "1:23.5");
     }
 }
