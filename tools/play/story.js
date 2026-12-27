@@ -116,7 +116,9 @@ const { start } = require("./lib");
       if (p.startsWith("[E]") && own && m.away < 30) { await press(6); return "pressed " + p.slice(0, 40); }
       // (What is walked with is not to be run from.)
       if (/^Walk (with|Lio)/.test(title) && m.away < 60) { B.slow = true; const left = await walk(m.at, 1.2, 3, true); B.slow = false; await rest(0.4); return `walked, ${left} m`; }
-      const far = m.away > 25, left = await walk(m.at, far ? 12 : 1.2, far ? 60 : 9, true);
+      const far = m.away > 25, from = B.t, left = await walk(m.at, far ? 12 : 1.2, far ? 60 : 9, true);
+      // (There already: whoever it is may still be on the way.)
+      if (B.t === from) await rest(0.4);
       return `${m.kind} ${left} m as ${T().way}`;
     };
     B.travel = async k => {

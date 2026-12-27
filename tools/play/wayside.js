@@ -23,7 +23,7 @@ const { start } = require("./lib");
       S.play.blind(true);
       T.way = () => S.ask("wayside", {}).said;
       T.frame = async w => { const e = S.frame(1 / 30, w).events; T.events.push(...e); if (++T.t % 30 === 0) await rest(0); return e; };
-      T.settle = async n => { const [x, z] = S.told.at; for (let i = 0; i < 500 && !(S.there && i > n); i++) { S.frame(0.03, still); await rest(12); } if (Math.hypot(S.told.at[0] - x, S.told.at[1] - z) < 30) S.play.put(...S.told.at); for (let i = 0; i < 300 && S.told.height > 0.4; i++) await T.frame(still); };
+      T.settle = async n => { const [x, z] = S.told.at; for (let i = 0; i < 500 && !(S.there && S.told.ready && i > n); i++) { S.frame(0.03, still); await rest(12); } if (Math.hypot(S.told.at[0] - x, S.told.at[1] - z) < 30) S.play.put(...S.told.at); for (let i = 0; i < 300 && S.told.height > 0.4; i++) await T.frame(still); };
       T.wait = async s => { for (let i = 0; i < s * 30; i++) await T.frame(still); };
       T.act = async () => { const w = [...still]; w[6] = 1; await T.frame(w); await T.frame(still); };
       const off = p => Math.hypot(p[0] - S.told.at[0], p[2] - S.told.at[1]);

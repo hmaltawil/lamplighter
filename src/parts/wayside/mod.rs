@@ -284,7 +284,7 @@ impl Wayside {
         if self.look.is_none() {
             let glass = by(here, &s, 1.55, -0.1);
             if here.way() == Way::Foot
-                && here.near(glass, 2.3)
+                && here.near(glass, 3.2)
                 && here.offer("[E] Look through the spyglass")
             {
                 let sights = self.sights(here, &s);
@@ -464,7 +464,7 @@ impl Wayside {
             return;
         }
         if !burns {
-            if here.near(fire, 3.2) && here.offer("[E] Light the fire") {
+            if here.near(fire, 3.8) && here.offer("[E] Light the fire") {
                 self.mine().done[slot] = true;
                 here.sound("light");
                 here.event(format!("{ID}:fire"));

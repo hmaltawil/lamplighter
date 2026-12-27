@@ -189,7 +189,10 @@ fn stops(land: &Land, plan: &Plan) -> Vec<Stop> {
         /// How far the nearest village or beacon is.
         lonely: f64,
         off: f64,
+        /// Which stretch of its lane it is on, `STRETCH` metres each.
+        stretch: usize,
     }
+    const STRETCH: f64 = 36.0;
     let mut rooms = Vec::new();
     for (k, lane) in plan.lanes.iter().enumerate().skip(FIRST) {
         let gone = along(lane);
@@ -199,19 +202,21 @@ fn stops(land: &Land, plan: &Plan) -> Vec<Stop> {
             for off in [9.0, 12.0, 16.0, 21.0] {
                 for side in [1.0, -1.0] {
                     let (q, h) = on(lane, &gone, d, side * (lane.half + off));
+                    // (What is quick to find out first: the height of the
+                    // land takes far longer to work out.)
+                    let own = geo.ways.near(q[0], q[2]);
+                    if !busy.iter().all(|(b, r)| far(*b, q) > *r)
+                        || own.is_some_and(|n| n.dist < n.half + 7.6)
+                        || geo.nearest(q[0], q[2]).dist < 24.0
+                    {
+                        continue;
+                    }
                     let at = land.on(q[0], q[2]);
-                    let dry = (0..8).all(|i| {
+                    let dry = |i: usize| {
                         let (s, c) = (i as f64 * TAU / 8.0).sin_cos();
                         land.dry(at[0] + 8.0 * s, at[2] + 8.0 * c)
-                    });
-                    let clear = |q: Place, r: f64| far(q, at) > r;
-                    let own = geo.ways.near(at[0], at[2]);
-                    if !dry
-                        || (at[1] - q[1]).abs() > 3.0
-                        || geo.nearest(at[0], at[2]).dist < 24.0
-                        || own.is_some_and(|n| n.dist < n.half + 7.6)
-                        || !busy.iter().all(|(b, r)| clear(*b, *r))
-                    {
+                    };
+                    if (at[1] - q[1]).abs() > 3.0 || !(0..8).all(dry) {
                         continue;
                     }
                     let steep = land.steep(at[0], at[2], 5.0);
@@ -233,6 +238,7 @@ fn stops(land: &Land, plan: &Plan) -> Vec<Stop> {
                         steep,
                         lonely,
                         off,
+                        stretch: (d / STRETCH) as usize,
                     });
                 }
             }
@@ -271,13 +277,13 @@ fn stops(land: &Land, plan: &Plan) -> Vec<Stop> {
     };
     let mut out: Vec<Stop> = Vec::new();
     for kind in KINDS {
-        let worth = |r: &Room| {
+        let worth = |r: &Room, view_too: bool| {
             let at = r.stop.at;
             let mut w = r.lonely.min(420.0) / 420.0 - 5.0 * r.steep;
             w -= if land.wooded(at[0], at[2]) { 0.25 } else { 0.0 };
             // (What is only to be come across stands close by.)
             w -= 0.03 * (r.off - 9.0);
-            if kind == Kind::View {
+            if view_too {
                 w += view(at).1 / 55.0;
             }
             w - if out.iter().any(|s| s.lane == r.stop.lane) {
@@ -287,10 +293,23 @@ fn stops(land: &Land, plan: &Plan) -> Vec<Stop> {
             }
         };
         let best = [270.0, 190.0, 120.0, 60.0].into_iter().find_map(|apart| {
-            rooms
-                .iter()
+            let mut fit: Vec<&Room> = (rooms.iter())
                 .filter(|r| out.iter().all(|s| far(s.at, r.stop.at) > apart))
-                .map(|r| (worth(r), r))
+                .collect();
+            if kind == Kind::View {
+                // (A view is long to weigh up, and much the same from one
+                // step to the next: one from each stretch, then all there
+                // are on the best few.)
+                let place = |r: &Room| (r.stop.lane, r.stretch);
+                let mut one = fit.clone();
+                one.dedup_by_key(|r| place(r));
+                let mut one: Vec<_> = one.iter().map(|r| (worth(r, true), place(r))).collect();
+                one.sort_by(|a, b| b.0.total_cmp(&a.0));
+                one.truncate(4);
+                fit.retain(|r| one.iter().any(|o| o.1 == place(r)));
+            }
+            fit.into_iter()
+                .map(|r| (worth(r, kind == Kind::View), r))
                 .max_by(|a, b| a.0.total_cmp(&b.0))
         });
         if let Some((_, r)) = best {

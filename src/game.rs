@@ -485,6 +485,8 @@ impl Game {
             .filter(|a| self.lit() > 0 && far(plan.start, [a[0], 0.0, a[1]]) < 3000.0);
         if let Some([x, z]) = self.back_to {
             self.put(x, z);
+            // (Whatever land is drawn now may be the last one's.)
+            self.back_to = Some([x, z]);
         }
         self.solids.set.clear();
         for (k, b) in plan.beacons.iter().enumerate() {
@@ -1939,7 +1941,11 @@ impl Game {
             }
         };
         let told = Told {
-            ready: self.world.land_ready() && self.plan.is_some(),
+            // (The title and the pages look on from elsewhere: nobody is put
+            // down behind them.)
+            ready: self.world.land_ready()
+                && self.plan.is_some()
+                && (self.back_to.is_none() || self.posed.is_some() || self.showing.is_some()),
             error: self.world.error(),
             way: match y.way {
                 Way::Foot => "foot",
@@ -2065,7 +2071,11 @@ impl Game {
     /// game).
     pub fn put(&mut self, x: f64, z: f64) {
         self.road = self.find_road(x, z);
-        self.you.at = [x, self.ground(x, z).unwrap_or(self.you.at[1]) + 0.1, z];
+        let ground = self.ground(x, z);
+        // (A long way off, the land there is still to come: put down again,
+        // the horse too, once it has.)
+        self.back_to = ground.is_none().then_some([x, z]);
+        self.you.at = [x, ground.unwrap_or(self.you.at[1]) + 0.1, z];
         self.you.v = [0.0; 3];
         self.you.way = Way::Foot;
         self.you.grounded = true;
