@@ -5,7 +5,7 @@ use crate::game::Here;
 use crate::gfx::roam::character::{self as body, Dress, Moves};
 use crate::gfx::roam::math::V3;
 use crate::gfx::roam::survey::Place;
-use crate::gfx::roam::{Mesh, Someone};
+use crate::gfx::roam::{sparks, Mesh, Someone};
 use serde_json::Value;
 
 pub mod dares;
@@ -111,8 +111,8 @@ impl Set {
         }
     }
 
-    pub fn done(self) -> (Vec<f32>, Vec<Someone>) {
-        (self.mesh.v, self.people)
+    pub fn done(self) -> (Mesh, Vec<Someone>) {
+        (self.mesh, self.people)
     }
 
     pub fn rel(&self, p: Place) -> V3 {
@@ -142,6 +142,11 @@ impl Set {
                 .v
                 .extend_from_slice(&[nx, v[4], nz, v[6], v[7], v[8], v[9]]);
         }
+        let set = |p: V3| {
+            let [x, z] = [c * p[0] - s * p[2], s * p[0] + c * p[2]];
+            [at[0] + size * x, at[1] + size * p[1], at[2] + size * z]
+        };
+        sparks::copy(&mut self.mesh, m, set, size);
     }
 
     /// Someone on foot, in a tunic and a hat if they have one. (A dozen in

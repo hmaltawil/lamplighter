@@ -13,6 +13,7 @@ pub mod hoard;
 pub mod horse;
 pub mod people;
 pub mod props;
+pub mod sparks;
 pub mod survey;
 pub mod wares;
 pub mod ways;
@@ -60,9 +61,15 @@ pub struct Roam {
     /// Triangles about `base` (east, north), with their true height.
     pub base: (f64, f64),
     pub loose: Vec<f32>,
+    /// Fire, glow and sparks, about `base` too (`sparks.rs`).
+    pub glows: Vec<f32>,
     /// The light they carry, and the nearest fire.
     pub lantern: [f64; 3],
     pub fire: [f64; 3],
+    /// How bright that fire is, 1 being a beacon; and the light that goes
+    /// out over the land when one catches: how far it has come (m), and how
+    /// bright it still is.
+    pub blaze: V3,
     /// The sky turns from the scene's own to this one.
     pub sky_to: Sky,
     /// The weather, how much of it there is, and lightning.
@@ -93,6 +100,7 @@ pub struct Drawn<'a> {
     pub horses: &'a mut Vec<Posed>,
     pub shadow: &'a mut Vec<f32>,
     pub loose: &'a mut Vec<f32>,
+    pub glows: &'a mut Vec<f32>,
 }
 
 /// Add triangles moved by `by`.
@@ -113,7 +121,14 @@ impl Roam {
     ) {
         let at = rp(self.at[0], self.at[1], self.at[2]);
         moved(&self.near, at, to.loose);
-        moved(&self.loose, rp(self.base.0, 0.0, self.base.1), to.loose);
+        let base = rp(self.base.0, 0.0, self.base.1);
+        moved(&self.loose, base, to.loose);
+        to.glows.extend_from_slice(&self.glows);
+        for g in to.glows.chunks_exact_mut(sparks::STRIDE) {
+            for (v, by) in g.iter_mut().zip(base) {
+                *v += by;
+            }
+        }
         if let Some(j) = &self.walker {
             let mut bones = body::skinning(rest, j).to_vec();
             shift(&mut bones, at);
@@ -198,17 +213,27 @@ pub(super) fn by_lantern(source: &str) -> String {
     let to = from + source[from..].find("\n}\n").expect("the end of lamp_light") + 3;
     let ours = "uniform vec3 u_lantern_col;
 uniform float u_shine;
+uniform vec3 u_blaze;
 vec3 glow_from(vec3 at, vec3 p, vec3 n, float reach, vec3 col) {
     vec3 l = at - p;
     float d2 = dot(l, l);
     float near = max(1.0 - d2 / (reach * reach), 0.0);
     float facing = max(dot(n, l / sqrt(max(d2, 0.01))) * 0.75 + 0.25, 0.0);
-    return col * near * near * facing / (1.0 + d2 * 0.12);
+    // (No brighter close by than the eye can take: it is still a colour.)
+    return col * near * near * facing / (3.0 + d2 * 0.075);
 }
 vec3 lamp_light(vec3 p, vec3 n) {
     if (u_lamp <= 0.0) return vec3(0.0);
-    return u_lamp * (glow_from(u_lamp_pos, p, n, 16.0 * u_shine, u_lantern_col * min(u_shine, 1.6))
-                   + glow_from(u_lamp_dir, p, n, 70.0, vec3(5.0, 2.4, 0.85)));
+    vec3 c = u_lamp * (glow_from(u_lamp_pos, p, n, 16.0 * u_shine, u_lantern_col * min(u_shine, 1.6))
+                     + glow_from(u_lamp_dir, p, n, 80.0, vec3(2.7, 0.98, 0.22) * u_blaze.x));
+    if (u_blaze.z > 0.0) {
+        // The first light of a beacon, going out over the land.
+        float d = length(p.xz - u_lamp_dir.xz) - u_blaze.y;
+        float wide = 5.0 + 0.07 * u_blaze.y;
+        float front = d > 0.0 ? exp(-d * d / (wide * wide)) : exp(d / (wide * 4.0));
+        c += vec3(0.75, 0.30, 0.08) * u_blaze.z * front * (0.35 + 0.65 * u_lamp) * (0.55 + 0.45 * n.y);
+    }
+    return c;
 }
 ";
     format!("{}{ours}{}", &source[..from], &source[to..])

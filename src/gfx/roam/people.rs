@@ -5,7 +5,7 @@
 use super::super::mesh::{Joints, Mesh, MAT_GLOSS, MAT_LAMP, MAT_MATT, MAT_PAPER, VERTEX_STRIDE};
 use super::super::{countryside, japanese, winter};
 use super::math::*;
-use super::{character, props, Someone};
+use super::{character, props, sparks, Someone};
 use crate::parts::quests::story::{Dress, Hat, Thing};
 use std::f32::consts::{PI, TAU};
 
@@ -64,6 +64,7 @@ fn set(m: &mut Mesh, from: &Mesh, by: V3, turn: f32, size: f32) {
             [v[6], v[7], v[8]],
         );
     }
+    sparks::copy(m, from, |p| add(scale(spin(&p), size), by), size);
     m.mat = MAT_MATT;
 }
 

@@ -8,7 +8,7 @@ use crate::gfx::roam::survey::{Place, Plan};
 use crate::gfx::roam::terrain::{Group, INSTANCE_STRIDE, OBJECTS};
 use crate::gfx::roam::wares;
 use crate::gfx::roam::ways::Ways;
-use crate::gfx::roam::{self, props, Mesh, Roam, MAT_MATT};
+use crate::gfx::roam::{self, props, sparks, Mesh, Roam, MAT_MATT};
 use crate::gfx::{Detail, GpuWorld, Graphics, Quality};
 use crate::horse::{HorseLook, Steed, COATS};
 use crate::lands::{self, Kind, LANDS};
@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use std::f64::consts::{PI, TAU};
 use std::rc::Rc;
 
+mod glow;
 mod ground;
 mod here;
 mod ride;
@@ -268,6 +269,8 @@ pub struct Game {
     hour: TimeOfDay,
     turned: f64,
     pub skies: skies::Skies,
+    /// Bursts of light, and what glimmers after dark.
+    glow: glow::Glow,
     freed: Option<f64>,
     others: Vec<ride::Traveller>,
     steed: Steed,
@@ -380,6 +383,7 @@ impl Game {
             hour,
             turned: 1.0,
             skies: skies::Skies::default(),
+            glow: glow::Glow::default(),
             freed: None,
             others,
             steed: Steed::new(beside, p.heading - 0.6),
@@ -504,6 +508,14 @@ impl Game {
 
     fn lit(&self) -> usize {
         self.saved.lit.iter().filter(|l| **l).count()
+    }
+
+    /// For looking at the game while building it.
+    pub fn happens(&mut self, what: &str) {
+        match what {
+            "coins" => self.give(&pack::BEACON[0], ""),
+            _ => self.say(what),
+        }
     }
 
     fn say(&mut self, what: impl Into<String>) {
@@ -1351,9 +1363,11 @@ impl Game {
             flame: wares::FLAMES[self.dress.fit.flame].falls,
             near: if seen { near } else { Vec::new() },
             base: (base[0], base[2]),
-            loose,
+            loose: loose.v,
+            glows: loose.glows,
             lantern: light,
             fire,
+            blaze: self.blaze(fire),
             sky_to: clear(now),
             weather: (self.skies.weather, {
                 let k = self.skies.much as f32;
@@ -1564,7 +1578,7 @@ impl Game {
     }
 
     /// Beacons, rings and wisps, about where you arrived.
-    fn set_out(&mut self, dt: f64) -> (Vec<f32>, Vec<roam::Someone>, Vec<roam::Horse>) {
+    fn set_out(&mut self, dt: f64) -> (Mesh, Vec<roam::Someone>, Vec<roam::Horse>) {
         let Some(plan) = self.plan.clone() else {
             return Default::default();
         };
@@ -1665,14 +1679,17 @@ impl Game {
                     let q = [p[0] + r * a.sin() + 0.4 * up, 0.0, p[2] + r * a.cos()];
                     let base = plan.beacons.iter().fold(p[1], |h, b| h.max(b[1]));
                     let h = base.min(p[1] + 4.0) - 2.0 + 1.7 * up + 0.4 * (up + kf).sin();
-                    props::sky_lantern(&mut m, rel(q, h), kf as f32, scale(props::EMBER, 0.8));
+                    let at = rel(q, h);
+                    props::sky_lantern(&mut m, at, kf as f32, scale(props::EMBER, 0.8));
+                    sparks::halo(&mut m, at, 2.0, scale(props::EMBER, 0.3), 0.004);
                 }
             }
         }
         let mut set = Set::new(m, plan.start, p, self.clock);
         self.with_parts(0.0, [false; 2], |part, here| part.draw(here, &mut set));
         let horses = self.set_travellers(&mut set);
-        let (mesh, people) = set.done();
+        let (mut mesh, people) = set.done();
+        self.set_alight(&mut mesh, &plan, &|p| rel(p, p[1]));
         (mesh, people, horses)
     }
 
@@ -1697,7 +1714,7 @@ impl Game {
                 .beacons
                 .iter()
                 .zip(self.burning)
-                .filter(|(_, b)| *b > 0.3)
+                .filter(|(_, b)| *b > 0.02)
                 .map(|(b, _)| *b)
                 .chain((!self.saved.lit[4]).then_some(plan.ember));
             for b in burning {

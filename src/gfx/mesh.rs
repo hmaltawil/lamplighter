@@ -93,6 +93,8 @@ pub struct Mesh {
     pub v: Vec<f32>,
     /// Material given to the vertices pushed from now on.
     pub mat: f32,
+    /// Fire and glow to be drawn with it (`roam/sparks.rs`).
+    pub glows: Vec<f32>,
 }
 
 impl Mesh {

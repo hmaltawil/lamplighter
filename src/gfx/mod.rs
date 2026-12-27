@@ -1107,6 +1107,9 @@ struct FrameData {
     foot: f32,
     /// Its great things in or near view, by model, nearest first.
     wonders: [Vec<f32>; wonders::MODELS],
+    /// Fire, glow and sparks (the web game's, `roam/sparks.rs`).
+    glows: Vec<f32>,
+    blaze: V3,
     lamp_pos: V3,
     /// How far the lantern shines (the web game's).
     shine: f32,
@@ -1950,6 +1953,7 @@ impl GpuWorld {
         let mut riders = Vec::new();
         let mut horses = Vec::new();
         let mut rider_shadow = Vec::new();
+        let mut glows = Vec::new();
         let mut own_centre = None;
         // Where the riders with you are (they cast into the cascades).
         let mut companions = Vec::new();
@@ -2039,6 +2043,7 @@ impl GpuWorld {
                 horses: &mut horses,
                 shadow: &mut rider_shadow,
                 loose: &mut loose,
+                glows: &mut glows,
             };
             scene.roam.place(&self.rest_inverse, &rp, &mut posed);
             own_centre = Some(rp(
@@ -2360,6 +2365,8 @@ impl GpuWorld {
             wonders,
             lamp_pos,
             shine: scene.roam.shine,
+            blaze: scene.roam.blaze,
+            glows,
             flame: scene.roam.flame,
             lamp_dir,
             terrain: upload,
@@ -3147,6 +3154,8 @@ struct GlState {
     grass_ring: Vec<Tufts>,
     grass_for: Option<usize>,
     rain: Option<Buffers>,
+    /// A quad for each flame, glow and spark.
+    sparks: Option<Buffers>,
     /// Terrain heights for placing grass: height, road distance, forest.
     height_tex: Option<glow::Texture>,
     /// Half size, cell size and cells per side of the height texture.
@@ -4271,6 +4280,12 @@ fn programs(world: World) -> Vec<Source> {
         &FIGURE_ATTRIBS,
     );
     add("sh_figure", &[FIGURE_VS], &[DEPTH_FS], &FIGURE_ATTRIBS);
+    add(
+        "sparks",
+        &[roam::sparks::SPARK_VS],
+        &[NOISE, LIGHT, roam::sparks::SPARK_FS],
+        &["a_corner", "i_at", "i_col", "i_way"],
+    );
     // Post-processing.
     add("down", &[SCREEN_VS], &[DOWN_FS], &[]);
     add("up", &[SCREEN_VS], &[UP_FS], &[]);
@@ -4468,6 +4483,15 @@ impl GlState {
             let seeds: Vec<f32> = (0..RAIN_DROPS * 4).map(|_| next()).collect();
             Self::set_instances(gl, &mut rain, &seeds, 4);
             self.rain = Some(rain);
+
+            // Fire, glow and sparks: a quad each.
+            let square = [
+                -1.0f32, -1.0, 1.0, -1.0, 1.0, 1.0, -1.0, -1.0, 1.0, 1.0, -1.0, 1.0,
+            ];
+            let each = [(4, 0), (4, 4), (4, 8)];
+            let mut sparks = Self::buffers(gl, &[(2, 0)], 2, &square, Some(&each))?;
+            sparks.count = 6;
+            self.sparks = Some(sparks);
             gl.bind_vertex_array(None);
             Ok(())
         }
@@ -6051,6 +6075,7 @@ impl GlState {
                 ("u_lamp_pos", f.lamp_pos),
                 ("u_lamp_dir", f.lamp_dir),
                 ("u_lantern_col", f.flame),
+                ("u_blaze", f.blaze),
                 ("u_grass0", l.grass[0]),
                 ("u_grass1", l.grass[1]),
                 ("u_grass2", l.grass[2]),
@@ -8209,6 +8234,27 @@ impl GlState {
                     p.v3(gl, "u_gone", f.gone);
                     p.f1(gl, "u_dark", if dark { 1.0 } else { 0.0 });
                     p.f1(gl, "u_foot", f.foot);
+                    gl.bind_vertex_array(Some(vao));
+                    gl.draw_arrays_instanced(glow::TRIANGLES, 0, count, n);
+                    gl.disable(glow::BLEND);
+                    gl.depth_mask(true);
+                }
+            }
+
+            // Fire, glow and sparks, over all the rest.
+            if let Some(s) = self.sparks.as_mut() {
+                let most = f.glows.len().min(roam::sparks::MOST * roam::sparks::STRIDE);
+                Self::set_instances(gl, s, &f.glows[..most], roam::sparks::STRIDE);
+                let (vao, count, n) = (s.vao, s.count, s.instances);
+                if n > 0 {
+                    gl.enable(glow::BLEND);
+                    gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
+                    gl.depth_mask(false);
+                    self.common(gl, "sparks", f);
+                    let p = self.programs.get_mut("sparks").unwrap();
+                    let right = norm(cross(f.fwd, [0.0, 1.0, 0.0]));
+                    p.v3(gl, "u_right", right);
+                    p.v3(gl, "u_up", cross(right, f.fwd));
                     gl.bind_vertex_array(Some(vao));
                     gl.draw_arrays_instanced(glow::TRIANGLES, 0, count, n);
                     gl.disable(glow::BLEND);
