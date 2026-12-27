@@ -184,6 +184,11 @@ and shut it; a key for anything else goes in the `ACTS` table there. Every butto
 keys and the gamepad without more work, if it is a real `button`, `input` or
 `select`. `game.hands.of(e.code)` says what a key does, for the few that must.
 
+**To be read**: words over the view stand on a dark label (`#0b1029b3` or
+darker), never on the sky itself. `node tools/play/reads.js` (and `reads.js
+phone`) goes through every page for faint words, small buttons and rings that
+cannot be seen; run it after changing how something looks.
+
 **Over the view** (`page/over.js`): `tip(key, text, done)` teaches a thing once;
 tips wait for each other, and one goes when `done(told)` is true. In CSS,
 `--mid` is where things in the middle begin under the compass, and `--low`
